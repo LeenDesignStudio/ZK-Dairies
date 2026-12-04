@@ -1,0 +1,40 @@
+---
+description: ZK Premier Dairies platform — project rules for every task
+alwaysApply: true
+---
+
+# Project rules: ZK Premier Dairies platform
+
+You are building the platform described in `docs/BUILD_PLAN.md`, which implements a signed Statement of Work. Follow it step by step.
+
+## Before you start any task
+- Read `docs/BUILD_PLAN.md` (the current step), `docs/PROGRESS.md` and this file.
+- Do only the step you were asked to do. Don't add features that are not in the plan; if something seems missing, write it under "Questions" in `docs/PROGRESS.md` instead of guessing.
+
+## Stack (don't change without being asked)
+- pnpm + Turborepo monorepo, TypeScript strict everywhere.
+- API: NestJS + Prisma + PostgreSQL + Redis/BullMQ.
+- Dashboard: Next.js App Router + Tailwind + shadcn/ui + TanStack Query/Table.
+- Mobile: Expo (React Native) + Expo Router.
+
+## Hard rules
+- Money is integer paisa. Never use floats for money. Format with the helpers in `packages/shared`.
+- Business dates use `Asia/Karachi`. Store timestamps in UTC. Delivery dates are `@db.Date`.
+- All external services go through the provider interfaces in `apps/api/src/providers` and have a Fake implementation for dev and tests. Never call a third-party API directly from a service.
+- Webhooks and payment callbacks: verify the signature or hash, then process idempotently (store the provider's event or reference ID). Never trust client-side payment redirects; confirm with the provider's server-side status API.
+- Wallet: balance changes only through the wallet service, in one DB transaction, with an idempotency key. Ledger entries are never updated or deleted, only reversed.
+- Every staff write is audit-logged. Every endpoint checks permissions; customers and riders can only access their own records.
+- Validate all input with DTOs/zod. Return consistent error shapes.
+- No secrets in code or commits. Add new env vars to `.env.example` and to the zod env schema.
+- WhatsApp: outside the 24-hour window, send approved templates only.
+- All user-facing text goes through `packages/i18n` (English + Urdu, RTL-safe layouts).
+
+## Quality bar for every step
+- Write tests for business rules (unit) and endpoints (integration). Include edge cases named in the step.
+- Run `pnpm lint && pnpm typecheck && pnpm test` and fix everything before saying the step is done.
+- Prisma changes always come with a migration; seeds stay idempotent.
+- Update `docs/PROGRESS.md`: tick the step, list what was built, note any open questions.
+- Keep functions small, name things clearly, and avoid any `any`.
+
+## Confidentiality
+This codebase and its docs are confidential. Don't put architecture details in anything client-facing (app store text, customer messages, manuals for the client) beyond what users need.

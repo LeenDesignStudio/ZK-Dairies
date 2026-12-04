@@ -1,0 +1,34 @@
+{
+  "name": "@zk/admin",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "lint": "eslint -c ../../eslint.config.mjs src next.config.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@zk/i18n": "workspace:*",
+    "@zk/ui": "workspace:*",
+    "class-variance-authority": "0.7.1",
+    "cn": "0.5.2",
+    "dotenv": "18.0.10",
+    "lucide-react": "1.87.0",
+    "next": "16.5.0",
+    "radix-ui": "1.8.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "shadcn": "4.24.0",
+    "tw-animate-css": "1.4.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "22.19.1",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3"
+  }
+}

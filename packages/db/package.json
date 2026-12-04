@@ -1,0 +1,36 @@
+{
+  "name": "@zk/db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "import": "./dist/src/index.js"
+    }
+  },
+  "scripts": {
+    "generate": "node scripts/prisma.mjs generate",
+    "postinstall": "node scripts/prisma.mjs generate",
+    "build": "node scripts/prisma.mjs generate && tsc -p tsconfig.json",
+    "migrate": "node scripts/prisma.mjs migrate deploy",
+    "seed": "tsx prisma/seed.ts",
+    "lint": "eslint -c ../../eslint.config.mjs src prisma/seed.ts prisma7.config.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "dotenv": "18.0.10",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "@types/pg": "8.23.1",
+    "prisma": "7.10.1",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,26 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+allowBuilds:
+  "@prisma/client": true
+  "@prisma/engines": true
+  "@swc/core": true
+  esbuild: true
+  prisma: true
+  sharp: true
+  unrs-resolver: true
+minimumReleaseAgeExclude:
+  - "@babel/code-frame@7.29.17"
+  - "@babel/compat-data@7.29.17"
+  - "@babel/helper-compilation-targets@7.29.17"
+  - "@babel/helper-globals@7.29.17"
+  - "@babel/helper-plugin-utils@7.29.17"
+  - "@babel/helper-string-parser@7.29.17"
+  - "@babel/helper-validator-identifier@7.29.17"
+  - "@babel/helper-validator-option@7.29.17"
+  - "@babel/plugin-syntax-jsx@7.29.17"
+  - "@shadcn/registry@0.3.0"
+  - lucide-react@1.87.0
+  - prettier@3.10.2
+  - shadcn@4.24.0
