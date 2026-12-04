@@ -1,6 +1,7 @@
 import './load-dotenv.js';
 import { Module } from '@nestjs/common';
 import { AuditModule } from './audit/audit.module.js';
+import { CustomersModule } from './customers/customers.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { loadEnv } from './env.js';
 import { HealthModule } from './health/health.module.js';
@@ -12,6 +13,15 @@ import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
 loadEnv();
 
 @Module({
-  imports: [ProvidersModule, HealthModule, AuthModule, UsersModule, RolesModule, AuditModule, WhatsAppModule],
+  imports: [
+    ProvidersModule,
+    HealthModule,
+    AuthModule,
+    UsersModule,
+    RolesModule,
+    AuditModule,
+    WhatsAppModule,
+    CustomersModule,
+  ],
 })
 export class AppModule {}

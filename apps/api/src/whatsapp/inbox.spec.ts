@@ -67,8 +67,8 @@ describe('webhook dedupe', () => {
     const store = new MemoryStore();
     const first = await recordWebhook(store, payload);
     const second = await recordWebhook(store, payload);
-    expect(first).toEqual({ created: 1, duplicates: 0 });
-    expect(second).toEqual({ created: 0, duplicates: 1 });
+    expect(first).toEqual({ created: 1, duplicates: 0, createdIds: ['wamid.IN.1'] });
+    expect(second).toEqual({ created: 0, duplicates: 1, createdIds: [] });
     expect(store.messages).toHaveLength(1);
     expect(store.messages[0]?.body).toBe('hello');
     expect(store.statuses).toEqual([

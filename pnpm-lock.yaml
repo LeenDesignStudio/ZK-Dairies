@@ -257,6 +257,9 @@ importers:
       '@zk/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@zk/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@zk/shared':
         specifier: workspace:*
         version: link:../../packages/shared

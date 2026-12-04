@@ -3,6 +3,7 @@ import { loadEnv } from '../env.js';
 import { Public } from '../auth/metadata.js';
 import { recordWebhook } from './inbox.js';
 import { hubField } from './phone.js';
+import { RegistrationService } from './registration.service.js';
 import { signatureValid } from './signature.js';
 import { PrismaWhatsAppStore } from './store.js';
 
@@ -19,7 +20,10 @@ function header(value: string | string[] | undefined): string | undefined {
 
 @Controller('webhooks/whatsapp')
 export class WhatsAppWebhookController {
-  constructor(@Inject(PrismaWhatsAppStore) private readonly store: PrismaWhatsAppStore) {}
+  constructor(
+    @Inject(PrismaWhatsAppStore) private readonly store: PrismaWhatsAppStore,
+    @Inject(RegistrationService) private readonly registration: RegistrationService,
+  ) {}
 
   @Get()
   @Public()
@@ -43,7 +47,8 @@ export class WhatsAppWebhookController {
       throw new UnauthorizedException('Invalid signature');
     }
     const payload: unknown = JSON.parse(raw.toString('utf8'));
-    await recordWebhook(this.store, payload);
+    const recorded = await recordWebhook(this.store, payload);
+    await this.registration.onInbound(payload, recorded.createdIds);
     return { received: true };
   }
 }

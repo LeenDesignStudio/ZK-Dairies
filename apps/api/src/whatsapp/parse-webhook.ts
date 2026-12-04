@@ -3,6 +3,7 @@ export type InboundMessage = {
   id: string;
   timestamp: number;
   body: string;
+  flowResponse?: unknown;
 };
 
 export type StatusUpdate = {
@@ -44,6 +45,19 @@ function textOf(message: Record<string, unknown>): string {
   return `[${type}]`;
 }
 
+function flowResponseOf(message: Record<string, unknown>): unknown {
+  const interactive = record(message.interactive);
+  const nfm = interactive ? record(interactive.nfm_reply) : null;
+  if (!nfm || typeof nfm.response_json !== 'string') {
+    return undefined;
+  }
+  try {
+    return JSON.parse(nfm.response_json) as unknown;
+  } catch {
+    return nfm.response_json;
+  }
+}
+
 function statusOf(value: string): StatusUpdate['status'] | null {
   switch (value) {
     case 'sent':
@@ -81,11 +95,13 @@ export function parseWebhook(payload: unknown): ParsedWebhook {
             continue;
           }
           const timestamp = Number(message.timestamp);
+          const flowResponse = flowResponseOf(message);
           messages.push({
             from: message.from,
             id: message.id,
             timestamp: Number.isFinite(timestamp) ? timestamp : Math.floor(Date.now() / 1000),
             body: textOf(message),
+            ...(flowResponse !== undefined ? { flowResponse } : {}),
           });
         }
       }

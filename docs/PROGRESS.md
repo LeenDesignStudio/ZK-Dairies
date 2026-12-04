@@ -14,7 +14,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 ### Stage 2: WhatsApp registration, subscriptions, dispatch and CRM (Days 5–14)
 
 - [x] Step 2.1: WhatsApp Cloud API integration
-- [ ] Step 2.2: WhatsApp registration via Flows, plus zone check
+- [x] Step 2.2: WhatsApp registration via Flows, plus zone check
 - [ ] Step 2.3: Subscription self-service on WhatsApp
 - [ ] Step 2.4: Delivery schedule generator
 - [ ] Step 2.5: Dispatch dashboard and rider manifests
@@ -112,6 +112,14 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Tests cover the signature check, webhook dedupe, and the 24-hour rule. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 - Checked against the local database with a signed webhook: one inbound row for "Need milk tomorrow"; replaying the webhook left that row unique; a text reply was sent and stored as SENT; a text send with no inbound was rejected; an approved template send outside the window was stored as SENT. The templates page was checked in the browser: the saved template is listed, a new Urdu template can be created, and approval can be turned off. Urdu labels and right-to-left layout work, including a 390px-wide viewport.
 
+### Step 2.2
+- Unknown numbers get a welcome and a Register Flow. The Flow JSON is `apps/api/src/whatsapp/flows/register.json` (name, address, area, location pin, product, quantity, morning/evening slot, start date). `POST /webhooks/whatsapp/flows` decrypts the data-exchange request and encrypts the response. The final `nfm_reply` is handled on the webhook.
+- On submit, the pin is used when it is present; otherwise the address is geocoded. A point inside an active zone creates the customer, address, an active subscription, and the delivery for the start date, then sends a confirmation. A point outside every zone is saved as a lead with status `OUT_OF_ZONE` and a short "not in your area yet" message. The full Flow payload is stored. The same flow token does not create a second subscription or lead.
+- Start date cannot be earlier than the next valid cutoff. Morning cutoff is the seeded `cutoff.morning` (`05:00`) and evening is `cutoff.evening` (`14:00`), in Asia/Karachi. Quantity is a whole number from 1 to 10. A slot the zone does not offer is rejected. Overlapping zones use the first active zone by name.
+- Customers screen `/customers` (support read) lists active subscriptions and out-of-zone leads.
+- Tests cover the zone check, the cutoff, both outcomes, a duplicate token, and a Flow reply that still completes when the confirmation text cannot be sent. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+- Checked on the local database with an encrypted Flow ping, a signed "hello" that stored the welcome and the Register Flow, a signed in-zone reply for Hina Ali (DHA, Full cream milk 1L, 1 a day, morning, delivery 2026-12-05) with one confirmation, a replay that did not send a second confirmation, and an out-of-zone reply for Sana Far. The customers page, signed in as super admin, shows both rows.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -125,5 +133,11 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - There is no Meta test number on this machine. The done-when checks used a signed webhook and the fake WhatsApp provider. A live Cloud API send still needs `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, and `WHATSAPP_VERIFY_TOKEN`.
 - The plan does not set the outbound rate limit or retry count. This step uses 20 messages per second and 5 attempts with exponential backoff.
 - When Redis cannot run `EVAL`, outbound sends run immediately in the API process with the same retry count, instead of through BullMQ.
-- An inbound number that is not already a customer gets a placeholder customer until registration in Step 2.2. One conversation is kept per customer.
+- An inbound number that is not already a customer gets a placeholder customer, then the register flow from Step 2.2. A number that already has an active subscription is left for Step 2.3. One conversation is kept per customer.
+- There is still no Meta test number. Step 2.2 was checked with a signed webhook, the fake maps and WhatsApp providers, and the local database. A live Flow also needs `WHATSAPP_FLOW_PRIVATE_KEY` and `WHATSAPP_REGISTER_FLOW_ID`.
+- The Phase 1 model had no lead table. Step 2.2 adds `Lead` (status `OUT_OF_ZONE`) and `FlowSubmission` for the full Flow payload.
+- Registration creates the delivery for the chosen start date only. The rolling schedule is Step 2.4.
+- The plan does not set a maximum quantity or the cutoff clock times. Quantity is limited to 1–10. Cutoff times are the seeded settings `cutoff.morning` (`05:00`) and `cutoff.evening` (`14:00`). At exactly the cutoff, the earliest start date is the next Karachi day.
+- Where two active zones overlap, the zone whose name comes first alphabetically is used.
+- Flow screen labels are English. The welcome, confirmation, and out-of-zone replies are in the English and Urdu catalogs.
 - A status update for a WhatsApp message id that is not in the database updates nothing. The message table requires a conversation, so the status cannot be stored on its own.

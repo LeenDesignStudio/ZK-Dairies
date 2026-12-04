@@ -49,6 +49,8 @@ const envSchema = z.object({
   WHATSAPP_APP_SECRET: optionalText,
   WHATSAPP_VERIFY_TOKEN: optionalText,
   WHATSAPP_GRAPH_VERSION: z.preprocess(emptyAsUndefined, z.string().min(1).default('v22.0')),
+  WHATSAPP_REGISTER_FLOW_ID: z.preprocess(emptyAsUndefined, z.string().min(1).default('register')),
+  WHATSAPP_FLOW_PRIVATE_KEY: optionalText,
   SMS_PROVIDER: z.enum(['fake', 'gateway']).default('fake'),
   MAPS_PROVIDER: z.enum(['fake', 'google']).default('fake'),
   STORAGE_PROVIDER: z.enum(['fake', 's3']).default('fake'),

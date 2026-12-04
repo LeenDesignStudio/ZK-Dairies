@@ -20,6 +20,7 @@ describe('staff access', () => {
       '/',
       '/design',
       '/support',
+      '/customers',
       '/templates',
     ]);
     expect(navFor(['SUPER_ADMIN'])).toHaveLength(NAV_ITEMS.length);
