@@ -1,7 +1,11 @@
+import { PERMISSIONS, ROLE_PERMISSIONS, isPermission, isStaffRole } from '@zk/shared';
 import { config as loadDotenv } from 'dotenv';
 import { resolve } from 'node:path';
 import { createPrismaClient } from '../src/index.js';
 import { Language, Slot, StaffRole } from '../generated/prisma/client.js';
+
+const SEED_PASSWORD_HASH =
+  '$argon2id$v=19$m=65536,t=3,p=4$Lu5DCeqSUIUu/8/ALwp1eQ$bmf5/8E84XGS5CxxfPlq9qaHAFROvU5m81Qg+yYBtOI';
 
 loadDotenv({ path: resolve(import.meta.dirname, '../../../.env') });
 
@@ -140,9 +144,9 @@ export async function main(): Promise<void> {
         id: `user_${role.code.toLowerCase()}`,
         email: role.email,
         name: role.userName,
-        passwordHash: 'seed-placeholder',
+        passwordHash: SEED_PASSWORD_HASH,
       },
-      update: { name: role.userName, active: true },
+      update: { name: role.userName, active: true, passwordHash: SEED_PASSWORD_HASH },
     });
     await prisma.userRole.upsert({
       where: { userId_roleId: { userId: user.id, roleId: role.id } },
@@ -150,6 +154,8 @@ export async function main(): Promise<void> {
       update: {},
     });
   }
+
+  await seedAccess();
 
   for (const zone of zones) {
     await prisma.zone.upsert({
@@ -276,6 +282,48 @@ export async function main(): Promise<void> {
     create: { key: 'cutoff.evening', value: '14:00' },
     update: { value: '14:00' },
   });
+}
+
+async function seedAccess(): Promise<void> {
+  for (const code of PERMISSIONS) {
+    await prisma.permission.upsert({
+      where: { code },
+      create: { id: `perm_${code.split('.').join('_')}`, code },
+      update: {},
+    });
+  }
+
+  for (const role of roles) {
+    if (!isStaffRole(role.code)) {
+      continue;
+    }
+    const wanted = new Set<string>(ROLE_PERMISSIONS[role.code]);
+    const current = await prisma.rolePermission.findMany({
+      where: { roleId: role.id },
+      include: { permission: true },
+    });
+    for (const row of current) {
+      if (!wanted.has(row.permission.code)) {
+        await prisma.rolePermission.delete({
+          where: { roleId_permissionId: { roleId: role.id, permissionId: row.permissionId } },
+        });
+      }
+    }
+    for (const code of wanted) {
+      if (!isPermission(code)) {
+        continue;
+      }
+      const permission = await prisma.permission.findUnique({ where: { code } });
+      if (!permission) {
+        throw new Error(`Missing permission ${code}`);
+      }
+      await prisma.rolePermission.upsert({
+        where: { roleId_permissionId: { roleId: role.id, permissionId: permission.id } },
+        create: { roleId: role.id, permissionId: permission.id },
+        update: {},
+      });
+    }
+  }
 }
 
 const isDirectRun = process.argv[1]?.includes('seed');

@@ -1,0 +1,117 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { PrismaClient } from '@zk/db';
+import { isStaffRole, type StaffRole } from '@zk/shared';
+import { PASSWORDS, type Passwords } from '../auth/passwords.js';
+
+export type PublicUser = {
+  id: string;
+  email: string;
+  name: string;
+  active: boolean;
+  roles: StaffRole[];
+};
+
+const includeRoles = { roles: { include: { role: true } } } as const;
+
+type UserRow = {
+  id: string;
+  email: string;
+  name: string;
+  active: boolean;
+  roles: { role: { code: string } }[];
+};
+
+@Injectable()
+export class UsersService {
+  constructor(
+    @Inject(PrismaClient) private readonly prisma: PrismaClient,
+    @Inject(PASSWORDS) private readonly passwords: Passwords,
+  ) {}
+
+  async list(): Promise<PublicUser[]> {
+    const users = await this.prisma.user.findMany({ orderBy: { email: 'asc' }, include: includeRoles });
+    return users.map(toPublic);
+  }
+
+  async get(id: string): Promise<PublicUser> {
+    const user = await this.prisma.user.findUnique({ where: { id }, include: includeRoles });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    return toPublic(user);
+  }
+
+  async create(input: {
+    email: string;
+    name: string;
+    password: string;
+    role: StaffRole;
+  }): Promise<PublicUser> {
+    const role = await this.roleByCode(input.role);
+    try {
+      const user = await this.prisma.user.create({
+        data: {
+          email: input.email,
+          name: input.name,
+          passwordHash: await this.passwords.hash(input.password),
+          roles: { create: { roleId: role.id } },
+        },
+        include: includeRoles,
+      });
+      return toPublic(user);
+    } catch (error) {
+      if (isUniqueConflict(error)) {
+        throw new ConflictException('Email already exists');
+      }
+      throw error;
+    }
+  }
+
+  async update(
+    id: string,
+    input: { name?: string; active?: boolean; role?: StaffRole },
+  ): Promise<PublicUser> {
+    await this.get(id);
+    await this.prisma.user.update({
+      where: { id },
+      data: {
+        ...(input.name === undefined ? {} : { name: input.name }),
+        ...(input.active === undefined ? {} : { active: input.active }),
+      },
+    });
+    if (input.role !== undefined) {
+      const role = await this.roleByCode(input.role);
+      await this.prisma.userRole.deleteMany({ where: { userId: id } });
+      await this.prisma.userRole.create({ data: { userId: id, roleId: role.id } });
+    }
+    return this.get(id);
+  }
+
+  private async roleByCode(code: StaffRole): Promise<{ id: string }> {
+    const role = await this.prisma.role.findUnique({ where: { code } });
+    if (!role) {
+      throw new BadRequestException('Unknown role');
+    }
+    return role;
+  }
+}
+
+function toPublic(user: UserRow): PublicUser {
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    active: user.active,
+    roles: user.roles.map((row) => row.role.code).filter(isStaffRole),
+  };
+}
+
+function isUniqueConflict(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
+}

@@ -1,6 +1,6 @@
 import { Inject, Injectable, Module, type OnModuleDestroy } from '@nestjs/common';
-import { createPrismaClient, PrismaClient } from '@zk/db';
 import { Redis } from 'ioredis';
+import { DatabaseModule } from '../database.module.js';
 import { loadEnv } from '../env.js';
 import { HealthController } from './health.controller.js';
 import { HealthService } from './health.service.js';
@@ -8,13 +8,9 @@ import { REDIS } from './redis.js';
 
 @Injectable()
 class Connections implements OnModuleDestroy {
-  constructor(
-    @Inject(PrismaClient) private readonly prisma: PrismaClient,
-    @Inject(REDIS) private readonly redis: Redis,
-  ) {}
+  constructor(@Inject(REDIS) private readonly redis: Redis) {}
 
   async onModuleDestroy(): Promise<void> {
-    await this.prisma.$disconnect();
     try {
       await this.redis.quit();
     } catch {
@@ -24,13 +20,10 @@ class Connections implements OnModuleDestroy {
 }
 
 @Module({
+  imports: [DatabaseModule],
   controllers: [HealthController],
   providers: [
     HealthService,
-    {
-      provide: PrismaClient,
-      useFactory: () => createPrismaClient(loadEnv().DATABASE_URL),
-    },
     {
       provide: REDIS,
       useFactory: () => {

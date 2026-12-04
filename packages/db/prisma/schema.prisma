@@ -105,20 +105,38 @@ enum MessageStatus {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  name         String
-  passwordHash String
-  active       Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id             String    @id @default(cuid())
+  email          String    @unique
+  name           String
+  passwordHash   String
+  active         Boolean   @default(true)
+  totpSecret     String?
+  totpEnabled    Boolean   @default(false)
+  failedAttempts Int       @default(0)
+  lockedUntil    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
-  roles                  UserRole[]
-  auditLogs              AuditLog[]
-  coldChainLogs          ColdChainLog[]
-  closedReconciliations  ReconciliationDay[] @relation("ReconciliationClosedBy")
-  assignedTickets        Ticket[]            @relation("TicketAssignee")
-  ticketMessages         TicketMessage[]
+  roles                 UserRole[]
+  refreshTokens         RefreshToken[]
+  auditLogs             AuditLog[]
+  coldChainLogs         ColdChainLog[]
+  closedReconciliations ReconciliationDay[] @relation("ReconciliationClosedBy")
+  assignedTickets       Ticket[]            @relation("TicketAssignee")
+  ticketMessages        TicketMessage[]
+}
+
+model RefreshToken {
+  id           String    @id @default(cuid())
+  userId       String
+  tokenHash    String    @unique
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?
+  createdAt    DateTime  @default(now())
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Role {

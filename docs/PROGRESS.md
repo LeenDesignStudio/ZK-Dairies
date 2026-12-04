@@ -8,7 +8,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 
 - [x] Step 1.1: Monorepo scaffold
 - [x] Step 1.2: Phase 1 database schema
-- [ ] Step 1.3: Auth, roles and audit log
+- [x] Step 1.3: Auth, roles and audit log
 - [ ] Step 1.4: Adapters and design system
 
 ### Stage 2: WhatsApp registration, subscriptions, dispatch and CRM (Days 5–14)
@@ -88,8 +88,18 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Applied on an empty database, then seeded three times. Counts stayed at 30 customers, 30 subscriptions, 3 zones, 2 products, 3 riders, 6 users, and 6 roles.
 - `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 
+### Step 1.3
+- Staff sign-in with argon2 passwords, a 15-minute access token, and a rotating httpOnly refresh cookie. Five failed passwords or sign-in codes lock the account. Optional TOTP can be turned on per user.
+- Permission matrix in `packages/shared`. `@RequirePermission()` returns 403 when the signed-in role lacks it. Every POST, PUT, PATCH, and DELETE writes an audit row (secrets stripped).
+- Dashboard: sign-in, a sidebar that follows the role, staff and role screens, and an audit log. Dispatch, billing, and support are named in the menu; their tools come in later steps.
+- Seed staff can sign in locally. The password is recorded under Questions.
+- Checked in the browser: a super admin sees every menu item and a user change appears in the audit log; a dispatcher sees only Home and Dispatch. Endpoint checks: dispatcher, billing, and support receive 403 on users and roles; a viewer can read the audit log and cannot read users.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
 - Prisma 7 requires Node.js 22.12 or newer. The Node installed on this machine is 22.11.0. This step was verified with Node 22.23.5.
 - A PostgreSQL 18 Windows service is already listening on port 5432. `infra/docker-compose.yml` publishes Postgres on 5432, so that service has to be stopped or the host port changed before Compose can bind it. That service also rejected the `zk` user from `.env.example`, so Step 1.2 was applied on a separate empty database. The Prisma migrate CLI could not open that server; the migration SQL was applied with the `pg` driver and recorded in `_prisma_migrations`.
+- A locked staff account stays locked for 15 minutes. Refresh tokens last 7 days. The plan did not set those durations.
+- The super admin role always keeps the full permission matrix, so the roles screen cannot remove its access.
+- Local seed staff sign in with `zk-seed-password`. That password is for the seeded database only.

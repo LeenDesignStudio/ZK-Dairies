@@ -6,6 +6,8 @@ const valid = {
   PORT: '3001',
   DATABASE_URL: 'postgresql://zk:zk@localhost:5432/zk',
   REDIS_URL: 'redis://localhost:6379',
+  JWT_ACCESS_SECRET: 'test-access-secret-0123456789abcdef',
+  JWT_REFRESH_SECRET: 'test-refresh-secret-0123456789abcdef',
 };
 
 describe('loadEnv', () => {
@@ -25,5 +27,9 @@ describe('loadEnv', () => {
 
   it('rejects a non-numeric port', () => {
     expect(() => loadEnv({ ...valid, PORT: 'nope' })).toThrow(/PORT/);
+  });
+
+  it('rejects a short JWT secret', () => {
+    expect(() => loadEnv({ ...valid, JWT_ACCESS_SECRET: 'too-short' })).toThrow(/JWT_ACCESS_SECRET/);
   });
 });
