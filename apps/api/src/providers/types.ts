@@ -1,0 +1,31 @@
+export type WhatsAppText = { to: string; body: string };
+export type WhatsAppTemplate = {
+  to: string;
+  name: string;
+  language: string;
+  variables: string[];
+};
+
+export interface WhatsAppProvider {
+  readonly name: string;
+  sendText(input: WhatsAppText): Promise<{ id: string }>;
+  sendTemplate(input: WhatsAppTemplate): Promise<{ id: string }>;
+}
+
+export interface SmsProvider {
+  readonly name: string;
+  send(input: { to: string; body: string }): Promise<{ id: string }>;
+}
+
+export type GeoPoint = { lat: string; lng: string; formatted: string };
+
+export interface MapsProvider {
+  readonly name: string;
+  geocode(address: string): Promise<GeoPoint>;
+}
+
+export interface StorageProvider {
+  readonly name: string;
+  put(input: { key: string; body: Uint8Array; contentType: string }): Promise<{ key: string }>;
+  signedUrl(key: string): Promise<string>;
+}

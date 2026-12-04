@@ -1,0 +1,4 @@
+export const WHATSAPP = Symbol('WHATSAPP');
+export const SMS = Symbol('SMS');
+export const MAPS = Symbol('MAPS');
+export const STORAGE = Symbol('STORAGE');

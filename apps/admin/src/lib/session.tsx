@@ -1,6 +1,6 @@
 'use client';
 
-import { t, type MessageKey } from '@zk/i18n';
+import { t, type Locale, type MessageKey } from '@zk/i18n';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   createContext,
@@ -11,6 +11,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useLocale } from '@/lib/locale';
 
 export type SessionUser = {
   id: string;
@@ -42,14 +43,15 @@ const loginErrors: Record<string, MessageKey> = {
   'Not allowed': 'admin.error',
 };
 
-export function messageFrom(body: unknown): string {
+export function messageFrom(locale: Locale, body: unknown): string {
   const raw = typeof body === 'object' && body !== null && 'message' in body ? body.message : undefined;
   const text = typeof raw === 'string' ? raw : Array.isArray(raw) ? raw.join('\n') : '';
   const key = loginErrors[text];
-  return key ? t('en', key) : text || t('en', 'admin.error');
+  return key ? t(locale, key) : text || t(locale, 'admin.error');
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
+  const { t } = useLocale();
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
   const sessionRef = useRef<Session | null>(null);
@@ -114,7 +116,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [ready, session, pathname, router]);
 
   if (!ready) {
-    return <p className="p-8 text-sm text-muted-foreground">{t('en', 'admin.loading')}</p>;
+    return <p className="p-8 text-sm text-muted-foreground">{t('admin.loading')}</p>;
   }
 
   return (

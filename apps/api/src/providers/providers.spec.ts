@@ -1,0 +1,53 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createProviders } from './factory.js';
+import { FakeSmsProvider, FakeStorageProvider, FakeWhatsAppProvider } from './fake.js';
+
+const fakeEnv = {
+  WHATSAPP_PROVIDER: 'fake' as const,
+  SMS_PROVIDER: 'fake' as const,
+  MAPS_PROVIDER: 'fake' as const,
+  STORAGE_PROVIDER: 'fake' as const,
+};
+
+describe('providers', () => {
+  it('boots with in-memory fakes and keeps what they send', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const providers = createProviders(fakeEnv);
+    expect(providers.whatsapp).toBeInstanceOf(FakeWhatsAppProvider);
+    expect(providers.sms).toBeInstanceOf(FakeSmsProvider);
+
+    const text = await providers.whatsapp.sendText({ to: '+923001111111', body: 'hello' });
+    const sms = await providers.sms.send({ to: '+923001111111', body: 'code' });
+    const point = await providers.maps.geocode('DHA Lahore');
+    const stored = await (providers.storage as FakeStorageProvider).put({
+      key: 'proofs/1',
+      body: new Uint8Array([1, 2]),
+      contentType: 'image/jpeg',
+    });
+
+    expect(text.id).toBe('wa_1');
+    expect((providers.whatsapp as FakeWhatsAppProvider).sent).toHaveLength(1);
+    expect(sms.id).toBe('sms_1');
+    expect(point).toEqual({ lat: '31.520400', lng: '74.358700', formatted: 'DHA Lahore' });
+    expect(stored.key).toBe('proofs/1');
+    expect(await providers.storage.signedUrl('proofs/1')).toBe('memory://proofs/1');
+  });
+
+  it('uses real adapters only when selected, and those throw until configured', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    const providers = createProviders({
+      WHATSAPP_PROVIDER: 'meta',
+      SMS_PROVIDER: 'gateway',
+      MAPS_PROVIDER: 'google',
+      STORAGE_PROVIDER: 's3',
+    });
+    await expect(providers.whatsapp.sendText({ to: '+92300', body: 'hi' })).rejects.toThrow(
+      'not configured',
+    );
+    await expect(providers.sms.send({ to: '+92300', body: 'hi' })).rejects.toThrow('not configured');
+    await expect(providers.maps.geocode('Lahore')).rejects.toThrow('not configured');
+    await expect(
+      providers.storage.put({ key: 'a', body: new Uint8Array(), contentType: 'text/plain' }),
+    ).rejects.toThrow('not configured');
+  });
+});

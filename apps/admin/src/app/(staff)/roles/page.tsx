@@ -1,10 +1,10 @@
 'use client';
 
-import { t } from '@zk/i18n';
 import { PERMISSIONS, type Permission } from '@zk/shared';
 import { Stack } from '@zk/ui';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
 
 type RoleRow = {
@@ -16,6 +16,7 @@ type RoleRow = {
 
 export default function RolesPage() {
   const { call } = useSession();
+  const { locale, t } = useLocale();
   const [roles, setRoles] = useState<RoleRow[]>([]);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState('');
@@ -25,7 +26,7 @@ export default function RolesPage() {
       const response = await call('/roles');
       const body: unknown = await response.json().catch(() => null);
       if (!response.ok) {
-        setError(messageFrom(body));
+        setError(messageFrom(locale, body));
         return;
       }
       setRoles(body as RoleRow[]);
@@ -57,23 +58,23 @@ export default function RolesPage() {
     });
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok) {
-      setError(messageFrom(body));
+      setError(messageFrom(locale, body));
       return;
     }
     setError('');
-    setSaved(t('en', 'admin.saved'));
+    setSaved(t('admin.saved'));
   }
 
   return (
     <Stack>
-      <h1 className="text-2xl font-semibold">{t('en', 'admin.roles.title')}</h1>
+      <h1 className="text-2xl font-semibold">{t('admin.roles.title')}</h1>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {saved ? <p className="text-sm text-muted-foreground">{saved}</p> : null}
       {roles.map((role) => (
         <section key={role.id} className="rounded-md border p-4">
           <h2 className="font-medium">{role.name}</h2>
           {role.code === 'SUPER_ADMIN' ? (
-            <p className="mt-2 text-sm text-muted-foreground">{t('en', 'admin.roles.locked')}</p>
+            <p className="mt-2 text-sm text-muted-foreground">{t('admin.roles.locked')}</p>
           ) : (
             <div className="mt-3 grid gap-2 sm:grid-cols-2">
               {PERMISSIONS.map((permission) => (
@@ -87,7 +88,7 @@ export default function RolesPage() {
                 </label>
               ))}
               <Button className="mt-2 w-fit" onClick={() => void save(role)}>
-                {t('en', 'admin.roles.save')}
+                {t('admin.roles.save')}
               </Button>
             </div>
           )}

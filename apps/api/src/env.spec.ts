@@ -32,4 +32,14 @@ describe('loadEnv', () => {
   it('rejects a short JWT secret', () => {
     expect(() => loadEnv({ ...valid, JWT_ACCESS_SECRET: 'too-short' })).toThrow(/JWT_ACCESS_SECRET/);
   });
+
+  it('defaults external providers to fake and rejects an unknown one', () => {
+    expect(loadEnv(valid)).toMatchObject({
+      WHATSAPP_PROVIDER: 'fake',
+      SMS_PROVIDER: 'fake',
+      MAPS_PROVIDER: 'fake',
+      STORAGE_PROVIDER: 'fake',
+    });
+    expect(() => loadEnv({ ...valid, WHATSAPP_PROVIDER: 'twilio' })).toThrow(/WHATSAPP_PROVIDER/);
+  });
 });

@@ -78,9 +78,9 @@ function setup(): { service: AuthService; user: UserRow; now: Date } {
         tokens.find((row) => row.tokenHash === args.where.tokenHash) ?? null,
       create: async (args: { data: TokenRow }) => {
         const row: TokenRow = {
-          revokedAt: null,
-          replacedById: null,
           ...args.data,
+          revokedAt: args.data.revokedAt ?? null,
+          replacedById: args.data.replacedById ?? null,
         };
         tokens.push(row);
         return row;

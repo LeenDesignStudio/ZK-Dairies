@@ -1,13 +1,15 @@
 'use client';
 
-import { t, type MessageKey } from '@zk/i18n';
+import type { MessageKey } from '@zk/i18n';
 import { Stack } from '@zk/ui';
+import { useLocale } from '@/lib/locale';
 
 export function SectionScreen({ title }: { title: MessageKey }) {
+  const { t } = useLocale();
   return (
     <Stack>
-      <h1 className="text-2xl font-semibold">{t('en', title)}</h1>
-      <p className="text-muted-foreground">{t('en', 'admin.section.pending')}</p>
+      <h1 className="text-2xl font-semibold">{t(title)}</h1>
+      <p className="text-muted-foreground">{t('admin.section.pending')}</p>
     </Stack>
   );
 }

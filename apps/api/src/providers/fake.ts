@@ -1,0 +1,70 @@
+import type {
+  MapsProvider,
+  SmsProvider,
+  StorageProvider,
+  WhatsAppProvider,
+  WhatsAppTemplate,
+  WhatsAppText,
+} from './types.js';
+
+export type StoredWhatsApp =
+  | ({ id: string; kind: 'text' } & WhatsAppText)
+  | ({ id: string; kind: 'template' } & WhatsAppTemplate);
+
+export class FakeWhatsAppProvider implements WhatsAppProvider {
+  readonly name = 'fake';
+  readonly sent: StoredWhatsApp[] = [];
+
+  async sendText(input: WhatsAppText): Promise<{ id: string }> {
+    const id = `wa_${this.sent.length + 1}`;
+    this.sent.push({ id, kind: 'text', ...input });
+    console.info(`[whatsapp] text to ${input.to}`);
+    return { id };
+  }
+
+  async sendTemplate(input: WhatsAppTemplate): Promise<{ id: string }> {
+    const id = `wa_${this.sent.length + 1}`;
+    this.sent.push({ id, kind: 'template', ...input });
+    console.info(`[whatsapp] template ${input.name} to ${input.to}`);
+    return { id };
+  }
+}
+
+export class FakeSmsProvider implements SmsProvider {
+  readonly name = 'fake';
+  readonly sent: { id: string; to: string; body: string }[] = [];
+
+  async send(input: { to: string; body: string }): Promise<{ id: string }> {
+    const id = `sms_${this.sent.length + 1}`;
+    this.sent.push({ id, ...input });
+    console.info(`[sms] to ${input.to}`);
+    return { id };
+  }
+}
+
+export class FakeMapsProvider implements MapsProvider {
+  readonly name = 'fake';
+  readonly queries: string[] = [];
+
+  async geocode(address: string): Promise<{ lat: string; lng: string; formatted: string }> {
+    this.queries.push(address);
+    console.info(`[maps] geocode ${address}`);
+    return { lat: '31.520400', lng: '74.358700', formatted: address };
+  }
+}
+
+export class FakeStorageProvider implements StorageProvider {
+  readonly name = 'fake';
+  readonly files = new Map<string, { body: Uint8Array; contentType: string }>();
+
+  async put(input: { key: string; body: Uint8Array; contentType: string }): Promise<{ key: string }> {
+    this.files.set(input.key, { body: input.body, contentType: input.contentType });
+    console.info(`[storage] put ${input.key}`);
+    return { key: input.key };
+  }
+
+  async signedUrl(key: string): Promise<string> {
+    console.info(`[storage] url ${key}`);
+    return `memory://${key}`;
+  }
+}

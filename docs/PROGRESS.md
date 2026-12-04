@@ -9,7 +9,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - [x] Step 1.1: Monorepo scaffold
 - [x] Step 1.2: Phase 1 database schema
 - [x] Step 1.3: Auth, roles and audit log
-- [ ] Step 1.4: Adapters and design system
+- [x] Step 1.4: Adapters and design system
 
 ### Stage 2: WhatsApp registration, subscriptions, dispatch and CRM (Days 5–14)
 
@@ -95,6 +95,14 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Seed staff can sign in locally. The password is recorded under Questions.
 - Checked in the browser: a super admin sees every menu item and a user change appears in the audit log; a dispatcher sees only Home and Dispatch. Endpoint checks: dispatcher, billing, and support receive 403 on users and roles; a viewer can read the audit log and cannot read users.
 
+### Step 1.4
+- Provider interfaces for WhatsApp, SMS, maps, and storage. Each has an in-memory fake (console log plus stored messages, lookups, and files) and a real stub that throws "not configured" when used. `WHATSAPP_PROVIDER`, `SMS_PROVIDER`, `MAPS_PROVIDER`, and `STORAGE_PROVIDER` default to `fake`, so the API boots with no external accounts.
+- Dashboard tokens: primary purple `#9333EA` and neutral greys, applied to the staff app.
+- `packages/ui`: DataTable (the page owns pagination, sorting, and filters; the table does not slice rows), CSV export of the filtered set, text and select fields, a date-range picker, status badges, and an empty state.
+- English and Urdu catalogs are JSON files. `t()` and `direction()` live in `packages/i18n`. The dashboard language switch sets `lang` and `dir`, including right-to-left for Urdu.
+- Design demo at `/design`, linked for every role that can open the dashboard.
+- `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed. The API log shows the fake providers. The design page was checked in the browser: paging, sorting, filtering, CSV export, and Urdu right-to-left.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -103,3 +111,5 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - A locked staff account stays locked for 15 minutes. Refresh tokens last 7 days. The plan did not set those durations.
 - The super admin role always keeps the full permission matrix, so the roles screen cannot remove its access.
 - Local seed staff sign in with `zk-seed-password`. That password is for the seeded database only.
+- Step 1.4's prompt asks for WhatsApp, SMS, maps, and storage. Payment and push adapters are named in the plan's architecture section and are left for the steps that use them.
+- The design demo filters, sorts, and pages 25 sample rows in the browser. The table component itself only renders the page it is given.
