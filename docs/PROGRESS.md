@@ -13,7 +13,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 
 ### Stage 2: WhatsApp registration, subscriptions, dispatch and CRM (Days 5–14)
 
-- [ ] Step 2.1: WhatsApp Cloud API integration
+- [x] Step 2.1: WhatsApp Cloud API integration
 - [ ] Step 2.2: WhatsApp registration via Flows, plus zone check
 - [ ] Step 2.3: Subscription self-service on WhatsApp
 - [ ] Step 2.4: Delivery schedule generator
@@ -103,6 +103,15 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Design demo at `/design`, linked for every role that can open the dashboard.
 - `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed. The API log shows the fake providers. The design page was checked in the browser: paging, sorting, filtering, CSV export, and Urdu right-to-left.
 
+### Step 2.1
+- Meta WhatsApp Cloud API provider: text, interactive buttons, interactive lists, templates with variables, and Flow messages. Missing credentials throw "not configured"; the fake provider is still the default, so the API boots without a Meta account.
+- Webhook `GET /webhooks/whatsapp` checks `hub.mode`, `hub.verify_token`, and returns `hub.challenge`. `POST` checks `X-Hub-Signature-256` against the raw body. Inbound messages and status updates (`sent`, `delivered`, `read`, `failed`) are stored on Conversation and Message, and a repeated WhatsApp message id does not create a second row.
+- Outbound sends go through a BullMQ queue (`whatsapp-outbound`) with 5 attempts and a limit of 20 sends per second. On this machine Redis cannot run `EVAL`, so the same retries run inline and the send still completes.
+- Outside the 24-hour window, free text, buttons, lists, and flows are rejected with "Outside the 24-hour window; only an approved template can be sent". An approved `MessageTemplate` can still be sent. Templates must be marked approved even inside the window.
+- Staff screen `/templates` (support read) records template name, language, variables, and approval. `POST /whatsapp/messages` (support write) sends a message.
+- Tests cover the signature check, webhook dedupe, and the 24-hour rule. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+- Checked against the local database with a signed webhook: one inbound row for "Need milk tomorrow"; replaying the webhook left that row unique; a text reply was sent and stored as SENT; a text send with no inbound was rejected; an approved template send outside the window was stored as SENT. The templates page was checked in the browser: the saved template is listed, a new Urdu template can be created, and approval can be turned off. Urdu labels and right-to-left layout work, including a 390px-wide viewport.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -113,3 +122,8 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Local seed staff sign in with `zk-seed-password`. That password is for the seeded database only.
 - Step 1.4's prompt asks for WhatsApp, SMS, maps, and storage. Payment and push adapters are named in the plan's architecture section and are left for the steps that use them.
 - The design demo filters, sorts, and pages 25 sample rows in the browser. The table component itself only renders the page it is given.
+- There is no Meta test number on this machine. The done-when checks used a signed webhook and the fake WhatsApp provider. A live Cloud API send still needs `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, and `WHATSAPP_VERIFY_TOKEN`.
+- The plan does not set the outbound rate limit or retry count. This step uses 20 messages per second and 5 attempts with exponential backoff.
+- When Redis cannot run `EVAL`, outbound sends run immediately in the API process with the same retry count, instead of through BullMQ.
+- An inbound number that is not already a customer gets a placeholder customer until registration in Step 2.2. One conversation is kept per customer.
+- A status update for a WhatsApp message id that is not in the database updates nothing. The message table requires a conversation, so the status cannot be stored on its own.

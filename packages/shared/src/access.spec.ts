@@ -16,7 +16,12 @@ describe('staff access', () => {
     expect(new Set(menus).size).toBe(STAFF_ROLES.length);
     expect(navFor(['DISPATCHER']).map((item) => item.href)).toEqual(['/', '/design', '/dispatch']);
     expect(navFor(['BILLING']).map((item) => item.href)).toEqual(['/', '/design', '/billing']);
-    expect(navFor(['SUPPORT_AGENT']).map((item) => item.href)).toEqual(['/', '/design', '/support']);
+    expect(navFor(['SUPPORT_AGENT']).map((item) => item.href)).toEqual([
+      '/',
+      '/design',
+      '/support',
+      '/templates',
+    ]);
     expect(navFor(['SUPER_ADMIN'])).toHaveLength(NAV_ITEMS.length);
   });
 });

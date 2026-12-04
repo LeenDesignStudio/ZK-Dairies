@@ -1,17 +1,8 @@
-import type { MapsProvider, SmsProvider, StorageProvider, WhatsAppProvider } from './types.js';
+import type { MapsProvider, SmsProvider, StorageProvider } from './types.js';
+export { MetaWhatsAppProvider } from './meta-whatsapp.js';
 
 function notConfigured(): never {
   throw new Error('not configured');
-}
-
-export class MetaWhatsAppProvider implements WhatsAppProvider {
-  readonly name = 'meta';
-  async sendText(): Promise<{ id: string }> {
-    notConfigured();
-  }
-  async sendTemplate(): Promise<{ id: string }> {
-    notConfigured();
-  }
 }
 
 export class GatewaySmsProvider implements SmsProvider {

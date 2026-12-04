@@ -13,6 +13,7 @@
   "admin.nav.dispatch": "Dispatch",
   "admin.nav.billing": "Billing",
   "admin.nav.support": "Support",
+  "admin.nav.templates": "Templates",
   "admin.nav.users": "Users",
   "admin.nav.roles": "Roles",
   "admin.nav.audit": "Audit log",
@@ -72,5 +73,14 @@
   "admin.range.to": "To",
   "admin.status.active": "Active",
   "admin.status.paused": "Paused",
-  "admin.status.ended": "Ended"
+  "admin.status.ended": "Ended",
+  "admin.templates.title": "Message templates",
+  "admin.templates.name": "Template name",
+  "admin.templates.language": "Language",
+  "admin.templates.variables": "Variables",
+  "admin.templates.approved": "Approved",
+  "admin.templates.create": "Save template",
+  "admin.templates.empty": "No templates yet",
+  "admin.templates.yes": "Yes",
+  "admin.templates.no": "No"
 }

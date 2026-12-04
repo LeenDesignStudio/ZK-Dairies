@@ -13,6 +13,7 @@
   "admin.nav.dispatch": "ڈسپیچ",
   "admin.nav.billing": "بلنگ",
   "admin.nav.support": "سپورٹ",
+  "admin.nav.templates": "ٹیمپلیٹس",
   "admin.nav.users": "صارفین",
   "admin.nav.roles": "کردار",
   "admin.nav.audit": "آڈٹ لاگ",
@@ -72,5 +73,14 @@
   "admin.range.to": "تک",
   "admin.status.active": "فعال",
   "admin.status.paused": "رکی ہوئی",
-  "admin.status.ended": "ختم"
+  "admin.status.ended": "ختم",
+  "admin.templates.title": "پیغام ٹیمپلیٹس",
+  "admin.templates.name": "ٹیمپلیٹ کا نام",
+  "admin.templates.language": "زبان",
+  "admin.templates.variables": "متغیرات",
+  "admin.templates.approved": "منظور شدہ",
+  "admin.templates.create": "ٹیمپلیٹ محفوظ کریں",
+  "admin.templates.empty": "ابھی کوئی ٹیمپلیٹ نہیں",
+  "admin.templates.yes": "ہاں",
+  "admin.templates.no": "نہیں"
 }

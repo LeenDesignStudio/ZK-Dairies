@@ -7,10 +7,11 @@ import { HealthModule } from './health/health.module.js';
 import { ProvidersModule } from './providers/providers.module.js';
 import { RolesModule } from './roles/roles.module.js';
 import { UsersModule } from './users/users.module.js';
+import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
 
 loadEnv();
 
 @Module({
-  imports: [ProvidersModule, HealthModule, AuthModule, UsersModule, RolesModule, AuditModule],
+  imports: [ProvidersModule, HealthModule, AuthModule, UsersModule, RolesModule, AuditModule, WhatsAppModule],
 })
 export class AppModule {}

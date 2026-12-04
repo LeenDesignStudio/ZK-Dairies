@@ -35,7 +35,7 @@ export class AuditInterceptor implements NestInterceptor {
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const request = context.switchToHttp().getRequest<WriteRequest>();
-    if (!WRITE_METHODS.has(request.method)) {
+    if (!WRITE_METHODS.has(request.method) || request.path.startsWith('/webhooks')) {
       return next.handle();
     }
     return next.handle().pipe(

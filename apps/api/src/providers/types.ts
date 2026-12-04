@@ -5,11 +5,32 @@ export type WhatsAppTemplate = {
   language: string;
   variables: string[];
 };
+export type WhatsAppButton = { id: string; title: string };
+export type WhatsAppButtons = { to: string; body: string; buttons: WhatsAppButton[] };
+export type WhatsAppListRow = { id: string; title: string; description?: string };
+export type WhatsAppList = {
+  to: string;
+  body: string;
+  button: string;
+  sections: { title: string; rows: WhatsAppListRow[] }[];
+};
+export type WhatsAppFlow = { to: string; body: string; flowId: string; flowToken: string; cta: string };
+
+export type WhatsAppOutbound =
+  | ({ kind: 'text' } & WhatsAppText)
+  | ({ kind: 'template' } & WhatsAppTemplate)
+  | ({ kind: 'buttons' } & WhatsAppButtons)
+  | ({ kind: 'list' } & WhatsAppList)
+  | ({ kind: 'flow' } & WhatsAppFlow);
 
 export interface WhatsAppProvider {
   readonly name: string;
+  send(input: WhatsAppOutbound): Promise<{ id: string }>;
   sendText(input: WhatsAppText): Promise<{ id: string }>;
   sendTemplate(input: WhatsAppTemplate): Promise<{ id: string }>;
+  sendButtons(input: WhatsAppButtons): Promise<{ id: string }>;
+  sendList(input: WhatsAppList): Promise<{ id: string }>;
+  sendFlow(input: WhatsAppFlow): Promise<{ id: string }>;
 }
 
 export interface SmsProvider {

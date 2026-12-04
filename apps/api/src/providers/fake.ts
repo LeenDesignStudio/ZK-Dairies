@@ -2,31 +2,46 @@ import type {
   MapsProvider,
   SmsProvider,
   StorageProvider,
+  WhatsAppButtons,
+  WhatsAppFlow,
+  WhatsAppList,
+  WhatsAppOutbound,
   WhatsAppProvider,
   WhatsAppTemplate,
   WhatsAppText,
 } from './types.js';
 
-export type StoredWhatsApp =
-  | ({ id: string; kind: 'text' } & WhatsAppText)
-  | ({ id: string; kind: 'template' } & WhatsAppTemplate);
+export type StoredWhatsApp = { id: string } & WhatsAppOutbound;
 
 export class FakeWhatsAppProvider implements WhatsAppProvider {
   readonly name = 'fake';
   readonly sent: StoredWhatsApp[] = [];
 
-  async sendText(input: WhatsAppText): Promise<{ id: string }> {
+  async send(input: WhatsAppOutbound): Promise<{ id: string }> {
     const id = `wa_${this.sent.length + 1}`;
-    this.sent.push({ id, kind: 'text', ...input });
-    console.info(`[whatsapp] text to ${input.to}`);
+    this.sent.push({ id, ...input });
+    console.info(`[whatsapp] ${input.kind} to ${input.to}`);
     return { id };
   }
 
-  async sendTemplate(input: WhatsAppTemplate): Promise<{ id: string }> {
-    const id = `wa_${this.sent.length + 1}`;
-    this.sent.push({ id, kind: 'template', ...input });
-    console.info(`[whatsapp] template ${input.name} to ${input.to}`);
-    return { id };
+  sendText(input: WhatsAppText): Promise<{ id: string }> {
+    return this.send({ kind: 'text', ...input });
+  }
+
+  sendTemplate(input: WhatsAppTemplate): Promise<{ id: string }> {
+    return this.send({ kind: 'template', ...input });
+  }
+
+  sendButtons(input: WhatsAppButtons): Promise<{ id: string }> {
+    return this.send({ kind: 'buttons', ...input });
+  }
+
+  sendList(input: WhatsAppList): Promise<{ id: string }> {
+    return this.send({ kind: 'list', ...input });
+  }
+
+  sendFlow(input: WhatsAppFlow): Promise<{ id: string }> {
+    return this.send({ kind: 'flow', ...input });
   }
 }
 

@@ -6,7 +6,7 @@ import { loadEnv } from './env.js';
 
 async function bootstrap(): Promise<void> {
   const env = loadEnv();
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   app.enableCors({ origin: env.ADMIN_ORIGIN, credentials: true });
   app.enableShutdownHooks();
   await app.listen(env.PORT);

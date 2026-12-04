@@ -29,6 +29,12 @@ const httpUrl = z.string().refine((value) => {
 
 const secret = z.string().min(32);
 
+function emptyAsUndefined(value: unknown): unknown {
+  return typeof value === 'string' && value.trim() === '' ? undefined : value;
+}
+
+const optionalText = z.preprocess(emptyAsUndefined, z.string().min(1).optional());
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(3001),
@@ -38,6 +44,11 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: secret,
   ADMIN_ORIGIN: httpUrl.default('http://localhost:3000'),
   WHATSAPP_PROVIDER: z.enum(['fake', 'meta']).default('fake'),
+  WHATSAPP_ACCESS_TOKEN: optionalText,
+  WHATSAPP_PHONE_NUMBER_ID: optionalText,
+  WHATSAPP_APP_SECRET: optionalText,
+  WHATSAPP_VERIFY_TOKEN: optionalText,
+  WHATSAPP_GRAPH_VERSION: z.preprocess(emptyAsUndefined, z.string().min(1).default('v22.0')),
   SMS_PROVIDER: z.enum(['fake', 'gateway']).default('fake'),
   MAPS_PROVIDER: z.enum(['fake', 'google']).default('fake'),
   STORAGE_PROVIDER: z.enum(['fake', 's3']).default('fake'),
