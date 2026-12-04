@@ -7,5 +7,5 @@
     "rootDir": ".",
     "target": "ES2022"
   },
-  "include": ["src/**/*.ts", "generated/prisma/**/*.ts"]
+  "include": ["src/**/*.ts", "generated/prisma/**/*.ts", "prisma/seed.ts", "prisma7.config.ts"]
 }

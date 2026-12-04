@@ -7,7 +7,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 ### Stage 1: Discovery and design (Days 1–4)
 
 - [x] Step 1.1: Monorepo scaffold
-- [ ] Step 1.2: Phase 1 database schema
+- [x] Step 1.2: Phase 1 database schema
 - [ ] Step 1.3: Auth, roles and audit log
 - [ ] Step 1.4: Adapters and design system
 
@@ -80,8 +80,16 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - GitHub Actions workflow for lint, typecheck, test, and build.
 - `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` passed. `GET /health` returned OK. The dashboard home page loaded.
 
+### Step 1.2
+- Phase 1 tables in `packages/db/prisma/schema.prisma`. Money columns are integers (paisa). Delivery and other business dates use `@db.Date`.
+- Indexes: deliveries by date, slot, and zone; subscriptions by customer; messages by conversation; audit logs by entity. Unique: customer phone, delivery (subscription, date, slot), and provider message id.
+- Migration `20261204120000_phase1` (the init migration only creates the public schema).
+- Seed: 3 Lahore zones (DHA, Gulberg, Model Town), 2 products (1L at 28000 paisa, 0.5L at 15000 paisa), 3 riders, 30 customers with addresses and subscriptions, and one staff user per role. Running it again updates the same rows.
+- Applied on an empty database, then seeded three times. Counts stayed at 30 customers, 30 subscriptions, 3 zones, 2 products, 3 riders, 6 users, and 6 roles.
+- `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
 - Prisma 7 requires Node.js 22.12 or newer. The Node installed on this machine is 22.11.0. This step was verified with Node 22.23.5.
-- A PostgreSQL 18 Windows service is already listening on port 5432. `infra/docker-compose.yml` publishes Postgres on 5432, so that service has to be stopped or the host port changed before Compose can bind it.
+- A PostgreSQL 18 Windows service is already listening on port 5432. `infra/docker-compose.yml` publishes Postgres on 5432, so that service has to be stopped or the host port changed before Compose can bind it. That service also rejected the `zk` user from `.env.example`, so Step 1.2 was applied on a separate empty database. The Prisma migrate CLI could not open that server; the migration SQL was applied with the `pg` driver and recorded in `_prisma_migrations`.

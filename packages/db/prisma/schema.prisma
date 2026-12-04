@@ -6,3 +6,497 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+// Money columns are integer paisa. Date columns are calendar dates in Asia/Karachi.
+
+enum StaffRole {
+  SUPER_ADMIN
+  OPS_MANAGER
+  DISPATCHER
+  BILLING
+  SUPPORT_AGENT
+  VIEWER
+}
+
+enum Language {
+  EN
+  UR
+}
+
+enum CustomerStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum Slot {
+  MORNING
+  EVENING
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAUSED
+  CANCELLED
+}
+
+enum ChangeSource {
+  WHATSAPP
+  ADMIN
+  APP
+}
+
+enum DeliveryStatus {
+  SCHEDULED
+  OUT
+  DELIVERED
+  FAILED
+  SKIPPED
+  MISSED
+}
+
+enum StockMovementType {
+  IN
+  OUT_TO_ROUTE
+  RETURN
+  WASTE
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PAID
+  VOID
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+}
+
+enum PaymentStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum HandoffState {
+  BOT
+  HUMAN
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum MessageStatus {
+  PENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  roles                  UserRole[]
+  auditLogs              AuditLog[]
+  coldChainLogs          ColdChainLog[]
+  closedReconciliations  ReconciliationDay[] @relation("ReconciliationClosedBy")
+  assignedTickets        Ticket[]            @relation("TicketAssignee")
+  ticketMessages         TicketMessage[]
+}
+
+model Role {
+  id          String    @id @default(cuid())
+  code        StaffRole @unique
+  name        String
+  users       UserRole[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id    String           @id @default(cuid())
+  code  String           @unique
+  roles RolePermission[]
+}
+
+model UserRole {
+  userId String
+  roleId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model Customer {
+  id            String         @id @default(cuid())
+  name          String
+  phone         String         @unique
+  whatsappOptIn Boolean        @default(false)
+  language      Language       @default(EN)
+  status        CustomerStatus @default(ACTIVE)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  addresses     Address[]
+  subscriptions Subscription[]
+  invoices      Invoice[]
+  payments      Payment[]
+  tickets       Ticket[]
+  conversations Conversation[]
+}
+
+model Address {
+  id           String  @id @default(cuid())
+  customerId   String
+  label        String
+  text         String
+  lat          Decimal @db.Decimal(9, 6)
+  lng          Decimal @db.Decimal(9, 6)
+  zoneId       String
+  instructions String?
+  customer     Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  zone         Zone     @relation(fields: [zoneId], references: [id])
+
+  subscriptions Subscription[]
+
+  @@index([customerId])
+}
+
+model Zone {
+  id       String  @id @default(cuid())
+  name     String  @unique
+  polygon  Json
+  active   Boolean @default(true)
+  slots    Slot[]
+  riders   Rider[]
+  addresses Address[]
+  deliveries Delivery[]
+}
+
+model Product {
+  id     String  @id @default(cuid())
+  name   String
+  unit   String
+  price  Int
+  active Boolean @default(true)
+
+  subscriptions   Subscription[]
+  batches         InventoryBatch[]
+  stockMovements  StockMovement[]
+  invoiceLines    InvoiceLine[]
+}
+
+model Subscription {
+  id         String             @id @default(cuid())
+  customerId String
+  addressId  String
+  productId  String
+  qtyPerDay  Int
+  slot       Slot
+  startDate  DateTime           @db.Date
+  status     SubscriptionStatus @default(ACTIVE)
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+
+  customer Customer             @relation(fields: [customerId], references: [id])
+  address  Address              @relation(fields: [addressId], references: [id])
+  product  Product              @relation(fields: [productId], references: [id])
+  changes  SubscriptionChange[]
+  pauses   Pause[]
+  deliveries Delivery[]
+
+  @@index([customerId])
+}
+
+model SubscriptionChange {
+  id             String             @id @default(cuid())
+  subscriptionId String
+  qtyPerDay      Int
+  slot           Slot
+  status         SubscriptionStatus
+  source         ChangeSource
+  createdAt      DateTime           @default(now())
+  subscription   Subscription       @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+}
+
+model Pause {
+  id             String   @id @default(cuid())
+  subscriptionId String
+  fromDate       DateTime @db.Date
+  toDate         DateTime @db.Date
+  reason         String?
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+}
+
+model Delivery {
+  id            String         @id @default(cuid())
+  subscriptionId String
+  date          DateTime       @db.Date
+  slot          Slot
+  zoneId        String
+  qty           Int
+  status        DeliveryStatus @default(SCHEDULED)
+  riderId       String?
+  routeId       String?
+  failureReason String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  subscription Subscription @relation(fields: [subscriptionId], references: [id])
+  zone         Zone         @relation(fields: [zoneId], references: [id])
+  rider        Rider?       @relation(fields: [riderId], references: [id])
+  route        Route?       @relation(fields: [routeId], references: [id])
+  stop         RouteStop?
+
+  @@unique([subscriptionId, date, slot])
+  @@index([date, slot, zoneId])
+}
+
+model Rider {
+  id       String  @id @default(cuid())
+  name     String
+  phone    String  @unique
+  active   Boolean @default(true)
+  zones    Zone[]
+  routes   Route[]
+  deliveries Delivery[]
+  cashCollections CashCollection[]
+  reconciliationDays ReconciliationDay[]
+}
+
+model Route {
+  id        String   @id @default(cuid())
+  date      DateTime @db.Date
+  slot      Slot
+  riderId   String
+  createdAt DateTime @default(now())
+  rider     Rider    @relation(fields: [riderId], references: [id])
+  stops     RouteStop[]
+  deliveries Delivery[]
+  manifest  Manifest?
+}
+
+model RouteStop {
+  id         String   @id @default(cuid())
+  routeId    String
+  position   Int
+  deliveryId String   @unique
+  route      Route    @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  delivery   Delivery @relation(fields: [deliveryId], references: [id])
+
+  @@unique([routeId, position])
+}
+
+model Manifest {
+  id        String   @id @default(cuid())
+  routeId   String   @unique
+  snapshot  Json
+  createdAt DateTime @default(now())
+  route     Route    @relation(fields: [routeId], references: [id], onDelete: Cascade)
+}
+
+model InventoryBatch {
+  id        String   @id @default(cuid())
+  date      DateTime @db.Date
+  productId String
+  qtyIn     Int
+  source    String
+  expiry    DateTime @db.Date
+  product   Product  @relation(fields: [productId], references: [id])
+  coldChainLogs ColdChainLog[]
+  stockMovements StockMovement[]
+}
+
+model ColdChainLog {
+  id           String   @id @default(cuid())
+  batchId      String?
+  location     String?
+  temperature  Decimal  @db.Decimal(5, 2)
+  recordedAt   DateTime
+  recordedById String
+  batch        InventoryBatch? @relation(fields: [batchId], references: [id])
+  recordedBy   User            @relation(fields: [recordedById], references: [id])
+}
+
+model StockMovement {
+  id        String            @id @default(cuid())
+  type      StockMovementType
+  productId String
+  batchId   String?
+  qty       Int
+  createdAt DateTime          @default(now())
+  product   Product           @relation(fields: [productId], references: [id])
+  batch     InventoryBatch?   @relation(fields: [batchId], references: [id])
+}
+
+model Invoice {
+  id          String        @id @default(cuid())
+  customerId  String
+  periodStart DateTime      @db.Date
+  periodEnd   DateTime      @db.Date
+  total       Int
+  status      InvoiceStatus @default(DRAFT)
+  createdAt   DateTime      @default(now())
+  customer    Customer      @relation(fields: [customerId], references: [id])
+  lines       InvoiceLine[]
+  payments    Payment[]
+}
+
+model InvoiceLine {
+  id          String  @id @default(cuid())
+  invoiceId   String
+  productId   String?
+  description String
+  qty         Int
+  unitPrice   Int
+  amount      Int
+  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  product     Product? @relation(fields: [productId], references: [id])
+}
+
+model Payment {
+  id               String        @id @default(cuid())
+  customerId       String
+  invoiceId        String?
+  cashCollectionId String?
+  method           PaymentMethod
+  amount           Int
+  reference        String?
+  status           PaymentStatus @default(PENDING)
+  proofFileId      String?
+  createdAt        DateTime      @default(now())
+  customer         Customer      @relation(fields: [customerId], references: [id])
+  invoice          Invoice?      @relation(fields: [invoiceId], references: [id])
+  cashCollection   CashCollection? @relation(fields: [cashCollectionId], references: [id])
+}
+
+model CashCollection {
+  id       String    @id @default(cuid())
+  riderId  String
+  date     DateTime  @db.Date
+  amount   Int
+  rider    Rider     @relation(fields: [riderId], references: [id])
+  payments Payment[]
+}
+
+model ReconciliationDay {
+  id                String    @id @default(cuid())
+  date              DateTime  @db.Date
+  riderId           String
+  expectedAmount    Int
+  collectedAmount   Int
+  variance          Int
+  note              String?
+  closedById        String?
+  closedAt          DateTime?
+  rider             Rider     @relation(fields: [riderId], references: [id])
+  closedBy          User?     @relation("ReconciliationClosedBy", fields: [closedById], references: [id])
+
+  @@unique([date, riderId])
+}
+
+model Ticket {
+  id          String       @id @default(cuid())
+  customerId  String
+  subject     String
+  status      TicketStatus @default(OPEN)
+  assigneeId  String?
+  slaDueAt    DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  customer    Customer     @relation(fields: [customerId], references: [id])
+  assignee    User?        @relation("TicketAssignee", fields: [assigneeId], references: [id])
+  messages    TicketMessage[]
+}
+
+model TicketMessage {
+  id           String   @id @default(cuid())
+  ticketId     String
+  authorUserId String?
+  body         String
+  createdAt    DateTime @default(now())
+  ticket       Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  author       User?    @relation(fields: [authorUserId], references: [id])
+}
+
+model Conversation {
+  id           String       @id @default(cuid())
+  customerId   String
+  handoffState HandoffState @default(BOT)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  customer     Customer     @relation(fields: [customerId], references: [id])
+  messages     Message[]
+}
+
+model Message {
+  id                String           @id @default(cuid())
+  conversationId    String
+  direction         MessageDirection
+  body              String
+  providerMessageId String?          @unique
+  status            MessageStatus    @default(PENDING)
+  createdAt         DateTime         @default(now())
+  conversation      Conversation     @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+}
+
+model MessageTemplate {
+  id        String   @id @default(cuid())
+  name      String
+  language  Language
+  variables Json
+  approved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@unique([name, language])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  action    String
+  entity    String
+  entityId  String
+  before    Json?
+  after     Json?
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  actor     User?    @relation(fields: [actorId], references: [id])
+
+  @@index([entity, entityId])
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
