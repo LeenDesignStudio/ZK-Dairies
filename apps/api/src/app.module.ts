@@ -7,6 +7,7 @@ import { loadEnv } from './env.js';
 import { HealthModule } from './health/health.module.js';
 import { ProvidersModule } from './providers/providers.module.js';
 import { RolesModule } from './roles/roles.module.js';
+import { ScheduleModule } from './schedule/schedule.module.js';
 import { UsersModule } from './users/users.module.js';
 import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
 
@@ -22,6 +23,7 @@ loadEnv();
     AuditModule,
     WhatsAppModule,
     CustomersModule,
+    ScheduleModule,
   ],
 })
 export class AppModule {}

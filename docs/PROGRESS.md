@@ -16,7 +16,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - [x] Step 2.1: WhatsApp Cloud API integration
 - [x] Step 2.2: WhatsApp registration via Flows, plus zone check
 - [x] Step 2.3: Subscription self-service on WhatsApp
-- [ ] Step 2.4: Delivery schedule generator
+- [x] Step 2.4: Delivery schedule generator
 - [ ] Step 2.5: Dispatch dashboard and rider manifests
 - [ ] Step 2.6: Basic cold-chain inventory
 - [ ] Step 2.7: CRM, complaints and human hand-off
@@ -128,6 +128,13 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Tests cover every action, including midnight Karachi and the exact 21:00 cutoff. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 - Checked with a signed webhook on the local database for Customer 1 (`+923001110001`). The replies were: the menu, paused from 2026-12-06, resumed from 2026-12-06, quantity 2 from 2026-12-06, evening from that date, missed 2026-12-04 with one open ticket, invoice PKR 280.00, and support will reply. The subscription is active, 2 a day, evening. The 2026-12-04 delivery is missed and 2026-12-06 is scheduled for the evening. History and the request show on `/customers` for the super admin, including a 390px-wide layout and Urdu right-to-left.
 
+### Step 2.4
+- A nightly job builds Delivery rows for the next 7 days from active and paused subscriptions. Pauses, one-day skips, holidays, cancellations, and a slot the zone does not offer take those dates off the schedule. A second run writes the same rows. Deliveries already out, delivered, failed, or missed are left as they are. A rider already assigned stays assigned.
+- When Redis can run the queue, the job is registered for 00:15 Asia/Karachi. Otherwise the same generation runs once when the API starts.
+- Deliveries screen `/deliveries` (deliveries read) follows the schedule frame: seven day cards with pouch counts, morning and evening, search, zone and status filters, and a table of customer, address, zone, quantity, rider, and status. Mark holiday uses the selected day and rebuilds the week. A scheduled row can be assigned to a rider in that zone.
+- Tests cover pause overlaps, a one-day skip, holidays, locked rows, cancellations, a slot the zone does not offer, and running the plan twice. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+- Checked in the browser as super admin. Today (5 Dec) shows 38 pouches. Morning and evening filter the table. Customer 1's evening delivery was assigned to Ali Raza. Marking Sunday a holiday dropped that day to 0 and removed it from the run; clearing the holiday put the 38 pouches back, and the rider assignment was still there.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -157,3 +164,6 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - My invoice reads the latest invoice. Creating invoices is Step 3.1.
 - A change rewrites the scheduled deliveries it affects. The rolling seven-day schedule is Step 2.4.
 - The product-design file was readable for the self-service list and the navy sidebar. Pause, resume, and change quantity stay on the menu because this step requires them. Dispatch, billing, and settings screens are left for their own steps. Primary buttons stay the Step 1.4 purple.
+- Holidays are the seeded setting `holidays`, a list of `YYYY-MM-DD` dates. A holiday removes that date from the schedule the same way a pause does.
+- The schedule window is the business today in Asia/Karachi plus the next six days. Skipped rows stay in the database and are hidden on the deliveries screen.
+- The Deliveries screen follows the schedule frame in the product design. Home, dispatch, billing, and the later dashboard sections stay for their own steps. Action buttons stay the Step 1.4 purple.

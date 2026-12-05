@@ -287,6 +287,10 @@ export async function main(): Promise<void> {
     create: { key: 'cutoff.changes', value: '21:00' },
     update: { value: '21:00' },
   });
+  const holidays = await prisma.setting.findUnique({ where: { key: 'holidays' } });
+  if (!holidays) {
+    await prisma.setting.create({ data: { key: 'holidays', value: [] } });
+  }
 }
 
 async function seedAccess(): Promise<void> {
