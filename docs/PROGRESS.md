@@ -17,7 +17,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - [x] Step 2.2: WhatsApp registration via Flows, plus zone check
 - [x] Step 2.3: Subscription self-service on WhatsApp
 - [x] Step 2.4: Delivery schedule generator
-- [ ] Step 2.5: Dispatch dashboard and rider manifests
+- [x] Step 2.5: Dispatch dashboard and rider manifests
 - [ ] Step 2.6: Basic cold-chain inventory
 - [ ] Step 2.7: CRM, complaints and human hand-off
 
@@ -135,6 +135,12 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Tests cover pause overlaps, a one-day skip, holidays, locked rows, cancellations, a slot the zone does not offer, and running the plan twice. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 - Checked in the browser as super admin. Today (5 Dec) shows 38 pouches. Morning and evening filter the table. Customer 1's evening delivery was assigned to Ali Raza. Marking Sunday a holiday dropped that day to 0 and removed it from the run; clearing the holiday put the 38 pouches back, and the rider assignment was still there.
 
+### Step 2.5
+- Dispatch board `/dispatch` for a date and slot. Deliveries are grouped by zone, with pouch totals per product. A scheduled delivery can be dragged onto a rider in that zone, or onto Unassigned. Auto-assign fills the rest with the active rider who covers the zone and has the lightest load.
+- Build manifests creates one route per rider, orders the stops from the depot, sets those deliveries to out for delivery, stores the manifest, and sends the rider a WhatsApp message with the stop list and the load-out total. Print downloads the manifest PDF. After the run, a dispatcher marks each stop delivered or failed. A failed stop requires a reason.
+- When maps route optimisation is not configured, or the result is not a complete list of the stops, the order is nearest-neighbour from the depot. Tests cover the pouch totals, that fallback, a maps order, auto-assign, and 300 stops. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+- Checked in the browser as super admin for 5 Dec morning. The board showed 14 pouches of full cream milk, matching the schedule. Customer 7 was dragged onto Ali Raza. Auto-assign put the other 13 on the zone riders (Ali Raza 4, Usman Khan 5, Bilal Ahmed 5). Build manifests sent a WhatsApp text to each rider and listed every stop as out for delivery. Failing Customer 7 without a reason was rejected; with "Gate locked" the stop shows failed. Customer 13 was marked delivered. The deliveries table shows the same rider and status. Evening is a separate run and had no morning manifests.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -167,3 +173,6 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Holidays are the seeded setting `holidays`, a list of `YYYY-MM-DD` dates. A holiday removes that date from the schedule the same way a pause does.
 - The schedule window is the business today in Asia/Karachi plus the next six days. Skipped rows stay in the database and are hidden on the deliveries screen.
 - The Deliveries screen follows the schedule frame in the product design. Home, dispatch, billing, and the later dashboard sections stay for their own steps. Action buttons stay the Step 1.4 purple.
+- The plan does not set depot coordinates. The seed stores `depot` as `{ lat: 31.5497, lng: 74.3436 }` only when that setting is missing. That is a Lahore point for route ordering, not a confirmed street address.
+- A rider manifest is a WhatsApp text to the rider's phone. Riders are not customers and have no conversation, so this does not use the 24-hour customer queue. The message is English because a rider language is not stored.
+- The dispatch frame in the product design was only partly readable. The board uses the date, morning and evening, pouch totals, auto-assign, zone columns, and rider manifests from that frame. Inventory stays for Step 2.6. Primary buttons stay the Step 1.4 purple.

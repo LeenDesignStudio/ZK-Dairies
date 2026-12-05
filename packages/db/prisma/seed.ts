@@ -291,6 +291,10 @@ export async function main(): Promise<void> {
   if (!holidays) {
     await prisma.setting.create({ data: { key: 'holidays', value: [] } });
   }
+  const depot = await prisma.setting.findUnique({ where: { key: 'depot' } });
+  if (!depot) {
+    await prisma.setting.create({ data: { key: 'depot', value: { lat: '31.5497', lng: '74.3436' } } });
+  }
 }
 
 async function seedAccess(): Promise<void> {

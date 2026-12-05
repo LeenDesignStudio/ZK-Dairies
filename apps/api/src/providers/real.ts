@@ -17,6 +17,10 @@ export class GoogleMapsProvider implements MapsProvider {
   async geocode(): Promise<{ lat: string; lng: string; formatted: string }> {
     notConfigured();
   }
+
+  async optimiseRoute(): Promise<string[] | null> {
+    notConfigured();
+  }
 }
 
 export class S3StorageProvider implements StorageProvider {

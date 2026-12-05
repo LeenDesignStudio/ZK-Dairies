@@ -2,6 +2,7 @@ import './load-dotenv.js';
 import { Module } from '@nestjs/common';
 import { AuditModule } from './audit/audit.module.js';
 import { CustomersModule } from './customers/customers.module.js';
+import { DispatchModule } from './dispatch/dispatch.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { loadEnv } from './env.js';
 import { HealthModule } from './health/health.module.js';
@@ -24,6 +25,7 @@ loadEnv();
     WhatsAppModule,
     CustomersModule,
     ScheduleModule,
+    DispatchModule,
   ],
 })
 export class AppModule {}

@@ -66,6 +66,10 @@ export class FakeMapsProvider implements MapsProvider {
     console.info(`[maps] geocode ${address}`);
     return { lat: '31.520400', lng: '74.358700', formatted: address };
   }
+
+  async optimiseRoute(): Promise<string[] | null> {
+    return null;
+  }
 }
 
 export class FakeStorageProvider implements StorageProvider {

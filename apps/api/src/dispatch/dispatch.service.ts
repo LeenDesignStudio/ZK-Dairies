@@ -1,0 +1,355 @@
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { t } from '@zk/i18n';
+import { PrismaClient } from '@zk/db';
+import { businessDateIso } from '@zk/shared';
+import type { MapsProvider, StorageProvider, WhatsAppProvider } from '../providers/types.js';
+import { MAPS, STORAGE, WHATSAPP } from '../providers/tokens.js';
+import { manifestPdf } from './manifest-pdf.js';
+import { autoAssign, orderStops, pouchTotals, type StopPoint } from './route-order.js';
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function asDate(iso: string): Date {
+  return new Date(`${iso}T00:00:00.000Z`);
+}
+
+function iso(value: Date): string {
+  return value.toISOString().slice(0, 10);
+}
+
+function numberOf(value: { toString(): string }): number {
+  return Number(value.toString());
+}
+
+function pointOf(value: unknown): { lat: number; lng: number } | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  const lat = Number(record.lat);
+  const lng = Number(record.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return null;
+  }
+  return { lat, lng };
+}
+
+type SlotName = 'MORNING' | 'EVENING';
+
+type BoardCard = {
+  id: string;
+  zoneId: string;
+  customer: string;
+  address: string;
+  qty: number;
+  unit: string;
+  product: string;
+  status: string;
+  riderId: string | null;
+};
+
+type Board = {
+  date: string;
+  slot: SlotName;
+  totals: { productId: string; name: string; unit: string; qty: number }[];
+  zones: {
+    id: string;
+    name: string;
+    unassigned: BoardCard[];
+    riders: { id: string; name: string; phone: string; pouches: number; deliveries: BoardCard[] }[];
+  }[];
+  routes: {
+    id: string;
+    riderName: string;
+    totalQty: number;
+    stops: {
+      id: string;
+      position: number;
+      customer: string;
+      address: string;
+      qty: number;
+      unit: string;
+      status: string;
+      reason: string | null;
+    }[];
+  }[];
+};
+
+@Injectable()
+export class DispatchService {
+  constructor(
+    @Inject(PrismaClient) private readonly prisma: PrismaClient,
+    @Inject(MAPS) private readonly maps: MapsProvider,
+    @Inject(STORAGE) private readonly storage: StorageProvider,
+    @Inject(WHATSAPP) private readonly whatsapp: WhatsAppProvider,
+  ) {}
+
+  async board(date: string, slot: SlotName): Promise<Board> {
+    const [deliveries, riders, routes] = await Promise.all([
+      this.prisma.delivery.findMany({
+        where: { date: asDate(date), slot, status: { not: 'SKIPPED' } },
+        include: {
+          zone: true,
+          rider: true,
+          subscription: { include: { customer: true, address: true, product: true } },
+        },
+        orderBy: { zoneId: 'asc' },
+      }),
+      this.prisma.rider.findMany({ where: { active: true }, include: { zones: true }, orderBy: { name: 'asc' } }),
+      this.prisma.route.findMany({
+        where: { date: asDate(date), slot },
+        include: {
+          rider: true,
+          manifest: true,
+          stops: { orderBy: { position: 'asc' }, include: { delivery: { include: { subscription: { include: { customer: true, address: true, product: true } } } } } },
+        },
+      }),
+    ]);
+    const zones = new Map<string, { id: string; name: string }>();
+    for (const delivery of deliveries) {
+      zones.set(delivery.zoneId, { id: delivery.zone.id, name: delivery.zone.name });
+    }
+    const cards = deliveries.map((delivery) => ({
+      id: delivery.id,
+      zoneId: delivery.zoneId,
+      customer: delivery.subscription.customer.name,
+      address: delivery.subscription.address.text,
+      qty: delivery.qty,
+      unit: delivery.subscription.product.unit,
+      product: delivery.subscription.product.name,
+      status: String(delivery.status),
+      riderId: delivery.riderId,
+    }));
+    return {
+      date,
+      slot,
+      totals: pouchTotals(
+        deliveries.map((delivery) => ({
+          productId: delivery.subscription.productId,
+          name: delivery.subscription.product.name,
+          unit: delivery.subscription.product.unit,
+          qty: delivery.qty,
+          status: delivery.status,
+        })),
+      ),
+      zones: [...zones.values()]
+        .sort((left, right) => left.name.localeCompare(right.name))
+        .map((zone) => ({
+          ...zone,
+          unassigned: cards.filter((card) => card.zoneId === zone.id && !card.riderId),
+          riders: riders
+            .filter((rider) => rider.zones.some((item) => item.id === zone.id))
+            .map((rider) => {
+              const assigned = cards.filter((card) => card.zoneId === zone.id && card.riderId === rider.id);
+              return {
+                id: rider.id,
+                name: rider.name,
+                phone: rider.phone,
+                pouches: assigned.reduce((sum, card) => sum + card.qty, 0),
+                deliveries: assigned,
+              };
+            }),
+        })),
+      routes: routes.map((route) => ({
+        id: route.id,
+        riderName: route.rider.name,
+        totalQty: route.stops.reduce((sum, stop) => sum + stop.delivery.qty, 0),
+        stops: route.stops.map((stop) => ({
+          id: stop.id,
+          position: stop.position,
+          customer: stop.delivery.subscription.customer.name,
+          address: stop.delivery.subscription.address.text,
+          qty: stop.delivery.qty,
+          unit: stop.delivery.subscription.product.unit,
+          status: String(stop.delivery.status),
+          reason: stop.delivery.failureReason,
+        })),
+      })),
+    };
+  }
+
+  async auto(date: string, slot: SlotName): Promise<{ assigned: number }> {
+    const [deliveries, riders] = await Promise.all([
+      this.prisma.delivery.findMany({ where: { date: asDate(date), slot }, select: { id: true, zoneId: true, qty: true, riderId: true, status: true } }),
+      this.prisma.rider.findMany({ where: { active: true }, include: { zones: { select: { id: true } } } }),
+    ]);
+    const updates = autoAssign(
+      deliveries,
+      riders.map((rider) => ({ id: rider.id, zoneIds: rider.zones.map((zone) => zone.id) })),
+    );
+    await this.prisma.$transaction(
+      updates.map((update) => this.prisma.delivery.update({ where: { id: update.id }, data: { riderId: update.riderId } })),
+    );
+    return { assigned: updates.length };
+  }
+
+  async build(date: string, slot: SlotName): Promise<{ routes: number; stops: number }> {
+    const depot = await this.depot();
+    const deliveries = await this.prisma.delivery.findMany({
+      where: { date: asDate(date), slot, status: 'SCHEDULED', riderId: { not: null } },
+      include: { rider: true, subscription: { include: { customer: true, address: true, product: true } } },
+    });
+    const byRider = new Map<string, typeof deliveries>();
+    for (const delivery of deliveries) {
+      if (!delivery.riderId) {
+        continue;
+      }
+      const group = byRider.get(delivery.riderId) ?? [];
+      group.push(delivery);
+      byRider.set(delivery.riderId, group);
+    }
+    let routes = 0;
+    let stops = 0;
+    for (const [riderId, group] of byRider) {
+      const added = await this.buildRider(date, slot, riderId, group, depot);
+      if (added > 0) {
+        routes += 1;
+        stops += added;
+      }
+    }
+    return { routes, stops };
+  }
+
+  async markStop(stopId: string, status: 'DELIVERED' | 'FAILED', reason: string | null): Promise<{ id: string; status: string }> {
+    if (status === 'FAILED' && (!reason || reason.trim().length === 0)) {
+      throw new BadRequestException('A failed stop needs a reason');
+    }
+    const stop = await this.prisma.routeStop.findUnique({ where: { id: stopId }, include: { delivery: true } });
+    if (!stop) {
+      throw new NotFoundException('Stop not found');
+    }
+    if (stop.delivery.status !== 'OUT') {
+      throw new BadRequestException('That stop is not out for delivery');
+    }
+    const updated = await this.prisma.delivery.update({
+      where: { id: stop.deliveryId },
+      data: { status, failureReason: status === 'FAILED' ? reason?.trim() : null },
+    });
+    return { id: stop.id, status: String(updated.status) };
+  }
+
+  async pdf(routeId: string): Promise<Uint8Array> {
+    const route = await this.prisma.route.findUnique({ where: { id: routeId }, include: { manifest: true, rider: true } });
+    if (!route?.manifest) {
+      throw new NotFoundException('Manifest not found');
+    }
+    const snapshot = route.manifest.snapshot;
+    const lines = Array.isArray(snapshot) ? snapshot.filter((line): line is string => typeof line === 'string') : [];
+    return manifestPdf(lines.length > 0 ? lines : [`${route.rider.name} ${iso(route.date)} ${route.slot}`]);
+  }
+
+  private async depot(): Promise<{ lat: number; lng: number }> {
+    const row = await this.prisma.setting.findUnique({ where: { key: 'depot' } });
+    const point = pointOf(row?.value);
+    if (!point) {
+      throw new BadRequestException('depot is not a point');
+    }
+    return point;
+  }
+
+  private async buildRider(
+    date: string,
+    slot: SlotName,
+    riderId: string,
+    group: {
+      id: string;
+      qty: number;
+      rider: { name: string; phone: string } | null;
+      subscription: {
+        product: { name: string; unit: string };
+        customer: { name: string };
+        address: { text: string; instructions: string | null; lat: { toString(): string }; lng: { toString(): string } };
+      };
+    }[],
+    depot: { lat: number; lng: number },
+  ): Promise<number> {
+    const rider = group[0]?.rider;
+    if (!rider) {
+      return 0;
+    }
+    const points: StopPoint[] = group.map((delivery) => ({
+      id: delivery.id,
+      lat: numberOf(delivery.subscription.address.lat),
+      lng: numberOf(delivery.subscription.address.lng),
+    }));
+    let optimised: string[] | null = null;
+    try {
+      optimised = await this.maps.optimiseRoute({
+        origin: { lat: String(depot.lat), lng: String(depot.lng) },
+        stops: points.map((point) => ({ id: point.id, lat: String(point.lat), lng: String(point.lng) })),
+      });
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== 'not configured') {
+        throw error;
+      }
+      optimised = null;
+    }
+    const order = orderStops(depot, points, optimised);
+    const existing = await this.prisma.route.findFirst({
+      where: { riderId, date: asDate(date), slot },
+      include: { stops: { orderBy: { position: 'desc' }, take: 1 } },
+    });
+    const start = existing?.stops[0]?.position ?? 0;
+    const route =
+      existing ??
+      (await this.prisma.route.create({
+        data: { date: asDate(date), slot, riderId },
+      }));
+    await this.prisma.routeStop.createMany({
+      data: order.map((deliveryId, index) => ({ routeId: route.id, position: start + index + 1, deliveryId })),
+    });
+    await this.prisma.delivery.updateMany({ where: { id: { in: order } }, data: { routeId: route.id, status: 'OUT' } });
+    const full = await this.prisma.routeStop.findMany({
+      where: { routeId: route.id },
+      orderBy: { position: 'asc' },
+      include: { delivery: { include: { subscription: { include: { customer: true, address: true, product: true } } } } },
+    });
+    const slotLabel = t('en', slot === 'MORNING' ? 'admin.deliveries.morning' : 'admin.deliveries.evening');
+    const fullLines = [
+      t('en', 'dispatch.manifest.brand'),
+      t('en', 'dispatch.manifest.heading').replaceAll('{name}', rider.name).replaceAll('{date}', date).replaceAll('{slot}', slotLabel),
+      t('en', 'dispatch.manifest.load').replaceAll('{qty}', String(full.reduce((sum, stop) => sum + stop.delivery.qty, 0))),
+      '',
+    ];
+    for (const stop of full) {
+      const address = stop.delivery.subscription.address;
+      const map = `https://maps.google.com/maps?q=${numberOf(address.lat)},${numberOf(address.lng)}`;
+      const note = address.instructions ? ` (${address.instructions})` : '';
+      fullLines.push(
+        t('en', 'dispatch.manifest.stop')
+          .replaceAll('{position}', String(stop.position))
+          .replaceAll('{name}', stop.delivery.subscription.customer.name)
+          .replaceAll('{address}', address.text)
+          .replaceAll('{note}', note),
+      );
+      fullLines.push(
+        t('en', 'dispatch.manifest.qty')
+          .replaceAll('{qty}', String(stop.delivery.qty))
+          .replaceAll('{unit}', stop.delivery.subscription.product.unit)
+          .replaceAll('{map}', map),
+      );
+    }
+    await this.prisma.manifest.upsert({
+      where: { routeId: route.id },
+      create: { routeId: route.id, snapshot: fullLines },
+      update: { snapshot: fullLines },
+    });
+    await this.storage.put({ key: `manifests/${route.id}.pdf`, body: manifestPdf(fullLines), contentType: 'application/pdf' });
+    await this.whatsapp.sendText({ to: rider.phone, body: fullLines.join('\n') });
+    return order.length;
+  }
+}
+
+export function todayIso(now = new Date()): string {
+  return businessDateIso(now);
+}
+
+export function parseDate(value: string | undefined, now = new Date()): string {
+  if (value === undefined || value.length === 0) {
+    return todayIso(now);
+  }
+  if (!DATE.test(value)) {
+    throw new BadRequestException('date: invalid');
+  }
+  return value;
+}

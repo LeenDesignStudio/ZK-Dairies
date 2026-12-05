@@ -103,6 +103,9 @@ function maps(lat: string, lng: string): MapsProvider & { calls: string[] } {
       calls.push(address);
       return Promise.resolve({ lat, lng, formatted: address });
     },
+    optimiseRoute() {
+      return Promise.resolve(null);
+    },
   };
 }
 
