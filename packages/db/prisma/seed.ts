@@ -298,6 +298,7 @@ export async function main(): Promise<void> {
   await settingIfMissing('coldchain.min', 0);
   await settingIfMissing('coldchain.max', 4);
   await settingIfMissing('inventory.expiryDays', 3);
+  await settingIfMissing('ticket.slaHours', 24);
 }
 
 async function settingIfMissing(key: string, value: number): Promise<void> {

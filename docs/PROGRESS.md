@@ -19,7 +19,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - [x] Step 2.4: Delivery schedule generator
 - [x] Step 2.5: Dispatch dashboard and rider manifests
 - [x] Step 2.6: Basic cold-chain inventory
-- [ ] Step 2.7: CRM, complaints and human hand-off
+- [x] Step 2.7: CRM, complaints and human hand-off
 
 ### Stage 3: Billing, payments and reconciliation (Days 15–22)
 
@@ -147,6 +147,13 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Tests cover the balance on a chosen date, a short load-out, manifest totals, the expiry window, and readings on the range boundary. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 - Checked against the local API for 5 Dec. Receiving 10 of the 1L milk, wasting 2 and returning 1 left 9 on hand. The day before stayed at 0. A reading of 8°C raised an alert and 2°C did not. The batch expiring on 8 Dec was listed. Building the evening manifests loaded out 22 of the 0.5L milk, and that product's stock on hand became −22, matching the schedule total. The dashboard session had expired, so these checks were made through the API rather than by clicking the new screen.
 
+### Step 2.7
+- The customer list searches by name or phone and filters by zone, subscription status, slot, and balance due. A customer profile shows the address, subscriptions and their history, deliveries, invoices, payments, tickets, and the WhatsApp thread.
+- A WhatsApp complaint (`complaint`, `support`, `agent`, or Talk to support) opens one complaint ticket and sets the conversation to HUMAN. The inbox lists those chats. An agent reply inside the 24-hour window is a normal message. Outside it, the inbox asks for an approved template. Return to bot sets the conversation back to BOT, and the bot stays quiet while a person has the chat.
+- Tickets have a category, priority, assignee, status, an SLA deadline, and internal notes. Notes stay on the ticket.
+- Tests cover the hand-off from bot to person and back, the SLA deadline, a complaint that opens one ticket and then stays quiet, and balance due. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+- Checked with a signed webhook for Customer 1. The complaint became a Talk to support ticket, the agent reply "We are looking at the gate now." was stored on the thread, and the fake WhatsApp provider logged the send to +923001110001. In the browser, search found that customer, the profile showed the ticket and the thread, the inbox sent "On our way.", and Return to bot cleared the waiting list.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -185,3 +192,9 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - The plan does not set the cold-chain range or how soon "near expiry" is. The seed stores `coldchain.min` 0, `coldchain.max` 4 and `inventory.expiryDays` 3 only when those settings are missing. A reading exactly on the boundary is inside the range.
 - Stock may go below zero. The screen shows the shortfall instead of refusing the load-out.
 - Inventory uses `inventory.read` and `inventory.write`. The super admin, operations manager and dispatcher can change stock. A viewer can read it. Billing and support do not see the screen.
+- The plan does not name ticket categories, priorities, or the SLA length. Categories are COMPLAINT, DELIVERY, BILLING, and OTHER. Priorities are LOW, NORMAL, and HIGH. `ticket.slaHours` is seeded as 24 only when that setting is missing. A ticket past that time is overdue.
+- An internal note is a ticket message kept for staff. It is not sent on WhatsApp.
+- Balance due is issued and paid invoices minus confirmed payments. Draft and void invoices are not counted. Creating invoices is Step 3.1, so seeded customers show PKR 0.00.
+- `complaint`, `support`, `agent`, and Talk to support each open one complaint ticket and hand the chat to a person. A missed-delivery report still opens a delivery ticket and leaves the bot in charge.
+- The live reply was inside the 24-hour window, so it was a normal message. Outside that window the inbox shows the approved-template picker, and a normal message is rejected by the existing outbound check.
+- The local database stopped accepting connections during this step, so it was recreated and reseeded. Dispatch and inventory rows from the earlier checks are not in this database.

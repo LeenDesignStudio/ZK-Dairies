@@ -1,8 +1,10 @@
 'use client';
 
 import type { MessageKey } from '@zk/i18n';
+import { formatPaisa } from '@zk/shared';
 import { Stack } from '@zk/ui';
-import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
 
@@ -18,6 +20,7 @@ type SubscriptionRow = {
   status: 'ACTIVE' | 'PAUSED';
   nextDate: string | null;
   nextStatus: string | null;
+  balancePaisa?: number;
 };
 
 type ChangeRow = {
@@ -56,6 +59,11 @@ export default function CustomersPage() {
   const [changes, setChanges] = useState<ChangeRow[]>([]);
   const [tickets, setTickets] = useState<TicketRow[]>([]);
   const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const [zone, setZone] = useState('');
+  const [status, setStatus] = useState('');
+  const [slot, setSlot] = useState('');
+  const [dueOnly, setDueOnly] = useState(false);
 
   useEffect(() => {
     void (async () => {
@@ -73,11 +81,57 @@ export default function CustomersPage() {
     })();
   }, [call, locale]);
 
+  const zones = useMemo(() => [...new Set(subscriptions.map((row) => row.zone))].sort(), [subscriptions]);
+  const needle = query.trim().toLowerCase();
+  const visible = subscriptions.filter((row) => {
+    const matchesQuery = needle.length === 0 || row.name.toLowerCase().includes(needle) || row.phone.toLowerCase().includes(needle);
+    const matchesZone = zone === '' || row.zone === zone;
+    const matchesStatus = status === '' || row.status === status;
+    const matchesSlot = slot === '' || row.slot === slot;
+    const matchesDue = !dueOnly || (row.balancePaisa ?? 0) > 0;
+    return matchesQuery && matchesZone && matchesStatus && matchesSlot && matchesDue;
+  });
+
   return (
     <Stack>
       <h1 className="text-2xl font-semibold">{t('admin.customers.title')}</h1>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      {subscriptions.length === 0 ? <p className="text-muted-foreground">{t('admin.customers.empty')}</p> : null}
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-sm">
+          {t('admin.customers.search')}
+          <input className="mt-1 h-9 w-56 rounded-md border bg-background px-3" value={query} onChange={(event) => setQuery(event.target.value)} />
+        </label>
+        <label className="text-sm">
+          {t('admin.customers.zone')}
+          <select className="mt-1 h-9 rounded-md border bg-background px-2" value={zone} onChange={(event) => setZone(event.target.value)}>
+            <option value="">{t('admin.customers.allZones')}</option>
+            {zones.map((name) => (
+              <option key={name} value={name}>{name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm">
+          {t('admin.customers.status')}
+          <select className="mt-1 h-9 rounded-md border bg-background px-2" value={status} onChange={(event) => setStatus(event.target.value)}>
+            <option value="">{t('admin.customers.allStatuses')}</option>
+            <option value="ACTIVE">{t('admin.status.active')}</option>
+            <option value="PAUSED">{t('admin.status.paused')}</option>
+          </select>
+        </label>
+        <label className="text-sm">
+          {t('admin.customers.slot')}
+          <select className="mt-1 h-9 rounded-md border bg-background px-2" value={slot} onChange={(event) => setSlot(event.target.value)}>
+            <option value="">{t('admin.customers.allSlots')}</option>
+            <option value="MORNING">{t('admin.deliveries.morning')}</option>
+            <option value="EVENING">{t('admin.deliveries.evening')}</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={dueOnly} onChange={(event) => setDueOnly(event.target.checked)} />
+          {t('admin.customers.balanceDue')}
+        </label>
+      </div>
+      {visible.length === 0 ? <p className="text-muted-foreground">{t('admin.customers.empty')}</p> : null}
       <div className="overflow-x-auto">
         <table className="w-full text-start text-sm">
           <thead>
@@ -90,13 +144,16 @@ export default function CustomersPage() {
               <th className="py-2 pe-3">{t('admin.customers.slot')}</th>
               <th className="py-2 pe-3">{t('admin.customers.start')}</th>
               <th className="py-2 pe-3">{t('admin.customers.status')}</th>
+              <th className="py-2 pe-3">{t('admin.customers.balance')}</th>
               <th className="py-2">{t('admin.customers.next')}</th>
             </tr>
           </thead>
           <tbody>
-            {subscriptions.map((row) => (
+            {visible.map((row) => (
               <tr key={row.id} className="border-b">
-                <td className="py-2 pe-3">{row.name}</td>
+                <td className="py-2 pe-3">
+                  <Link className="text-primary underline-offset-4 hover:underline" href={`/customers/${row.id}`}>{row.name}</Link>
+                </td>
                 <td className="py-2 pe-3">{row.phone}</td>
                 <td className="py-2 pe-3">{row.zone}</td>
                 <td className="py-2 pe-3">{row.product}</td>
@@ -106,6 +163,7 @@ export default function CustomersPage() {
                 <td className="py-2 pe-3">
                   <StatusPill label={row.status === 'PAUSED' ? t('admin.status.paused') : t('admin.status.active')} tone={row.status === 'PAUSED' ? 'amber' : 'green'} />
                 </td>
+                <td className="py-2 pe-3">{formatPaisa(row.balancePaisa ?? 0, locale === 'ur' ? 'ur' : 'en')}</td>
                 <td className="py-2">{row.nextDate ? `${row.nextDate} ${deliveryStatus(row.nextStatus, t)}` : t('admin.customers.none')}</td>
               </tr>
             ))}

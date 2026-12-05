@@ -10,6 +10,7 @@ import { InventoryModule } from './inventory/inventory.module.js';
 import { ProvidersModule } from './providers/providers.module.js';
 import { RolesModule } from './roles/roles.module.js';
 import { ScheduleModule } from './schedule/schedule.module.js';
+import { SupportModule } from './support/support.module.js';
 import { UsersModule } from './users/users.module.js';
 import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
 
@@ -28,6 +29,7 @@ loadEnv();
     ScheduleModule,
     DispatchModule,
     InventoryModule,
+    SupportModule,
   ],
 })
 export class AppModule {}

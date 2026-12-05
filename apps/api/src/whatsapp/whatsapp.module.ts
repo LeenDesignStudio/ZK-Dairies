@@ -26,5 +26,6 @@ import { WhatsAppWebhookController } from './webhook.controller.js';
     WhatsAppQueue,
     { provide: OUTBOUND_JOBS, useExisting: WhatsAppQueue },
   ],
+  exports: [WhatsAppOutbound],
 })
 export class WhatsAppModule {}

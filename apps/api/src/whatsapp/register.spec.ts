@@ -183,6 +183,7 @@ describe('registration', () => {
       saveSubscriber: () => Promise.resolve(),
       addTicket: () => Promise.resolve(),
       setHandoff: () => Promise.resolve(),
+      handoff: () => Promise.resolve('BOT'),
     };
     await handleNewMessages(
       [{ from: '923009998877', id: 'wamid.1', timestamp: 1, body: 'hi' }],

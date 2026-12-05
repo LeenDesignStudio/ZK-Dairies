@@ -37,8 +37,15 @@ export interface SelfStore {
   changeCutoff(): Promise<string>;
   subscriber(phone: string): Promise<Subscriber | null>;
   saveSubscriber(previous: Subscriber, next: Subscriber, recordChange: boolean): Promise<void>;
-  addTicket(input: { customerId: string; subject: string; body: string }): Promise<void>;
+  addTicket(input: {
+    customerId: string;
+    subject: string;
+    body: string;
+    category: 'COMPLAINT' | 'DELIVERY' | 'BILLING' | 'OTHER';
+    priority: 'LOW' | 'NORMAL' | 'HIGH';
+  }): Promise<void>;
   setHandoff(customerId: string): Promise<void>;
+  handoff(phone: string): Promise<'BOT' | 'HUMAN'>;
 }
 
 type Intent =
@@ -63,7 +70,12 @@ type Reply =
 type Decision = {
   subscriber: Subscriber;
   recordChange: boolean;
-  ticket: { subject: string; body: string } | null;
+  ticket: {
+    subject: string;
+    body: string;
+    category: 'COMPLAINT' | 'DELIVERY' | 'BILLING' | 'OTHER';
+    priority: 'LOW' | 'NORMAL' | 'HIGH';
+  } | null;
   handoff: boolean;
   reply: Reply;
 };
@@ -118,7 +130,7 @@ export function intentOf(message: Pick<InboundMessage, 'body' | 'replyId'>): Int
   if (text === 'invoice' || text === 'bill') {
     return { kind: 'invoice' };
   }
-  if (text === 'support' || text === 'agent') {
+  if (text === 'support' || text === 'agent' || text === 'complaint') {
     return { kind: 'support' };
   }
   if (text === 'morning' || text === 'subah') {
@@ -278,7 +290,7 @@ export function decide(message: Pick<InboundMessage, 'body' | 'replyId'>, subscr
     return {
       subscriber: next,
       recordChange: false,
-      ticket: { subject: `Missed delivery ${intent.date}`, body: intent.date },
+      ticket: { subject: `Missed delivery ${intent.date}`, body: intent.date, category: 'DELIVERY', priority: 'NORMAL' },
       handoff: false,
       reply: { kind: 'text', key: 'whatsapp.menu.missedDone', values: { date: intent.date } },
     };
@@ -291,7 +303,12 @@ export function decide(message: Pick<InboundMessage, 'body' | 'replyId'>, subscr
     return { ...base, reply: { kind: 'text', key: 'whatsapp.menu.invoiceBody' } };
   }
 
-  return { ...base, handoff: true, reply: { kind: 'text', key: 'whatsapp.menu.supportDone' } };
+  return {
+    ...base,
+    handoff: true,
+    ticket: { subject: 'Talk to support', body: message.body.trim() || 'Talk to support', category: 'COMPLAINT', priority: 'NORMAL' },
+    reply: { kind: 'text', key: 'whatsapp.menu.supportDone' },
+  };
 }
 
 function addDays(iso: string, days: number): string {
@@ -368,6 +385,9 @@ export async function serveSubscriber(
 ): Promise<void> {
   const subscriber = await deps.store.subscriber(phone);
   if (!subscriber) {
+    return;
+  }
+  if ((await deps.store.handoff(phone)) === 'HUMAN') {
     return;
   }
   const decision = decide(message, subscriber, deps.now, await deps.store.changeCutoff());

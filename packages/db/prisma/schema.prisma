@@ -90,6 +90,19 @@ enum TicketStatus {
   CLOSED
 }
 
+enum TicketCategory {
+  COMPLAINT
+  DELIVERY
+  BILLING
+  OTHER
+}
+
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+}
+
 enum HandoffState {
   BOT
   HUMAN
@@ -471,17 +484,21 @@ model ReconciliationDay {
 }
 
 model Ticket {
-  id          String       @id @default(cuid())
+  id          String         @id @default(cuid())
   customerId  String
   subject     String
-  status      TicketStatus @default(OPEN)
+  status      TicketStatus   @default(OPEN)
+  category    TicketCategory @default(OTHER)
+  priority    TicketPriority @default(NORMAL)
   assigneeId  String?
   slaDueAt    DateTime?
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
-  customer    Customer     @relation(fields: [customerId], references: [id])
-  assignee    User?        @relation("TicketAssignee", fields: [assigneeId], references: [id])
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  customer    Customer       @relation(fields: [customerId], references: [id])
+  assignee    User?          @relation("TicketAssignee", fields: [assigneeId], references: [id])
   messages    TicketMessage[]
+
+  @@index([customerId])
 }
 
 model TicketMessage {
@@ -489,6 +506,7 @@ model TicketMessage {
   ticketId     String
   authorUserId String?
   body         String
+  internal     Boolean  @default(false)
   createdAt    DateTime @default(now())
   ticket       Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
   author       User?    @relation(fields: [authorUserId], references: [id])

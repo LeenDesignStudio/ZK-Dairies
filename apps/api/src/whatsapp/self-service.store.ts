@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { PrismaClient } from '@zk/db';
+import { slaDueAt } from '../support/handoff.js';
 import type { DeliverySnap, PauseSnap, SelfStore, Subscriber } from './self-service.js';
 import type { SlotName } from './register.js';
 
@@ -132,13 +133,44 @@ export class PrismaSelfStore implements SelfStore {
     });
   }
 
-  async addTicket(input: { customerId: string; subject: string; body: string }): Promise<void> {
+  async addTicket(input: {
+    customerId: string;
+    subject: string;
+    body: string;
+    category: 'COMPLAINT' | 'DELIVERY' | 'BILLING' | 'OTHER';
+    priority: 'LOW' | 'NORMAL' | 'HIGH';
+  }): Promise<void> {
+    const setting = await this.prisma.setting.findUnique({ where: { key: 'ticket.slaHours' } });
+    const hours = typeof setting?.value === 'number' ? setting.value : 24;
     await this.prisma.ticket.create({
-      data: { customerId: input.customerId, subject: input.subject, messages: { create: { body: input.body } } },
+      data: {
+        customerId: input.customerId,
+        subject: input.subject,
+        category: input.category,
+        priority: input.priority,
+        slaDueAt: slaDueAt(hours, new Date()),
+        messages: { create: { body: input.body, internal: false } },
+      },
     });
   }
 
   async setHandoff(customerId: string): Promise<void> {
-    await this.prisma.conversation.updateMany({ where: { customerId }, data: { handoffState: 'HUMAN' } });
+    const existing = await this.prisma.conversation.findFirst({
+      where: { customerId },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!existing) {
+      await this.prisma.conversation.create({ data: { customerId, handoffState: 'HUMAN' } });
+      return;
+    }
+    await this.prisma.conversation.update({ where: { id: existing.id }, data: { handoffState: 'HUMAN' } });
+  }
+
+  async handoff(phone: string): Promise<'BOT' | 'HUMAN'> {
+    const customer = await this.prisma.customer.findUnique({
+      where: { phone },
+      include: { conversations: { orderBy: { createdAt: 'desc' }, take: 1 } },
+    });
+    return customer?.conversations[0]?.handoffState === 'HUMAN' ? 'HUMAN' : 'BOT';
   }
 }

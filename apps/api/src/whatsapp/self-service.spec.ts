@@ -25,7 +25,8 @@ class MemorySelf implements SelfStore {
   current: Subscriber | null;
   changes = 0;
   tickets: { subject: string }[] = [];
-  handoff = false;
+  handed = false;
+  state: 'BOT' | 'HUMAN' = 'BOT';
 
   constructor(current: Subscriber | null) {
     this.current = current ? structuredClone(current) : null;
@@ -49,8 +50,12 @@ class MemorySelf implements SelfStore {
     return Promise.resolve();
   }
   setHandoff(): Promise<void> {
-    this.handoff = true;
+    this.handed = true;
+    this.state = 'HUMAN';
     return Promise.resolve();
+  }
+  handoff(): Promise<'BOT' | 'HUMAN'> {
+    return Promise.resolve(this.state);
   }
 }
 
@@ -170,8 +175,12 @@ describe('subscriber menu', () => {
     const empty = await run(none, 'invoice', 'invoice');
     expect(empty[0]).toMatchObject({ kind: 'text', body: 'You have no invoice yet.' });
     const support = await run(store, 'support', 'support');
-    expect(store.handoff).toBe(true);
+    expect(store.handed).toBe(true);
+    expect(store.tickets).toEqual([{ subject: 'Talk to support' }]);
     expect(support[0]).toMatchObject({ kind: 'text', body: 'Support will reply in this chat.' });
+    const quiet = await run(store, 'hello');
+    expect(quiet).toEqual([]);
+    expect(store.state).toBe('HUMAN');
   });
 
   it('falls back to the menu and reads a list reply id', async () => {
