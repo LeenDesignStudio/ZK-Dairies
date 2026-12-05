@@ -396,9 +396,12 @@ model StockMovement {
   productId String
   batchId   String?
   qty       Int
+  date      DateTime          @db.Date
   createdAt DateTime          @default(now())
   product   Product           @relation(fields: [productId], references: [id])
   batch     InventoryBatch?   @relation(fields: [batchId], references: [id])
+
+  @@index([productId, date])
 }
 
 model Invoice {

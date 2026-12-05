@@ -295,6 +295,16 @@ export async function main(): Promise<void> {
   if (!depot) {
     await prisma.setting.create({ data: { key: 'depot', value: { lat: '31.5497', lng: '74.3436' } } });
   }
+  await settingIfMissing('coldchain.min', 0);
+  await settingIfMissing('coldchain.max', 4);
+  await settingIfMissing('inventory.expiryDays', 3);
+}
+
+async function settingIfMissing(key: string, value: number): Promise<void> {
+  const row = await prisma.setting.findUnique({ where: { key } });
+  if (!row) {
+    await prisma.setting.create({ data: { key, value } });
+  }
 }
 
 async function seedAccess(): Promise<void> {

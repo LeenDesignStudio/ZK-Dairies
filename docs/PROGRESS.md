@@ -18,7 +18,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - [x] Step 2.3: Subscription self-service on WhatsApp
 - [x] Step 2.4: Delivery schedule generator
 - [x] Step 2.5: Dispatch dashboard and rider manifests
-- [ ] Step 2.6: Basic cold-chain inventory
+- [x] Step 2.6: Basic cold-chain inventory
 - [ ] Step 2.7: CRM, complaints and human hand-off
 
 ### Stage 3: Billing, payments and reconciliation (Days 15–22)
@@ -141,6 +141,12 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - When maps route optimisation is not configured, or the result is not a complete list of the stops, the order is nearest-neighbour from the depot. Tests cover the pouch totals, that fallback, a maps order, auto-assign, and 300 stops. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 - Checked in the browser as super admin for 5 Dec morning. The board showed 14 pouches of full cream milk, matching the schedule. Customer 7 was dragged onto Ali Raza. Auto-assign put the other 13 on the zone riders (Ali Raza 4, Usman Khan 5, Bilal Ahmed 5). Build manifests sent a WhatsApp text to each rider and listed every stop as out for delivery. Failing Customer 7 without a reason was rejected; with "Gate locked" the stop shows failed. Customer 13 was marked delivered. The deliveries table shows the same rider and status. Evening is a separate run and had no morning manifests.
 
+### Step 2.6
+- Receiving stock creates an InventoryBatch (date, product, quantity, expiry, source) and an IN movement. Building a manifest writes an OUT_TO_ROUTE movement for the stops just added, dated with the delivery day. Returns and waste are their own movements.
+- Stock on hand for a date is received − loaded out + returned − waste, using movements on or before that date. The inventory screen shows that balance next to today's load-out, batches inside the expiry window, and a cold-room alert when a reading is outside the configured range.
+- Tests cover the balance on a chosen date, a short load-out, manifest totals, the expiry window, and readings on the range boundary. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+- Checked against the local API for 5 Dec. Receiving 10 of the 1L milk, wasting 2 and returning 1 left 9 on hand. The day before stayed at 0. A reading of 8°C raised an alert and 2°C did not. The batch expiring on 8 Dec was listed. Building the evening manifests loaded out 22 of the 0.5L milk, and that product's stock on hand became −22, matching the schedule total. The dashboard session had expired, so these checks were made through the API rather than by clicking the new screen.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -176,3 +182,6 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - The plan does not set depot coordinates. The seed stores `depot` as `{ lat: 31.5497, lng: 74.3436 }` only when that setting is missing. That is a Lahore point for route ordering, not a confirmed street address.
 - A rider manifest is a WhatsApp text to the rider's phone. Riders are not customers and have no conversation, so this does not use the 24-hour customer queue. The message is English because a rider language is not stored.
 - The dispatch frame in the product design was only partly readable. The board uses the date, morning and evening, pouch totals, auto-assign, zone columns, and rider manifests from that frame. Inventory stays for Step 2.6. Primary buttons stay the Step 1.4 purple.
+- The plan does not set the cold-chain range or how soon "near expiry" is. The seed stores `coldchain.min` 0, `coldchain.max` 4 and `inventory.expiryDays` 3 only when those settings are missing. A reading exactly on the boundary is inside the range.
+- Stock may go below zero. The screen shows the shortfall instead of refusing the load-out.
+- Inventory uses `inventory.read` and `inventory.write`. The super admin, operations manager and dispatcher can change stock. A viewer can read it. Billing and support do not see the screen.

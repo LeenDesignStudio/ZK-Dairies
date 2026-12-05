@@ -4,6 +4,7 @@ import { PrismaClient } from '@zk/db';
 import { businessDateIso } from '@zk/shared';
 import type { MapsProvider, StorageProvider, WhatsAppProvider } from '../providers/types.js';
 import { MAPS, STORAGE, WHATSAPP } from '../providers/tokens.js';
+import { loadOutByProduct } from '../inventory/balance.js';
 import { manifestPdf } from './manifest-pdf.js';
 import { autoAssign, orderStops, pouchTotals, type StopPoint } from './route-order.js';
 
@@ -256,7 +257,7 @@ export class DispatchService {
       qty: number;
       rider: { name: string; phone: string } | null;
       subscription: {
-        product: { name: string; unit: string };
+        product: { id: string; name: string; unit: string };
         customer: { name: string };
         address: { text: string; instructions: string | null; lat: { toString(): string }; lng: { toString(): string } };
       };
@@ -299,6 +300,12 @@ export class DispatchService {
       data: order.map((deliveryId, index) => ({ routeId: route.id, position: start + index + 1, deliveryId })),
     });
     await this.prisma.delivery.updateMany({ where: { id: { in: order } }, data: { routeId: route.id, status: 'OUT' } });
+    const loadOut = loadOutByProduct(group.map((delivery) => ({ productId: delivery.subscription.product.id, qty: delivery.qty })));
+    if (loadOut.length > 0) {
+      await this.prisma.stockMovement.createMany({
+        data: loadOut.map((row) => ({ type: 'OUT_TO_ROUTE' as const, productId: row.productId, qty: row.qty, date: asDate(date) })),
+      });
+    }
     const full = await this.prisma.routeStop.findMany({
       where: { routeId: route.id },
       orderBy: { position: 'asc' },

@@ -6,6 +6,7 @@ import { DispatchModule } from './dispatch/dispatch.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { loadEnv } from './env.js';
 import { HealthModule } from './health/health.module.js';
+import { InventoryModule } from './inventory/inventory.module.js';
 import { ProvidersModule } from './providers/providers.module.js';
 import { RolesModule } from './roles/roles.module.js';
 import { ScheduleModule } from './schedule/schedule.module.js';
@@ -26,6 +27,7 @@ loadEnv();
     CustomersModule,
     ScheduleModule,
     DispatchModule,
+    InventoryModule,
   ],
 })
 export class AppModule {}
