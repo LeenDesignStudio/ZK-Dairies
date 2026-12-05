@@ -7,6 +7,7 @@ import { WhatsAppMessagesController } from './messages.controller.js';
 import { OUTBOUND_JOBS, WhatsAppOutbound } from './outbound.js';
 import { WhatsAppQueue } from './queue.js';
 import { PrismaRegistrationStore } from './register.store.js';
+import { PrismaSelfStore } from './self-service.store.js';
 import { RegistrationService } from './registration.service.js';
 import { PrismaWhatsAppStore } from './store.js';
 import { MessageTemplatesController } from './templates.controller.js';
@@ -18,6 +19,7 @@ import { WhatsAppWebhookController } from './webhook.controller.js';
   providers: [
     PrismaWhatsAppStore,
     PrismaRegistrationStore,
+    PrismaSelfStore,
     RegistrationService,
     FlowExchangeService,
     WhatsAppOutbound,

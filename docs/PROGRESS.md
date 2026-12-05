@@ -15,7 +15,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 
 - [x] Step 2.1: WhatsApp Cloud API integration
 - [x] Step 2.2: WhatsApp registration via Flows, plus zone check
-- [ ] Step 2.3: Subscription self-service on WhatsApp
+- [x] Step 2.3: Subscription self-service on WhatsApp
 - [ ] Step 2.4: Delivery schedule generator
 - [ ] Step 2.5: Dispatch dashboard and rider manifests
 - [ ] Step 2.6: Basic cold-chain inventory
@@ -120,6 +120,14 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Tests cover the zone check, the cutoff, both outcomes, a duplicate token, and a Flow reply that still completes when the confirmation text cannot be sent. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 - Checked on the local database with an encrypted Flow ping, a signed "hello" that stored the welcome and the Register Flow, a signed in-zone reply for Hina Ali (DHA, Full cream milk 1L, 1 a day, morning, delivery 2026-12-05) with one confirmation, a replay that did not send a second confirmation, and an out-of-zone reply for Sana Far. The customers page, signed in as super admin, shows both rows.
 
+### Step 2.3
+- A registered customer (active or paused) gets an interactive list: Pause, Resume, Change quantity, Change slot, Skip tomorrow, Report missed delivery, My invoice and balance, Talk to support. The list opens with "Anything else?" and a Menu button, matching the self-service frame. Free text uses the same actions for English and Roman Urdu (`band`, `ruk`, `kal nahi`, `doodh nahi aya`, `bill`, and a quantity or date). Anything else opens the menu again.
+- Pause, resume, quantity, slot, and skip-tomorrow check `cutoff.changes` (seeded `21:00`, Asia/Karachi). Before that time the change starts tomorrow; at or after it, the day after tomorrow. The subscription is updated, a `SubscriptionChange` is stored with source `WHATSAPP`, and scheduled deliveries from the effective date follow the new quantity, slot, or skip. A delivery already out, delivered, failed, or missed is left as it is. The same quantity, slot, or pause state confirms without a new change row.
+- Report missed delivery asks for `YYYY-MM-DD`, rejects a future date, marks that delivery `MISSED`, and opens one ticket. Sending the same date again does not open a second ticket. My invoice reads the latest invoice. Talk to support marks the conversation for a person.
+- Customers page lists active and paused subscriptions, the next delivery, subscription history, and open missed-delivery requests. Statuses use green and amber pills. The staff sidebar is the navy from the product design (`#0F1B2D`), with white text, and still switches to Urdu right-to-left.
+- Tests cover every action, including midnight Karachi and the exact 21:00 cutoff. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+- Checked with a signed webhook on the local database for Customer 1 (`+923001110001`). The replies were: the menu, paused from 2026-12-06, resumed from 2026-12-06, quantity 2 from 2026-12-06, evening from that date, missed 2026-12-04 with one open ticket, invoice PKR 280.00, and support will reply. The subscription is active, 2 a day, evening. The 2026-12-04 delivery is missed and 2026-12-06 is scheduled for the evening. History and the request show on `/customers` for the super admin, including a 390px-wide layout and Urdu right-to-left.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -133,7 +141,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - There is no Meta test number on this machine. The done-when checks used a signed webhook and the fake WhatsApp provider. A live Cloud API send still needs `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, and `WHATSAPP_VERIFY_TOKEN`.
 - The plan does not set the outbound rate limit or retry count. This step uses 20 messages per second and 5 attempts with exponential backoff.
 - When Redis cannot run `EVAL`, outbound sends run immediately in the API process with the same retry count, instead of through BullMQ.
-- An inbound number that is not already a customer gets a placeholder customer, then the register flow from Step 2.2. A number that already has an active subscription is left for Step 2.3. One conversation is kept per customer.
+- An inbound number that is not already a customer gets a placeholder customer, then the register flow from Step 2.2. One conversation is kept per customer. Step 2.3 now answers a number that already has an active or paused subscription.
 - There is still no Meta test number. Step 2.2 was checked with a signed webhook, the fake maps and WhatsApp providers, and the local database. A live Flow also needs `WHATSAPP_FLOW_PRIVATE_KEY` and `WHATSAPP_REGISTER_FLOW_ID`.
 - The Phase 1 model had no lead table. Step 2.2 adds `Lead` (status `OUT_OF_ZONE`) and `FlowSubmission` for the full Flow payload.
 - Registration creates the delivery for the chosen start date only. The rolling schedule is Step 2.4.
@@ -141,3 +149,11 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Where two active zones overlap, the zone whose name comes first alphabetically is used.
 - Flow screen labels are English. The welcome, confirmation, and out-of-zone replies are in the English and Urdu catalogs.
 - A status update for a WhatsApp message id that is not in the database updates nothing. The message table requires a conversation, so the status cannot be stored on its own.
+- There is still no Meta test number. Step 2.3 was checked with a signed webhook and the fake WhatsApp provider. A live send still needs the WhatsApp credentials from Step 2.1.
+- The delivery enum has `MISSED`. The step text says `MISSED_REPORTED`. Missed deliveries use `MISSED`.
+- The step's 9 pm example is the seeded setting `cutoff.changes` (`21:00`). It applies to the next delivery day for both morning and evening. At exactly 21:00 Karachi, the change starts the day after tomorrow.
+- "Skip tomorrow" and `kal nahi` skip only the effective date. The subscription stays active. Later days are not skipped.
+- Talk to support marks the conversation `HUMAN` and confirms in the chat. The agent inbox is Step 2.7.
+- My invoice reads the latest invoice. Creating invoices is Step 3.1.
+- A change rewrites the scheduled deliveries it affects. The rolling seven-day schedule is Step 2.4.
+- The product-design file was readable for the self-service list and the navy sidebar. Pause, resume, and change quantity stay on the menu because this step requires them. Dispatch, billing, and settings screens are left for their own steps. Primary buttons stay the Step 1.4 purple.

@@ -282,6 +282,11 @@ export async function main(): Promise<void> {
     create: { key: 'cutoff.evening', value: '14:00' },
     update: { value: '14:00' },
   });
+  await prisma.setting.upsert({
+    where: { key: 'cutoff.changes' },
+    create: { key: 'cutoff.changes', value: '21:00' },
+    update: { value: '21:00' },
+  });
 }
 
 async function seedAccess(): Promise<void> {

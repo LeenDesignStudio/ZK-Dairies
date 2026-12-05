@@ -27,19 +27,21 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <aside className="flex w-full flex-col gap-1 border-b p-4 md:w-56 md:border-e md:border-b-0">
-        <p className="px-3 pb-2 text-sm font-medium">{t('admin.eyebrow')}</p>
+      <aside className="flex w-full flex-col gap-1 bg-[#0F1B2D] p-4 text-white md:w-60">
+        <p className="px-3 pt-1 pb-4 text-sm font-semibold tracking-wide">{t('admin.eyebrow')}</p>
         {items.map((item) => (
           <Link
             key={item.href}
             href={item.href}
-            className={`rounded-md px-3 py-2 text-sm ${pathname === item.href ? 'bg-accent' : 'hover:bg-accent'}`}
+            className={`rounded-md px-3 py-2 text-sm ${pathname === item.href ? 'bg-white/15' : 'hover:bg-white/10'}`}
           >
             {item.key in messages.en ? t(item.key as MessageKey) : item.key}
           </Link>
         ))}
-        <LanguageSwitch />
-        <Button className="mt-4" variant="outline" onClick={() => void logout()}>
+        <div className="mt-4">
+          <LanguageSwitch />
+        </div>
+        <Button className="mt-4 border-white/20 bg-transparent text-white hover:bg-white/10" variant="outline" onClick={() => void logout()}>
           {t('admin.logout')}
         </Button>
       </aside>

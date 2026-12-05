@@ -1,0 +1,144 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { PrismaClient } from '@zk/db';
+import type { DeliverySnap, PauseSnap, SelfStore, Subscriber } from './self-service.js';
+import type { SlotName } from './register.js';
+
+function asDate(iso: string): Date {
+  return new Date(`${iso}T00:00:00.000Z`);
+}
+
+function iso(value: Date): string {
+  return value.toISOString().slice(0, 10);
+}
+
+function slotOf(value: string): SlotName {
+  return value === 'EVENING' ? 'EVENING' : 'MORNING';
+}
+
+@Injectable()
+export class PrismaSelfStore implements SelfStore {
+  constructor(@Inject(PrismaClient) private readonly prisma: PrismaClient) {}
+
+  async changeCutoff(): Promise<string> {
+    const row = await this.prisma.setting.findUnique({ where: { key: 'cutoff.changes' } });
+    if (!row || typeof row.value !== 'string') {
+      throw new Error('cutoff.changes is not a time');
+    }
+    return row.value;
+  }
+
+  async subscriber(phone: string): Promise<Subscriber | null> {
+    const customer = await this.prisma.customer.findUnique({
+      where: { phone },
+      include: {
+        subscriptions: {
+          where: { status: { in: ['ACTIVE', 'PAUSED'] } },
+          orderBy: { updatedAt: 'desc' },
+          take: 1,
+          include: {
+            address: { include: { zone: true } },
+            deliveries: true,
+            pauses: true,
+          },
+        },
+        invoices: { orderBy: { createdAt: 'desc' }, take: 1 },
+      },
+    });
+    const subscription = customer?.subscriptions[0];
+    if (!customer || !subscription || (subscription.status !== 'ACTIVE' && subscription.status !== 'PAUSED')) {
+      return null;
+    }
+    const invoice = customer.invoices[0];
+    return {
+      customerId: customer.id,
+      subscriptionId: subscription.id,
+      qtyPerDay: subscription.qtyPerDay,
+      slot: slotOf(subscription.slot),
+      status: subscription.status,
+      zoneId: subscription.address.zoneId,
+      zoneSlots: subscription.address.zone.slots.map(slotOf),
+      deliveries: subscription.deliveries.map(
+        (delivery): DeliverySnap => ({
+          id: delivery.id,
+          date: iso(delivery.date),
+          slot: slotOf(delivery.slot),
+          qty: delivery.qty,
+          status: delivery.status,
+        }),
+      ),
+      pauses: subscription.pauses.map(
+        (pause): PauseSnap => ({ id: pause.id, fromDate: iso(pause.fromDate), toDate: iso(pause.toDate) }),
+      ),
+      invoice: invoice
+        ? { periodStart: iso(invoice.periodStart), periodEnd: iso(invoice.periodEnd), total: invoice.total }
+        : null,
+    };
+  }
+
+  async saveSubscriber(previous: Subscriber, next: Subscriber, recordChange: boolean): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.subscription.update({
+        where: { id: next.subscriptionId },
+        data: { qtyPerDay: next.qtyPerDay, slot: next.slot, status: next.status },
+      });
+      if (recordChange) {
+        await tx.subscriptionChange.create({
+          data: {
+            subscriptionId: next.subscriptionId,
+            qtyPerDay: next.qtyPerDay,
+            slot: next.slot,
+            status: next.status,
+            source: 'WHATSAPP',
+          },
+        });
+      }
+      const previousPauseIds = new Set(previous.pauses.map((pause) => pause.id));
+      const nextPauseIds = new Set(next.pauses.map((pause) => pause.id));
+      for (const id of previousPauseIds) {
+        if (!nextPauseIds.has(id)) {
+          await tx.pause.delete({ where: { id } });
+        }
+      }
+      for (const pause of next.pauses) {
+        const data = { fromDate: asDate(pause.fromDate), toDate: asDate(pause.toDate) };
+        if (!previousPauseIds.has(pause.id)) {
+          await tx.pause.create({ data: { ...data, subscriptionId: next.subscriptionId } });
+        } else if (previous.pauses.some((before) => before.id === pause.id && (before.fromDate !== pause.fromDate || before.toDate !== pause.toDate))) {
+          await tx.pause.update({ where: { id: pause.id }, data });
+        }
+      }
+      for (const delivery of next.deliveries) {
+        const before = previous.deliveries.find((row) => row.id === delivery.id);
+        if (!before) {
+          await tx.delivery.create({
+            data: {
+              subscriptionId: next.subscriptionId,
+              date: asDate(delivery.date),
+              slot: delivery.slot,
+              zoneId: next.zoneId,
+              qty: delivery.qty,
+              status: delivery.status,
+            },
+          });
+          continue;
+        }
+        if (before.slot !== delivery.slot || before.qty !== delivery.qty || before.status !== delivery.status) {
+          await tx.delivery.update({
+            where: { id: delivery.id },
+            data: { slot: delivery.slot, qty: delivery.qty, status: delivery.status },
+          });
+        }
+      }
+    });
+  }
+
+  async addTicket(input: { customerId: string; subject: string; body: string }): Promise<void> {
+    await this.prisma.ticket.create({
+      data: { customerId: input.customerId, subject: input.subject, messages: { create: { body: input.body } } },
+    });
+  }
+
+  async setHandoff(customerId: string): Promise<void> {
+    await this.prisma.conversation.updateMany({ where: { customerId }, data: { handoffState: 'HUMAN' } });
+  }
+}

@@ -3,6 +3,7 @@ import type { MapsProvider, WhatsAppOutbound } from '../providers/types.js';
 import type { InboundMessage } from './parse-webhook.js';
 import { normalizePhone } from './phone.js';
 import { completeRegistration, confirmationBody, type RegistrationInput, type RegistrationOutcome, type RegistrationStore, type SlotName } from './register.js';
+import { serveSubscriber, type SelfStore } from './self-service.js';
 
 export function flowToken(phone: string, messageId: string): string {
   return `reg.${normalizePhone(phone).replaceAll('+', '')}.${messageId}`;
@@ -96,11 +97,16 @@ export async function handleNewMessages(
     send: Sender;
     now: Date;
     flowId: string;
+    self: SelfStore;
   },
 ): Promise<void> {
   for (const message of messages) {
     const phone = normalizePhone(message.from);
     const locale = localeOf(await deps.store.language(phone));
+    if (await deps.self.subscriber(phone)) {
+      await serveSubscriber(message, phone, locale, { store: deps.self, send: deps.send, now: deps.now });
+      continue;
+    }
     if (message.flowResponse !== undefined && typeof message.flowResponse === 'object' && message.flowResponse !== null) {
       const token = flowToken(phone, message.id);
       const answers = answersFrom(message.flowResponse as Record<string, unknown>, phone, token);
@@ -108,9 +114,6 @@ export async function handleNewMessages(
         ? await completeRegistration(answers, deps)
         : { outcome: 'invalid' as const, message: t(locale, 'whatsapp.register.details') };
       await notifyOutcome(outcome, phone, answers?.name ?? '', locale, deps.send, 'webhook');
-      continue;
-    }
-    if (await deps.store.hasSubscription(phone)) {
       continue;
     }
     await deps.send({ kind: 'text', to: phone, body: t(locale, 'whatsapp.register.welcome') });

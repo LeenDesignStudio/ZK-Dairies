@@ -47,3 +47,16 @@ export function earliestStartDate(now: Date, cutoff: string): string {
 export function startDateAllowed(startDate: string, earliest: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(startDate) && startDate >= earliest;
 }
+
+/** First delivery date a customer can still change. Before the cutoff, that is tomorrow. */
+export function earliestChangeDate(now: Date, cutoff: string): string {
+  const minutes = parseCutoff(cutoff);
+  if (minutes === null) {
+    throw new Error('Cutoff is not a time');
+  }
+  const tomorrow = addIsoDays(businessDateIso(now), 1);
+  if (businessMinutes(now) < minutes) {
+    return tomorrow;
+  }
+  return addIsoDays(tomorrow, 1);
+}

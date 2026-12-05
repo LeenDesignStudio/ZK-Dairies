@@ -5,6 +5,7 @@ import { answerFlow } from './flow-exchange.js';
 import { handleNewMessages } from './journey.js';
 import { parseWebhook } from './parse-webhook.js';
 import { DuplicateSubmission, completeRegistration, type ProductChoice, type RegistrationInput, type RegistrationStore } from './register.js';
+import type { SelfStore } from './self-service.js';
 import type { ZoneShape } from './zone.js';
 
 const dha: ZoneShape = {
@@ -173,9 +174,16 @@ describe('registration', () => {
       sent.push(message);
       return Promise.resolve({ id: 'wa' });
     };
+    const self: SelfStore = {
+      changeCutoff: () => Promise.resolve('21:00'),
+      subscriber: () => Promise.resolve(null),
+      saveSubscriber: () => Promise.resolve(),
+      addTicket: () => Promise.resolve(),
+      setHandoff: () => Promise.resolve(),
+    };
     await handleNewMessages(
       [{ from: '923009998877', id: 'wamid.1', timestamp: 1, body: 'hi' }],
-      { store, maps: maps('31.48', '74.44'), send, now, flowId: 'register' },
+      { store, maps: maps('31.48', '74.44'), send, now, flowId: 'register', self },
     );
     expect(sent.map((message) => message.kind)).toEqual(['text', 'flow']);
     const response = {
@@ -212,7 +220,7 @@ describe('registration', () => {
     });
     const flow = parsed.messages[0];
     expect(flow?.flowResponse).toMatchObject({ name: 'Ayesha Khan', latitude: '31.48' });
-    await handleNewMessages(parsed.messages, { store, maps: maps('31.48', '74.44'), send, now, flowId: 'register' });
+    await handleNewMessages(parsed.messages, { store, maps: maps('31.48', '74.44'), send, now, flowId: 'register', self });
     expect(store.subscriptions).toHaveLength(1);
     expect(sent.some((message) => message.kind === 'text' && message.body.includes('DHA'))).toBe(true);
   });

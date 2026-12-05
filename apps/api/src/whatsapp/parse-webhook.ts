@@ -3,6 +3,7 @@ export type InboundMessage = {
   id: string;
   timestamp: number;
   body: string;
+  replyId?: string;
   flowResponse?: unknown;
 };
 
@@ -43,6 +44,15 @@ function textOf(message: Record<string, unknown>): string {
     return nfm.body;
   }
   return `[${type}]`;
+}
+
+function replyIdOf(message: Record<string, unknown>): string | undefined {
+  const interactive = record(message.interactive);
+  const reply = interactive ? record(interactive.button_reply) ?? record(interactive.list_reply) : null;
+  if (reply && typeof reply.id === 'string' && reply.id.length > 0) {
+    return reply.id;
+  }
+  return undefined;
 }
 
 function flowResponseOf(message: Record<string, unknown>): unknown {
@@ -96,11 +106,13 @@ export function parseWebhook(payload: unknown): ParsedWebhook {
           }
           const timestamp = Number(message.timestamp);
           const flowResponse = flowResponseOf(message);
+          const replyId = replyIdOf(message);
           messages.push({
             from: message.from,
             id: message.id,
             timestamp: Number.isFinite(timestamp) ? timestamp : Math.floor(Date.now() / 1000),
             body: textOf(message),
+            ...(replyId !== undefined ? { replyId } : {}),
             ...(flowResponse !== undefined ? { flowResponse } : {}),
           });
         }

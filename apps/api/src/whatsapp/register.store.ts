@@ -45,7 +45,7 @@ export class PrismaRegistrationStore implements RegistrationStore {
   async hasSubscription(phone: string): Promise<boolean> {
     const customer = await this.prisma.customer.findUnique({
       where: { phone },
-      include: { subscriptions: { where: { status: 'ACTIVE' }, take: 1 } },
+      include: { subscriptions: { where: { status: { in: ['ACTIVE', 'PAUSED'] } }, take: 1 } },
     });
     return (customer?.subscriptions.length ?? 0) > 0;
   }
