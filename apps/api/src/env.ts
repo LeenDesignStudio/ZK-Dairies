@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseOrigins } from './http/origins.js';
 
 const postgresUrl = z.string().refine((value) => {
   try {
@@ -18,15 +19,6 @@ const redisUrl = z.string().refine((value) => {
   }
 }, 'must be a redis:// URL');
 
-const httpUrl = z.string().refine((value) => {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}, 'must be an http(s) URL');
-
 const secret = z.string().min(32);
 
 function emptyAsUndefined(value: unknown): unknown {
@@ -42,7 +34,24 @@ const envSchema = z.object({
   REDIS_URL: redisUrl,
   JWT_ACCESS_SECRET: secret,
   JWT_REFRESH_SECRET: secret,
-  ADMIN_ORIGIN: httpUrl.default('http://localhost:3000'),
+  ADMIN_ORIGIN: z
+    .string()
+    .default('http://localhost:3000')
+    .refine((value) => {
+      try {
+        parseOrigins(value);
+        return true;
+      } catch {
+        return false;
+      }
+    }, 'must be a comma-separated list of http(s) origins'),
+  TRUST_PROXY: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  RATE_LIMIT_AUTH: z.coerce.number().int().positive().max(100_000).default(20),
+  RATE_LIMIT_WEBHOOK: z.coerce.number().int().positive().max(100_000).default(600),
+  SENTRY_DSN: z.preprocess(emptyAsUndefined, z.string().url().optional()),
   WHATSAPP_PROVIDER: z.enum(['fake', 'meta']).default('fake'),
   WHATSAPP_ACCESS_TOKEN: optionalText,
   WHATSAPP_PHONE_NUMBER_ID: optionalText,

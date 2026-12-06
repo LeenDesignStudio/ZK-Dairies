@@ -1,0 +1,15 @@
+.git
+node_modules
+**/node_modules
+**/.next
+**/dist
+**/.turbo
+.env
+.env.*
+**/.env
+**/*.pem
+infra/certs
+infra/env/*.env
+infra/backups
+*.log
+coverage

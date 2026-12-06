@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createProviders } from './factory.js';
 import { FakeSmsProvider, FakeStorageProvider, FakeWhatsAppProvider } from './fake.js';
+import { S3StorageProvider } from './real.js';
 
 const fakeEnv = {
   WHATSAPP_PROVIDER: 'fake' as const,
@@ -46,8 +47,37 @@ describe('providers', () => {
     );
     await expect(providers.sms.send({ to: '+92300', body: 'hi' })).rejects.toThrow('not configured');
     await expect(providers.maps.geocode('Lahore')).rejects.toThrow('not configured');
+    const previous = {
+      endpoint: process.env.S3_ENDPOINT,
+      access: process.env.S3_ACCESS_KEY,
+      secret: process.env.S3_SECRET_KEY,
+      bucket: process.env.S3_BUCKET,
+    };
+    delete process.env.S3_ENDPOINT;
+    delete process.env.S3_ACCESS_KEY;
+    delete process.env.S3_SECRET_KEY;
+    delete process.env.S3_BUCKET;
     await expect(
       providers.storage.put({ key: 'a', body: new Uint8Array(), contentType: 'text/plain' }),
     ).rejects.toThrow('not configured');
+    if (previous.endpoint !== undefined) process.env.S3_ENDPOINT = previous.endpoint;
+    if (previous.access !== undefined) process.env.S3_ACCESS_KEY = previous.access;
+    if (previous.secret !== undefined) process.env.S3_SECRET_KEY = previous.secret;
+    if (previous.bucket !== undefined) process.env.S3_BUCKET = previous.bucket;
+  });
+
+  it('stores an object through the injected S3 client', async () => {
+    const seen: { key: string; bytes: number }[] = [];
+    const storage = new S3StorageProvider({
+      put: async (input) => {
+        seen.push({ key: input.key, bytes: input.body.byteLength });
+      },
+      signedUrl: async (key) => `https://files.example/${key}`,
+    });
+    await expect(storage.put({ key: 'proofs/1', body: new Uint8Array([1, 2]), contentType: 'image/jpeg' })).resolves.toEqual({
+      key: 'proofs/1',
+    });
+    expect(seen).toEqual([{ key: 'proofs/1', bytes: 2 }]);
+    await expect(storage.signedUrl('proofs/1')).resolves.toBe('https://files.example/proofs/1');
   });
 });

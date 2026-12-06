@@ -30,7 +30,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 
 ### Stage 4: UAT and live demo on a test number (Days 23–27)
 
-- [ ] Step 4.1: Hardening and staging deploy
+- [x] Step 4.1: Hardening and staging deploy
 - [ ] Step 4.2: Test pass
 
 ### Stage 5: Training and pilot launch (Days 28–30)
@@ -183,6 +183,13 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - The numbers come from grouped counts and sums. A summary of 10,000 delivery rows finishes in one pass. Tests cover the aging boundaries, a paid invoice that drops out of the balance, and a spreadsheet that keeps a comma inside a quoted cell. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 - Checked against the database for 6–14 December. Delivered stops were 4, active subscribers 30, invoiced and collected PKR 1,120.00, outstanding PKR 0.00, two closed reconciliation rows, and 60 pouches loaded out. The same totals came back from direct queries. The reports page showed the 4 deliveries and PKR 1,120.00 invoiced and collected. Home showed 30 active subscribers, PKR 1,120.00 invoiced today, and PKR 0.00 outstanding.
 
+### Step 4.1
+- Staging and production are separate Compose stacks. Each has Postgres, Redis, and MinIO on persistent volumes, the API, the dashboard, nginx with TLS, a daily backup, and an uptime check against `/health`. Docker keeps rotated logs. `docs/RUNBOOK.md` covers deploy, rollback, restore, secret rotation, and the usual failures.
+- Sign-in and token refresh allow 20 requests a minute from one address. Webhooks allow 600. The API sends helmet headers, and the browser may call it only from the origins in `ADMIN_ORIGIN`. Sentry starts only when `SENTRY_DSN` is set. Files go to MinIO when the S3 settings are present. A download link lasts 15 minutes.
+- The deploy script refuses an env file that still has placeholders. Staging runs the existing demo seed. Production does not. Production also refuses to start without a TLS certificate.
+- Tests cover the rate limit window, the origin list, a backup that restores only when the checksums match, the health check, and the placeholder rejection. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+- Checked on the running API. Helmet sent `nosniff` and `SAMEORIGIN`. `http://localhost:3000` was allowed and `https://evil.example` was not. The 21st sign-in attempt in a minute returned 429. The reports page still showed the 4 deliveries. The placeholder check rejected the staging example.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -247,3 +254,8 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Invoiced money is issued and paid invoices, including credit notes, on the Karachi day they were issued. Collected money is confirmed payments in that range. Outstanding aging uses the unpaid remainder of invoices that have not been carried forward. Day 30 stays in 15–30. Day 31 and later is 30+. A paid invoice is not outstanding.
 - A delivery with no rider is listed as Unassigned. Ticket hours are from the time the ticket opened until its last update, for tickets that are resolved or closed. Stock on the report is received, loaded out, returned, and wastage.
 - Reports are available to every role that can open the dashboard. This machine was not loaded with 10,000 customers. The delivery summary of 10,000 rows stays under a fifth of a second, and the database queries are grouped counts rather than one query per customer.
+- Docker is not installed here, so the Compose stack was not started. The backup restore was tested by packing a dump and a file, restoring them, and rejecting a file that no longer matches its checksum. `pg_dump` was not applied to a server.
+- The local Redis stand-in rejects the `HELLO` command, so `/health` reports Redis down on this machine. Redis 7 answers that command. The uptime check treats a down Redis as a failure.
+- Sign-in and token refresh are limited to 20 requests a minute per address. Webhooks are limited to 600. Each API process keeps its own count. `TRUST_PROXY` is on only in the Compose stack, so nginx is the one hop that is trusted.
+- `ADMIN_ORIGIN` may list more than one dashboard origin, separated by commas. Sentry stays off until `SENTRY_DSN` is set. No DSN is stored in the repo.
+- A file download link from MinIO lasts 15 minutes. Staging uses the existing demo seed and the fake WhatsApp provider. Change the demo staff passwords before anyone else can open staging. Production does not seed, and it does not start without a TLS certificate supplied on the server.

@@ -13,6 +13,7 @@ import { ReconciliationModule } from './reconciliation/reconciliation.module.js'
 import { ReportsModule } from './reports/reports.module.js';
 import { RolesModule } from './roles/roles.module.js';
 import { ScheduleModule } from './schedule/schedule.module.js';
+import { SecurityModule } from './http/security.module.js';
 import { SupportModule } from './support/support.module.js';
 import { UsersModule } from './users/users.module.js';
 import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
@@ -21,6 +22,7 @@ loadEnv();
 
 @Module({
   imports: [
+    SecurityModule,
     ProvidersModule,
     HealthModule,
     AuthModule,

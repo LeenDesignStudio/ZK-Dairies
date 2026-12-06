@@ -11,6 +11,9 @@ coverage/
 .env
 .env.local
 .env.*.local
+infra/certs/
+infra/env/*.env
+infra/backups/
 *.tsbuildinfo
 packages/db/generated/
 .DS_Store

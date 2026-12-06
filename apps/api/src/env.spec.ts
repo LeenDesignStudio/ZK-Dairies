@@ -33,6 +33,19 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ ...valid, JWT_ACCESS_SECRET: 'too-short' })).toThrow(/JWT_ACCESS_SECRET/);
   });
 
+  it('defaults the request limits and accepts an allow-list and a Sentry DSN', () => {
+    const parsed = loadEnv(valid);
+    expect(parsed).toMatchObject({ TRUST_PROXY: false, RATE_LIMIT_AUTH: 20, RATE_LIMIT_WEBHOOK: 600 });
+    expect(parsed.SENTRY_DSN).toBeUndefined();
+    expect(loadEnv({ ...valid, ADMIN_ORIGIN: 'https://staging.example,http://localhost:3000', TRUST_PROXY: 'true', SENTRY_DSN: 'https://example.ingest.sentry.io/1' })).toMatchObject({
+      ADMIN_ORIGIN: 'https://staging.example,http://localhost:3000',
+      TRUST_PROXY: true,
+      SENTRY_DSN: 'https://example.ingest.sentry.io/1',
+    });
+    expect(() => loadEnv({ ...valid, ADMIN_ORIGIN: 'not a url' })).toThrow(/ADMIN_ORIGIN/);
+    expect(() => loadEnv({ ...valid, SENTRY_DSN: 'not-a-url' })).toThrow(/SENTRY_DSN/);
+  });
+
   it('defaults external providers to fake and rejects an unknown one', () => {
     expect(loadEnv(valid)).toMatchObject({
       WHATSAPP_PROVIDER: 'fake',
