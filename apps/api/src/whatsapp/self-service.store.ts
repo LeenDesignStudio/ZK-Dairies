@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { PrismaClient } from '@zk/db';
+import { balanceDue } from '../customers/balance.js';
 import { slaDueAt } from '../support/handoff.js';
 import type { DeliverySnap, PauseSnap, SelfStore, Subscriber } from './self-service.js';
 import type { SlotName } from './register.js';
@@ -42,14 +43,19 @@ export class PrismaSelfStore implements SelfStore {
             pauses: true,
           },
         },
-        invoices: { orderBy: { createdAt: 'desc' }, take: 1 },
+        invoices: { orderBy: { createdAt: 'desc' } },
+        payments: { select: { status: true, amount: true, invoiceId: true } },
       },
     });
     const subscription = customer?.subscriptions[0];
     if (!customer || !subscription || (subscription.status !== 'ACTIVE' && subscription.status !== 'PAUSED')) {
       return null;
     }
-    const invoice = customer.invoices[0];
+    const invoice = customer.invoices.find((row) => row.kind === 'INVOICE') ?? customer.invoices[0];
+    const balance = balanceDue(
+      customer.invoices.map((row) => ({ id: row.id, status: row.status, total: row.total, carried: row.carriedAt !== null })),
+      customer.payments,
+    );
     return {
       customerId: customer.id,
       subscriptionId: subscription.id,
@@ -73,6 +79,7 @@ export class PrismaSelfStore implements SelfStore {
       invoice: invoice
         ? { periodStart: iso(invoice.periodStart), periodEnd: iso(invoice.periodEnd), total: invoice.total }
         : null,
+      balance,
     };
   }
 

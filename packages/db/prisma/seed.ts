@@ -301,13 +301,21 @@ export async function main(): Promise<void> {
   await settingIfMissing('ticket.slaHours', 24);
   await settingIfMissing('billing.weekday', 1);
   await settingIfMissing('billing.hour', 6);
-  const invoiceTemplate = await prisma.messageTemplate.findUnique({
-    where: { name_language: { name: 'weekly_invoice', language: 'EN' } },
-  });
-  if (!invoiceTemplate) {
-    await prisma.messageTemplate.create({
-      data: { name: 'weekly_invoice', language: 'EN', variables: [], approved: true },
-    });
+  await settingIfMissing('billing.reminderHour', 9);
+  await settingIfMissing('billing.statementWeekday', 1);
+  const reminderDays = await prisma.setting.findUnique({ where: { key: 'billing.reminderDays' } });
+  if (!reminderDays) {
+    await prisma.setting.create({ data: { key: 'billing.reminderDays', value: [2, 5, 7] } });
+  }
+  await templateIfMissing('weekly_invoice');
+  await templateIfMissing('payment_reminder');
+  await templateIfMissing('weekly_statement');
+}
+
+async function templateIfMissing(name: string): Promise<void> {
+  const row = await prisma.messageTemplate.findUnique({ where: { name_language: { name, language: 'EN' } } });
+  if (!row) {
+    await prisma.messageTemplate.create({ data: { name, language: 'EN', variables: [], approved: true } });
   }
 }
 

@@ -184,7 +184,7 @@
   "whatsapp.menu.missedFuture": "{date} has not happened yet.",
   "whatsapp.menu.missedAlready": "That delivery on {date} is already marked missed.",
   "whatsapp.menu.noInvoice": "You have no invoice yet.",
-  "whatsapp.menu.invoiceBody": "Your invoice from {start} to {end} is {amount}.",
+  "whatsapp.menu.invoiceBody": "Your invoice from {start} to {end} is {amount}. Balance due is {balance}.",
   "whatsapp.menu.supportDone": "Support will reply in this chat.",
   "admin.inventory.title": "Inventory",
   "admin.inventory.subtitle": "Stock on hand, today's load-out, and the cold room.",
@@ -270,5 +270,17 @@
   "admin.billing.amount": "Amount (paisa)",
   "admin.billing.approve": "Approve",
   "admin.billing.creditNote": "Credit note",
-  "admin.billing.save": "Save"
+  "admin.billing.save": "Save",
+  "admin.billing.payment": "Payment",
+  "admin.billing.method": "Method",
+  "admin.billing.cash": "Cash",
+  "admin.billing.bank": "Bank transfer",
+  "admin.billing.other": "Other",
+  "admin.billing.rider": "Rider",
+  "admin.billing.reference": "Reference",
+  "admin.billing.proof": "Proof",
+  "admin.billing.reminders": "Send reminders",
+  "admin.billing.reminderDate": "Reminder date",
+  "admin.billing.collection": "Cash collected",
+  "admin.billing.status": "Status"
 }

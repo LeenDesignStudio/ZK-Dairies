@@ -85,6 +85,7 @@ enum AdjustmentType {
 enum PaymentMethod {
   CASH
   BANK_TRANSFER
+  OTHER
 }
 
 enum PaymentStatus {
@@ -215,6 +216,7 @@ model Customer {
   adjustments   BillingAdjustment[]
   tickets       Ticket[]
   conversations Conversation[]
+  statements    StatementSend[]
 }
 
 model Lead {
@@ -446,6 +448,7 @@ model Invoice {
   lines        InvoiceLine[]
   payments     Payment[]
   adjustments  BillingAdjustment[]
+  reminders    PaymentReminder[]
 
   @@index([customerId, periodStart, periodEnd])
 }
@@ -500,6 +503,28 @@ model CashCollection {
   amount   Int
   rider    Rider     @relation(fields: [riderId], references: [id])
   payments Payment[]
+
+  @@unique([date, riderId])
+}
+
+model PaymentReminder {
+  id        String   @id @default(cuid())
+  invoiceId String
+  dayOffset Int
+  sentAt    DateTime @default(now())
+  invoice   Invoice  @relation(fields: [invoiceId], references: [id])
+
+  @@unique([invoiceId, dayOffset])
+}
+
+model StatementSend {
+  id         String   @id @default(cuid())
+  customerId String
+  weekStart  DateTime @db.Date
+  sentAt     DateTime @default(now())
+  customer   Customer @relation(fields: [customerId], references: [id])
+
+  @@unique([customerId, weekStart])
 }
 
 model ReconciliationDay {
@@ -564,6 +589,7 @@ model Message {
   body              String
   providerMessageId String?          @unique
   status            MessageStatus    @default(PENDING)
+  mediaKey          String?
   createdAt         DateTime         @default(now())
   conversation      Conversation     @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 

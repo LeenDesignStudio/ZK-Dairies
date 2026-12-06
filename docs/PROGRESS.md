@@ -24,7 +24,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 ### Stage 3: Billing, payments and reconciliation (Days 15–22)
 
 - [x] Step 3.1: Weekly recurring billing and invoices
-- [ ] Step 3.2: Payments, reminders and cash collection
+- [x] Step 3.2: Payments, reminders and cash collection
 - [ ] Step 3.3: Daily reconciliation
 - [ ] Step 3.4: Reporting
 
@@ -162,6 +162,14 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Tests cover the week bounds, a mid-week price change, pauses and missed stops, a debit, a credit, carry-forward, and a second run that does nothing. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 - Checked on the seed data for billing date 2026-12-14. Customer 1's week of 7–13 December billed four delivered days (two at PKR 280, one at PKR 300, one at PKR 280) and left out the missed day. The invoice total is PKR 1,140.00. A second run created nothing. The PDF lists those four lines. A PKR 50.00 debit was approved for the next bill, a PKR 2,000.00 credit note was rejected, and a PKR 10.00 credit note left the original total unchanged. The billing page showed the invoice, the credit note, and the debit.
 
+### Step 3.2
+- Staff can record cash (rider and date), a bank transfer, or another payment. Cash for the same rider and day shares one collection, and the collection total is the sum of those payments. A bank-transfer photo from staff is stored and added to the customer's conversation. A photo the customer sends on WhatsApp is stored on that message.
+- A payment is applied to the oldest open invoice first. Money beyond those invoices stays on the customer and still reduces the balance. An invoice is marked paid when its own total is covered.
+- Reminders use the approved `payment_reminder` template on the configured days after the invoice (seeded as 2, 5, and 7). A weekly statement uses `weekly_statement` on Monday for anyone who still owes money. Paying the balance stops both. The same reminder is not sent twice. The daily job is 9:00 Asia/Karachi and does not run on startup when Redis cannot schedule it.
+- "My invoice" on WhatsApp still returns the latest invoice, and now includes the balance due.
+- Tests cover oldest-first allocation, a partial payment, and reminder days that stop at a zero balance. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+- Checked with Customer 1. Four delivered days billed PKR 1,120.00. A PKR 500.00 cash payment left PKR 620.00. The day-2 reminder sent once, and a second run that day sent nothing. Paying the rest made the balance PKR 0.00, and the day-5 reminder and the Monday statement did not send. The rider's collection for that day was PKR 1,120.00. "My invoice" replied with the invoice and "Balance due is PKR 0.00." The billing page showed both payments and the collection.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -212,3 +220,9 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Carry-forward adds the unpaid balance of invoices that have not been carried, then marks those invoices carried. A payment already counted on a carried invoice is not subtracted again. Balance due on the customer list uses the same rule.
 - When Redis cannot run `EVAL`, weekly billing does not run by itself. Staff start it from the billing page.
 - On this machine the template send was logged more than once and the run counted it as not sent, because updating the message status failed and the existing WhatsApp retry ran again. The invoice and the template message were still stored. A live send needs the WhatsApp credentials from Step 2.1.
+- Payment methods are cash, bank transfer, and other. Cash needs a rider and a date. One collection is kept per rider per day, and its amount is the sum of that day's cash payments.
+- A bank-transfer proof uploaded by staff is stored and a "Payment proof" line is added to the conversation. A photo from the customer is stored on the WhatsApp message. This machine cannot download the photo from Meta, so the stored file is the media id. A live download needs the WhatsApp credentials from Step 2.1.
+- A payment fills the oldest open invoice first. Anything left over is still confirmed and reduces the balance. An invoice is marked paid only when payments cover that invoice's total.
+- Reminder days are the setting `billing.reminderDays`, seeded as 2, 5, and 7 when missing. The daily job uses `billing.reminderHour` 9. The weekly statement uses `billing.statementWeekday` 1 (Monday). Customers who opted out of WhatsApp are skipped. A zero balance sends nothing, and a reminder that was already sent is not sent again.
+- When Redis cannot run `EVAL`, payment reminders do not run by themselves. Staff start them from the billing page.
+- The local database stopped accepting connections again during this step, so it was recreated and reseeded. Earlier billing rows from the Step 3.1 check are not in this database.

@@ -184,7 +184,7 @@
   "whatsapp.menu.missedFuture": "{date} ابھی آئی نہیں۔",
   "whatsapp.menu.missedAlready": "{date} کی ڈیلیوری پہلے ہی چھوٹی ہوئی درج ہے۔",
   "whatsapp.menu.noInvoice": "ابھی کوئی بل نہیں۔",
-  "whatsapp.menu.invoiceBody": "{start} سے {end} تک کا بل {amount} ہے۔",
+  "whatsapp.menu.invoiceBody": "{start} سے {end} تک کا بل {amount} ہے۔ واجب الادا {balance} ہے۔",
   "whatsapp.menu.supportDone": "سپورٹ اسی چیٹ میں جواب دے گی۔",
   "admin.inventory.title": "اسٹاک",
   "admin.inventory.subtitle": "موجودہ اسٹاک، آج کا لوڈ، اور کولڈ روم۔",
@@ -270,5 +270,17 @@
   "admin.billing.amount": "رقم (پیسے)",
   "admin.billing.approve": "منظور",
   "admin.billing.creditNote": "کریڈٹ نوٹ",
-  "admin.billing.save": "محفوظ کریں"
+  "admin.billing.save": "محفوظ کریں",
+  "admin.billing.payment": "ادائیگی",
+  "admin.billing.method": "طریقہ",
+  "admin.billing.cash": "نقد",
+  "admin.billing.bank": "بینک ٹرانسفر",
+  "admin.billing.other": "دیگر",
+  "admin.billing.rider": "رائیڈر",
+  "admin.billing.reference": "حوالہ",
+  "admin.billing.proof": "ثبوت",
+  "admin.billing.reminders": "یاددہانی بھیجیں",
+  "admin.billing.reminderDate": "یاددہانی کی تاریخ",
+  "admin.billing.collection": "نقد وصولی",
+  "admin.billing.status": "حیثیت"
 }

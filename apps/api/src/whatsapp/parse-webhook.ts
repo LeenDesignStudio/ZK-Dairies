@@ -5,6 +5,8 @@ export type InboundMessage = {
   body: string;
   replyId?: string;
   flowResponse?: unknown;
+  mediaId?: string;
+  mediaType?: string;
 };
 
 export type StatusUpdate = {
@@ -53,6 +55,15 @@ function replyIdOf(message: Record<string, unknown>): string | undefined {
     return reply.id;
   }
   return undefined;
+}
+
+function mediaOf(message: Record<string, unknown>): { mediaId: string; mediaType: string } | null {
+  const image = record(message.image);
+  if (!image || typeof image.id !== 'string' || image.id.length === 0) {
+    return null;
+  }
+  const mime = typeof image.mime_type === 'string' && image.mime_type.length > 0 ? image.mime_type : 'image/jpeg';
+  return { mediaId: image.id, mediaType: mime };
 }
 
 function flowResponseOf(message: Record<string, unknown>): unknown {
@@ -107,6 +118,7 @@ export function parseWebhook(payload: unknown): ParsedWebhook {
           const timestamp = Number(message.timestamp);
           const flowResponse = flowResponseOf(message);
           const replyId = replyIdOf(message);
+          const media = mediaOf(message);
           messages.push({
             from: message.from,
             id: message.id,
@@ -114,6 +126,7 @@ export function parseWebhook(payload: unknown): ParsedWebhook {
             body: textOf(message),
             ...(replyId !== undefined ? { replyId } : {}),
             ...(flowResponse !== undefined ? { flowResponse } : {}),
+            ...(media ?? {}),
           });
         }
       }

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { RequirePermission } from '../auth/metadata.js';
 import { parseBody } from '../parse.js';
 import { BillingService } from './billing.service.js';
+import { PaymentsService } from './payments.service.js';
 
 const dateField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
@@ -22,14 +23,29 @@ const creditSchema = z.object({
   reason: z.string().trim().min(1).max(200),
 });
 
+const paymentSchema = z.object({
+  customerId: z.string().trim().min(1),
+  method: z.enum(['CASH', 'BANK_TRANSFER', 'OTHER']),
+  amount: z.number().int().positive().max(100_000_000),
+  riderId: z.string().trim().min(1).optional(),
+  date: dateField.optional(),
+  reference: z.string().trim().max(200).optional(),
+  proofBase64: z.string().trim().min(1).max(3_000_000).optional(),
+  contentType: z.string().trim().max(100).optional(),
+});
+
 @Controller('billing')
 export class BillingController {
-  constructor(@Inject(BillingService) private readonly billing: BillingService) {}
+  constructor(
+    @Inject(BillingService) private readonly billing: BillingService,
+    @Inject(PaymentsService) private readonly payments: PaymentsService,
+  ) {}
 
   @Get()
   @RequirePermission('billing.read')
-  list() {
-    return this.billing.list();
+  async list() {
+    const [board, money] = await Promise.all([this.billing.list(), this.payments.summary()]);
+    return { ...board, ...money };
   }
 
   @Post('run')
@@ -55,6 +71,19 @@ export class BillingController {
   @RequirePermission('billing.write')
   creditNote(@Body() body: unknown) {
     return this.billing.creditNote(parseBody(creditSchema, body));
+  }
+
+  @Post('payments')
+  @RequirePermission('billing.write')
+  payment(@Body() body: unknown) {
+    return this.payments.record(parseBody(paymentSchema, body));
+  }
+
+  @Post('reminders')
+  @RequirePermission('billing.write')
+  reminders(@Body() body: unknown) {
+    const input = parseBody(runSchema, body ?? {});
+    return this.payments.remind(input.date ?? businessDateIso(new Date()));
   }
 
   @Get('invoices/:id/pdf')

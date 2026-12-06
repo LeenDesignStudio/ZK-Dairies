@@ -31,6 +31,7 @@ export type Subscriber = {
   deliveries: DeliverySnap[];
   pauses: PauseSnap[];
   invoice: { periodStart: string; periodEnd: string; total: number } | null;
+  balance: number;
 };
 
 export interface SelfStore {
@@ -87,6 +88,7 @@ function clone(subscriber: Subscriber): Subscriber {
     deliveries: subscriber.deliveries.map((row) => ({ ...row })),
     pauses: subscriber.pauses.map((row) => ({ ...row })),
     invoice: subscriber.invoice ? { ...subscriber.invoice } : null,
+    balance: subscriber.balance,
   };
 }
 
@@ -371,6 +373,7 @@ function render(reply: Reply, locale: Locale, phone: string, subscriber: Subscri
         start: subscriber.invoice.periodStart,
         end: subscriber.invoice.periodEnd,
         amount: formatPaisa(subscriber.invoice.total, locale),
+        balance: formatPaisa(subscriber.balance, locale),
       }),
     };
   }

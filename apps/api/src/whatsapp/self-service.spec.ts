@@ -17,6 +17,7 @@ function subscriber(overrides: Partial<Subscriber> = {}): Subscriber {
     deliveries: [{ id: 'del_tomorrow', date: '2026-12-05', slot: 'MORNING', qty: 1, status: 'SCHEDULED' }],
     pauses: [],
     invoice: null,
+    balance: 0,
     ...overrides,
   };
 }
@@ -168,9 +169,10 @@ describe('subscriber menu', () => {
   it('reads the latest invoice and hands the chat to support', async () => {
     const store = new MemorySelf(subscriber({
       invoice: { periodStart: '2026-12-01', periodEnd: '2026-12-07', total: 28000 },
+      balance: 18000,
     }));
     const invoice = await run(store, 'bill');
-    expect(invoice[0]).toMatchObject({ kind: 'text', body: 'Your invoice from 2026-12-01 to 2026-12-07 is PKR\u00a0280.00.' });
+    expect(invoice[0]).toMatchObject({ kind: 'text', body: 'Your invoice from 2026-12-01 to 2026-12-07 is PKR\u00a0280.00. Balance due is PKR\u00a0180.00.' });
     const none = new MemorySelf(subscriber());
     const empty = await run(none, 'invoice', 'invoice');
     expect(empty[0]).toMatchObject({ kind: 'text', body: 'You have no invoice yet.' });

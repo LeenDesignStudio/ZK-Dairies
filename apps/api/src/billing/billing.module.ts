@@ -5,10 +5,12 @@ import { WhatsAppModule } from '../whatsapp/whatsapp.module.js';
 import { BillingController } from './billing.controller.js';
 import { BillingJob } from './billing.job.js';
 import { BillingService } from './billing.service.js';
+import { PaymentsJob } from './payments.job.js';
+import { PaymentsService } from './payments.service.js';
 
 @Module({
   imports: [DatabaseModule, ProvidersModule, WhatsAppModule],
   controllers: [BillingController],
-  providers: [BillingService, BillingJob],
+  providers: [BillingService, BillingJob, PaymentsService, PaymentsJob],
 })
 export class BillingModule {}
