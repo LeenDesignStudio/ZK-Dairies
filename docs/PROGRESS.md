@@ -25,7 +25,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 
 - [x] Step 3.1: Weekly recurring billing and invoices
 - [x] Step 3.2: Payments, reminders and cash collection
-- [ ] Step 3.3: Daily reconciliation
+- [x] Step 3.3: Daily reconciliation
 - [ ] Step 3.4: Reporting
 
 ### Stage 4: UAT and live demo on a test number (Days 23–27)
@@ -170,6 +170,14 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Tests cover oldest-first allocation, a partial payment, and reminder days that stop at a zero balance. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 - Checked with Customer 1. Four delivered days billed PKR 1,120.00. A PKR 500.00 cash payment left PKR 620.00. The day-2 reminder sent once, and a second run that day sent nothing. Paying the rest made the balance PKR 0.00, and the day-5 reminder and the Monday statement did not send. The rider's collection for that day was PKR 1,120.00. "My invoice" replied with the invoice and "Balance due is PKR 0.00." The billing page showed both payments and the collection.
 
+### Step 3.3
+- Each day lists every active rider with expected cash, the recorded collection, the cash handed over, and the variance. Expected cash is that rider's delivered milk for customers who pay cash. Closing stores the amounts and locks the day.
+- A day whose handed cash or recorded collection differs from the expected cash cannot be closed until staff enter both a reason and a note. A matching day closes without them. Closing the same day again is rejected.
+- Stock for the day shows loaded out, delivered, returned, and the unaccounted difference. That difference is shown and does not block the cash close.
+- After a day is closed, only an operations manager can change it, and the change needs a reason. The change is audit-logged. A super admin can close a day and cannot edit it afterwards.
+- Tests cover a short handover, a collection that does not match, a matching day, the operations-manager lock, and the stock gap. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+- Checked on 14 December. Ali Raza's expected cash was PKR 0.00 and the collection was PKR 1,120.00. Closing with nothing handed over was rejected until a reason and a note were entered. A second close was rejected, a super admin could not edit the closed day, and the operations manager could. The reconciliation page showed that row as closed and left him out of the close form. Closing Bilal Ahmed, whose expected and collected cash were both zero, succeeded with no reason. On 7 December the page showed loaded out 15, delivered 1, returned 0, and unaccounted 14, and Ali Raza's PKR 280.00 variance could not be closed without a reason.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -226,3 +234,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Reminder days are the setting `billing.reminderDays`, seeded as 2, 5, and 7 when missing. The daily job uses `billing.reminderHour` 9. The weekly statement uses `billing.statementWeekday` 1 (Monday). Customers who opted out of WhatsApp are skipped. A zero balance sends nothing, and a reminder that was already sent is not sent again.
 - When Redis cannot run `EVAL`, payment reminders do not run by themselves. Staff start them from the billing page.
 - The local database stopped accepting connections again during this step, so it was recreated and reseeded. Earlier billing rows from the Step 3.1 check are not in this database.
+- Expected cash for a rider on a date is the delivered quantity times the price on that delivery, for customers who pay cash. A customer pays cash unless a confirmed bank transfer or other payment is on file. Cash already sitting on an invoice is not added again.
+- The variance stored on the day is handed-over cash minus expected cash. The day also needs an explanation when the recorded collection differs from expected cash. Both a reason and a note are required in either case.
+- Stock is counted for the whole day, not per rider. Loaded out minus delivered minus returned is shown as unaccounted. A stock gap does not block closing the cash day.
+- A closed day can be changed only by an operations manager, and the reason on that change is the audit reason. Super admin and billing can close a day and cannot edit it after it is closed.

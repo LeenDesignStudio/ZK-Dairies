@@ -533,7 +533,9 @@ model ReconciliationDay {
   riderId           String
   expectedAmount    Int
   collectedAmount   Int
+  handedAmount      Int       @default(0)
   variance          Int
+  reason            String?
   note              String?
   closedById        String?
   closedAt          DateTime?

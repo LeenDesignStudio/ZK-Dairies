@@ -54,6 +54,7 @@ export const NAV_ITEMS = [
   { href: '/deliveries', key: 'admin.nav.deliveries', permission: 'deliveries.read' },
   { href: '/inventory', key: 'admin.nav.inventory', permission: 'inventory.read' },
   { href: '/billing', key: 'admin.nav.billing', permission: 'billing.read' },
+  { href: '/reconciliation', key: 'admin.nav.reconciliation', permission: 'billing.read' },
   { href: '/support', key: 'admin.nav.support', permission: 'support.read' },
   { href: '/customers', key: 'admin.nav.customers', permission: 'support.read' },
   { href: '/templates', key: 'admin.nav.templates', permission: 'support.read' },
