@@ -49,6 +49,7 @@ export const ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
 
 export const NAV_ITEMS = [
   { href: '/', key: 'admin.nav.home', permission: 'dashboard.read' },
+  { href: '/reports', key: 'admin.nav.reports', permission: 'dashboard.read' },
   { href: '/design', key: 'admin.nav.design', permission: 'dashboard.read' },
   { href: '/dispatch', key: 'admin.nav.dispatch', permission: 'deliveries.read' },
   { href: '/deliveries', key: 'admin.nav.deliveries', permission: 'deliveries.read' },

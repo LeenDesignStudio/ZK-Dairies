@@ -26,7 +26,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - [x] Step 3.1: Weekly recurring billing and invoices
 - [x] Step 3.2: Payments, reminders and cash collection
 - [x] Step 3.3: Daily reconciliation
-- [ ] Step 3.4: Reporting
+- [x] Step 3.4: Reporting
 
 ### Stage 4: UAT and live demo on a test number (Days 23–27)
 
@@ -178,6 +178,11 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Tests cover a short handover, a collection that does not match, a matching day, the operations-manager lock, and the stock gap. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 - Checked on 14 December. Ali Raza's expected cash was PKR 0.00 and the collection was PKR 1,120.00. Closing with nothing handed over was rejected until a reason and a note were entered. A second close was rejected, a super admin could not edit the closed day, and the operations manager could. The reconciliation page showed that row as closed and left him out of the close form. Closing Bilal Ahmed, whose expected and collected cash were both zero, succeeded with no reason. On 7 December the page showed loaded out 15, delivered 1, returned 0, and unaccounted 14, and Ali Raza's PKR 280.00 variance could not be closed without a reason.
 
+### Step 3.4
+- Reports cover deliveries by zone, slot and rider, subscriber counts, invoiced and collected money, outstanding aging, cash reconciliation history, stock and wastage, and ticket volume with the average time to resolve. Each report takes a from and to date and downloads as CSV or Excel. Home shows today's deliveries, subscribers, invoiced and collected money, the outstanding balance, and open tickets.
+- The numbers come from grouped counts and sums. A summary of 10,000 delivery rows finishes in one pass. Tests cover the aging boundaries, a paid invoice that drops out of the balance, and a spreadsheet that keeps a comma inside a quoted cell. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+- Checked against the database for 6–14 December. Delivered stops were 4, active subscribers 30, invoiced and collected PKR 1,120.00, outstanding PKR 0.00, two closed reconciliation rows, and 60 pouches loaded out. The same totals came back from direct queries. The reports page showed the 4 deliveries and PKR 1,120.00 invoiced and collected. Home showed 30 active subscribers, PKR 1,120.00 invoiced today, and PKR 0.00 outstanding.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -238,3 +243,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - The variance stored on the day is handed-over cash minus expected cash. The day also needs an explanation when the recorded collection differs from expected cash. Both a reason and a note are required in either case.
 - Stock is counted for the whole day, not per rider. Loaded out minus delivered minus returned is shown as unaccounted. A stock gap does not block closing the cash day.
 - A closed day can be changed only by an operations manager, and the reason on that change is the audit reason. Super admin and billing can close a day and cannot edit it after it is closed.
+- Active and paused subscriber counts are the current list. New counts subscriptions whose start date falls in the report range. Cancelled counts a cancellation recorded in that range. The database does not keep a daily snapshot of status.
+- Invoiced money is issued and paid invoices, including credit notes, on the Karachi day they were issued. Collected money is confirmed payments in that range. Outstanding aging uses the unpaid remainder of invoices that have not been carried forward. Day 30 stays in 15–30. Day 31 and later is 30+. A paid invoice is not outstanding.
+- A delivery with no rider is listed as Unassigned. Ticket hours are from the time the ticket opened until its last update, for tickets that are resolved or closed. Stock on the report is received, loaded out, returned, and wastage.
+- Reports are available to every role that can open the dashboard. This machine was not loaded with 10,000 customers. The delivery summary of 10,000 rows stays under a fifth of a second, and the database queries are grouped counts rather than one query per customer.

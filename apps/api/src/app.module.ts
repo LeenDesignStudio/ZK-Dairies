@@ -10,6 +10,7 @@ import { HealthModule } from './health/health.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { ProvidersModule } from './providers/providers.module.js';
 import { ReconciliationModule } from './reconciliation/reconciliation.module.js';
+import { ReportsModule } from './reports/reports.module.js';
 import { RolesModule } from './roles/roles.module.js';
 import { ScheduleModule } from './schedule/schedule.module.js';
 import { SupportModule } from './support/support.module.js';
@@ -34,6 +35,7 @@ loadEnv();
     SupportModule,
     BillingModule,
     ReconciliationModule,
+    ReportsModule,
   ],
 })
 export class AppModule {}
