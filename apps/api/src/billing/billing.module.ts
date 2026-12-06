@@ -1,0 +1,14 @@
+import { Module } from '@nestjs/common';
+import { DatabaseModule } from '../database.module.js';
+import { ProvidersModule } from '../providers/providers.module.js';
+import { WhatsAppModule } from '../whatsapp/whatsapp.module.js';
+import { BillingController } from './billing.controller.js';
+import { BillingJob } from './billing.job.js';
+import { BillingService } from './billing.service.js';
+
+@Module({
+  imports: [DatabaseModule, ProvidersModule, WhatsAppModule],
+  controllers: [BillingController],
+  providers: [BillingService, BillingJob],
+})
+export class BillingModule {}

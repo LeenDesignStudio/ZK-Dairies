@@ -72,6 +72,16 @@ enum InvoiceStatus {
   VOID
 }
 
+enum InvoiceKind {
+  INVOICE
+  CREDIT_NOTE
+}
+
+enum AdjustmentType {
+  CREDIT
+  DEBIT
+}
+
 enum PaymentMethod {
   CASH
   BANK_TRANSFER
@@ -202,6 +212,7 @@ model Customer {
   subscriptions Subscription[]
   invoices      Invoice[]
   payments      Payment[]
+  adjustments   BillingAdjustment[]
   tickets       Ticket[]
   conversations Conversation[]
 }
@@ -320,6 +331,7 @@ model Delivery {
   slot          Slot
   zoneId        String
   qty           Int
+  unitPrice     Int?
   status        DeliveryStatus @default(SCHEDULED)
   riderId       String?
   routeId       String?
@@ -418,16 +430,39 @@ model StockMovement {
 }
 
 model Invoice {
-  id          String        @id @default(cuid())
-  customerId  String
-  periodStart DateTime      @db.Date
-  periodEnd   DateTime      @db.Date
-  total       Int
-  status      InvoiceStatus @default(DRAFT)
-  createdAt   DateTime      @default(now())
-  customer    Customer      @relation(fields: [customerId], references: [id])
-  lines       InvoiceLine[]
-  payments    Payment[]
+  id           String        @id @default(cuid())
+  customerId   String
+  periodStart  DateTime      @db.Date
+  periodEnd    DateTime      @db.Date
+  total        Int
+  status       InvoiceStatus @default(DRAFT)
+  kind         InvoiceKind   @default(INVOICE)
+  carryForward Int           @default(0)
+  issuedAt     DateTime?
+  storageKey   String?
+  carriedAt    DateTime?
+  createdAt    DateTime      @default(now())
+  customer     Customer      @relation(fields: [customerId], references: [id])
+  lines        InvoiceLine[]
+  payments     Payment[]
+  adjustments  BillingAdjustment[]
+
+  @@index([customerId, periodStart, periodEnd])
+}
+
+model BillingAdjustment {
+  id         String         @id @default(cuid())
+  customerId String
+  type       AdjustmentType
+  amount     Int
+  reason     String
+  approved   Boolean        @default(false)
+  invoiceId  String?
+  createdAt  DateTime       @default(now())
+  customer   Customer       @relation(fields: [customerId], references: [id])
+  invoice    Invoice?       @relation(fields: [invoiceId], references: [id])
+
+  @@index([customerId])
 }
 
 model InvoiceLine {

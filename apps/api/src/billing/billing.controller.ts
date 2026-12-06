@@ -1,0 +1,66 @@
+import { Body, Controller, Get, Header, Inject, Param, Post, StreamableFile } from '@nestjs/common';
+import { businessDateIso } from '@zk/shared';
+import { z } from 'zod';
+import { RequirePermission } from '../auth/metadata.js';
+import { parseBody } from '../parse.js';
+import { BillingService } from './billing.service.js';
+
+const dateField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+const runSchema = z.object({ date: dateField.optional() });
+
+const adjustmentSchema = z.object({
+  customerId: z.string().trim().min(1),
+  type: z.enum(['CREDIT', 'DEBIT']),
+  amount: z.number().int().positive().max(100_000_000),
+  reason: z.string().trim().min(1).max(200),
+});
+
+const creditSchema = z.object({
+  invoiceId: z.string().trim().min(1),
+  amount: z.number().int().positive().max(100_000_000),
+  reason: z.string().trim().min(1).max(200),
+});
+
+@Controller('billing')
+export class BillingController {
+  constructor(@Inject(BillingService) private readonly billing: BillingService) {}
+
+  @Get()
+  @RequirePermission('billing.read')
+  list() {
+    return this.billing.list();
+  }
+
+  @Post('run')
+  @RequirePermission('billing.write')
+  run(@Body() body: unknown) {
+    const input = parseBody(runSchema, body ?? {});
+    return this.billing.run(input.date ?? businessDateIso(new Date()));
+  }
+
+  @Post('adjustments')
+  @RequirePermission('billing.write')
+  adjustment(@Body() body: unknown) {
+    return this.billing.adjustment(parseBody(adjustmentSchema, body));
+  }
+
+  @Post('adjustments/:id/approve')
+  @RequirePermission('billing.write')
+  approve(@Param('id') id: string) {
+    return this.billing.approve(id);
+  }
+
+  @Post('credit-notes')
+  @RequirePermission('billing.write')
+  creditNote(@Body() body: unknown) {
+    return this.billing.creditNote(parseBody(creditSchema, body));
+  }
+
+  @Get('invoices/:id/pdf')
+  @RequirePermission('billing.read')
+  @Header('content-type', 'application/pdf')
+  async pdf(@Param('id') id: string): Promise<StreamableFile> {
+    return new StreamableFile(await this.billing.pdf(id));
+  }
+}

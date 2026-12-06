@@ -78,8 +78,8 @@ export class CustomersController {
           take: 1,
         },
         tickets: { where: { status: 'OPEN' }, orderBy: { createdAt: 'desc' }, take: 3 },
-        invoices: { select: { status: true, total: true } },
-        payments: { select: { status: true, amount: true } },
+        invoices: { select: { id: true, status: true, total: true, carriedAt: true } },
+        payments: { select: { status: true, amount: true, invoiceId: true } },
       },
     });
     const subscriptions: SubscriptionRow[] = [];
@@ -103,7 +103,10 @@ export class CustomersController {
           status: subscription.status,
           nextDate: upcoming ? dateOnly(upcoming.date) : null,
           nextStatus: upcoming ? upcoming.status : null,
-          balancePaisa: balanceDue(customer.invoices, customer.payments),
+          balancePaisa: balanceDue(
+            customer.invoices.map((invoice) => ({ id: invoice.id, status: invoice.status, total: invoice.total, carried: invoice.carriedAt !== null })),
+            customer.payments,
+          ),
         });
         for (const change of subscription.changes) {
           changes.push({
@@ -185,7 +188,10 @@ export class CustomersController {
       phone: customer.phone,
       language: customer.language,
       status: customer.status,
-      balancePaisa: balanceDue(customer.invoices, customer.payments),
+      balancePaisa: balanceDue(
+        customer.invoices.map((invoice) => ({ id: invoice.id, status: invoice.status, total: invoice.total, carried: invoice.carriedAt !== null })),
+        customer.payments,
+      ),
       handoff: conversation?.handoffState ?? 'BOT',
       windowOpen: serviceWindowOpen(inbound?.createdAt ?? null, now),
       conversationId: conversation?.id ?? null,

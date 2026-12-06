@@ -23,7 +23,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 
 ### Stage 3: Billing, payments and reconciliation (Days 15–22)
 
-- [ ] Step 3.1: Weekly recurring billing and invoices
+- [x] Step 3.1: Weekly recurring billing and invoices
 - [ ] Step 3.2: Payments, reminders and cash collection
 - [ ] Step 3.3: Daily reconciliation
 - [ ] Step 3.4: Reporting
@@ -154,6 +154,14 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Tests cover the hand-off from bot to person and back, the SLA deadline, a complaint that opens one ticket and then stays quiet, and balance due. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 - Checked with a signed webhook for Customer 1. The complaint became a Talk to support ticket, the agent reply "We are looking at the gate now." was stored on the thread, and the fake WhatsApp provider logged the send to +923001110001. In the browser, search found that customer, the profile showed the ticket and the thread, the inbox sent "On our way.", and Return to bot cleared the waiting list.
 
+### Step 3.1
+- A weekly billing run creates one issued invoice per customer for the Monday–Sunday week that finished before the billing date. Each delivered stop is a line at the price stored when it was delivered. Paused, missed, failed, and still-scheduled stops are left out. Approved credits and debits are included once. An unpaid balance from earlier invoices is brought forward, and those earlier invoices are marked carried so they are not added again.
+- Running the same week again does not create a second invoice. An issued invoice is not edited. A correction is a credit note, and the note cannot be larger than the invoice.
+- The invoice PDF is stored and the approved `weekly_invoice` template is sent on WhatsApp. The job is `0 {hour} * * {weekday}` in Asia/Karachi. `billing.weekday` defaults to Monday and `billing.hour` defaults to 6, created only when missing. When Redis cannot run `EVAL`, the job does not bill on startup.
+- Marking a stop delivered stores the product price on that delivery.
+- Tests cover the week bounds, a mid-week price change, pauses and missed stops, a debit, a credit, carry-forward, and a second run that does nothing. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+- Checked on the seed data for billing date 2026-12-14. Customer 1's week of 7–13 December billed four delivered days (two at PKR 280, one at PKR 300, one at PKR 280) and left out the missed day. The invoice total is PKR 1,140.00. A second run created nothing. The PDF lists those four lines. A PKR 50.00 debit was approved for the next bill, a PKR 2,000.00 credit note was rejected, and a PKR 10.00 credit note left the original total unchanged. The billing page showed the invoice, the credit note, and the debit.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -198,3 +206,9 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - `complaint`, `support`, `agent`, and Talk to support each open one complaint ticket and hand the chat to a person. A missed-delivery report still opens a delivery ticket and leaves the bot in charge.
 - The live reply was inside the 24-hour window, so it was a normal message. Outside that window the inbox shows the approved-template picker, and a normal message is rejected by the existing outbound check.
 - The local database stopped accepting connections during this step, so it was recreated and reseeded. Dispatch and inventory rows from the earlier checks are not in this database.
+- Weekly billing uses `billing.weekday` 1 (Monday) and `billing.hour` 6. The previous week is the Monday–Sunday that already finished. A run on Monday includes the week that ended the day before. A run on Sunday still uses the week before that.
+- The price on a delivery is the product price at the moment the stop is marked delivered. A later catalog change does not rewrite that line.
+- A credit note cannot be larger than the invoice it corrects. The original invoice stays as it was issued.
+- Carry-forward adds the unpaid balance of invoices that have not been carried, then marks those invoices carried. A payment already counted on a carried invoice is not subtracted again. Balance due on the customer list uses the same rule.
+- When Redis cannot run `EVAL`, weekly billing does not run by itself. Staff start it from the billing page.
+- On this machine the template send was logged more than once and the run counted it as not sent, because updating the message status failed and the existing WhatsApp retry ran again. The invoice and the template message were still stored. A live send needs the WhatsApp credentials from Step 2.1.

@@ -215,7 +215,10 @@ export class DispatchService {
     if (status === 'FAILED' && (!reason || reason.trim().length === 0)) {
       throw new BadRequestException('A failed stop needs a reason');
     }
-    const stop = await this.prisma.routeStop.findUnique({ where: { id: stopId }, include: { delivery: true } });
+    const stop = await this.prisma.routeStop.findUnique({
+      where: { id: stopId },
+      include: { delivery: { include: { subscription: { include: { product: true } } } } },
+    });
     if (!stop) {
       throw new NotFoundException('Stop not found');
     }
@@ -224,7 +227,11 @@ export class DispatchService {
     }
     const updated = await this.prisma.delivery.update({
       where: { id: stop.deliveryId },
-      data: { status, failureReason: status === 'FAILED' ? reason?.trim() : null },
+      data: {
+        status,
+        failureReason: status === 'FAILED' ? reason?.trim() : null,
+        unitPrice: status === 'DELIVERED' ? stop.delivery.subscription.product.price : undefined,
+      },
     });
     return { id: stop.id, status: String(updated.status) };
   }

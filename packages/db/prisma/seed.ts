@@ -299,6 +299,16 @@ export async function main(): Promise<void> {
   await settingIfMissing('coldchain.max', 4);
   await settingIfMissing('inventory.expiryDays', 3);
   await settingIfMissing('ticket.slaHours', 24);
+  await settingIfMissing('billing.weekday', 1);
+  await settingIfMissing('billing.hour', 6);
+  const invoiceTemplate = await prisma.messageTemplate.findUnique({
+    where: { name_language: { name: 'weekly_invoice', language: 'EN' } },
+  });
+  if (!invoiceTemplate) {
+    await prisma.messageTemplate.create({
+      data: { name: 'weekly_invoice', language: 'EN', variables: [], approved: true },
+    });
+  }
 }
 
 async function settingIfMissing(key: string, value: number): Promise<void> {

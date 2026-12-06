@@ -22,4 +22,16 @@ describe('balance due', () => {
   it('is zero when nothing has been issued', () => {
     expect(balanceDue([], [])).toBe(0);
   });
+
+  it('ignores an invoice whose balance was carried onto a later one', () => {
+    expect(
+      balanceDue(
+        [
+          { id: 'old', status: 'ISSUED', total: 28000, carried: true },
+          { id: 'next', status: 'ISSUED', total: 33000 },
+        ],
+        [{ status: 'CONFIRMED', amount: 10000, invoiceId: 'old' }],
+      ),
+    ).toBe(33000);
+  });
 });

@@ -1,6 +1,7 @@
 import './load-dotenv.js';
 import { Module } from '@nestjs/common';
 import { AuditModule } from './audit/audit.module.js';
+import { BillingModule } from './billing/billing.module.js';
 import { CustomersModule } from './customers/customers.module.js';
 import { DispatchModule } from './dispatch/dispatch.module.js';
 import { AuthModule } from './auth/auth.module.js';
@@ -30,6 +31,7 @@ loadEnv();
     DispatchModule,
     InventoryModule,
     SupportModule,
+    BillingModule,
   ],
 })
 export class AppModule {}

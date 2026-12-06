@@ -1,11 +1,16 @@
-type InvoiceRow = { status: string; total: number };
-type PaymentRow = { status: string; amount: number };
+type InvoiceRow = { id?: string; status: string; total: number; carried?: boolean };
+type PaymentRow = { status: string; amount: number; invoiceId?: string | null };
 
-/** Issued and paid invoices, minus confirmed payments. Drafts and voids are not due. */
+function openInvoice(row: InvoiceRow): boolean {
+  return (row.status === 'ISSUED' || row.status === 'PAID') && row.carried !== true;
+}
+
+/** Issued and paid invoices that have not been carried forward, minus confirmed payments on those invoices. */
 export function balanceDue(invoices: readonly InvoiceRow[], payments: readonly PaymentRow[]): number {
-  const billed = invoices
-    .filter((row) => row.status === 'ISSUED' || row.status === 'PAID')
-    .reduce((sum, row) => sum + row.total, 0);
-  const paid = payments.filter((row) => row.status === 'CONFIRMED').reduce((sum, row) => sum + row.amount, 0);
+  const openIds = new Set(invoices.filter(openInvoice).map((row) => row.id).filter((id): id is string => id !== undefined));
+  const billed = invoices.filter(openInvoice).reduce((sum, row) => sum + row.total, 0);
+  const paid = payments
+    .filter((row) => row.status === 'CONFIRMED' && (row.invoiceId == null || row.invoiceId === undefined || openIds.has(row.invoiceId)))
+    .reduce((sum, row) => sum + row.amount, 0);
   return billed - paid;
 }
