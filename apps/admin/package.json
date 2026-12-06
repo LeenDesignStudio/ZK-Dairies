@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start --port 3000",
     "lint": "eslint -c ../../eslint.config.mjs src next.config.ts",
+    "test:e2e": "playwright test",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
@@ -29,6 +30,7 @@
     "@types/node": "22.19.1",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "@playwright/test": "1.57.0",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3"
   }

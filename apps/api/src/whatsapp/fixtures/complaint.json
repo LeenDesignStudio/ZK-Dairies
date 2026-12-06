@@ -1,0 +1,21 @@
+{
+  "entry": [
+    {
+      "changes": [
+        {
+          "value": {
+            "messages": [
+              {
+                "from": "923001110001",
+                "id": "wamid.E2E.COMPLAINT",
+                "timestamp": "1765000002",
+                "type": "text",
+                "text": { "body": "complaint" }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

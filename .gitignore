@@ -19,3 +19,6 @@ packages/db/generated/
 .DS_Store
 Thumbs.db
 *.log
+playwright-report/
+test-results/
+blob-report/

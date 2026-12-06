@@ -1,0 +1,21 @@
+{
+  "entry": [
+    {
+      "changes": [
+        {
+          "value": {
+            "messages": [
+              {
+                "from": "923001110001",
+                "id": "wamid.E2E.BILL",
+                "timestamp": "1765000001",
+                "type": "text",
+                "text": { "body": "bill" }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

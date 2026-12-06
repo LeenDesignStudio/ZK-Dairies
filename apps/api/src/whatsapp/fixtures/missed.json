@@ -1,0 +1,24 @@
+{
+  "entry": [
+    {
+      "changes": [
+        {
+          "value": {
+            "messages": [
+              {
+                "from": "923001110001",
+                "id": "wamid.E2E.MISSED",
+                "timestamp": "1765000003",
+                "type": "interactive",
+                "interactive": {
+                  "type": "button_reply",
+                  "button_reply": { "id": "missed", "title": "Missed delivery" }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

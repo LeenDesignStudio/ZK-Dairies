@@ -31,7 +31,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 ### Stage 4: UAT and live demo on a test number (Days 23–27)
 
 - [x] Step 4.1: Hardening and staging deploy
-- [ ] Step 4.2: Test pass
+- [x] Step 4.2: Test pass
 
 ### Stage 5: Training and pilot launch (Days 28–30)
 
@@ -190,6 +190,11 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Tests cover the rate limit window, the origin list, a backup that restores only when the checksums match, the health check, and the placeholder rejection. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 - Checked on the running API. Helmet sent `nosniff` and `SAMEORIGIN`. `http://localhost:3000` was allowed and `https://evil.example` was not. The 21st sign-in attempt in a minute returned 429. The reports page still showed the 4 deliveries. The placeholder check rejected the staging example.
 
+### Step 4.2
+- Playwright covers sign-in for each staff role, the dispatch board, a weekly billing run, a payment, closing a reconciliation day, and handing a complaint to an agent. The recorded WhatsApp payloads cover the menu, a bill request, a complaint, a missed delivery, a payment photo, and a delivery status. A signed copy is accepted and a bad signature is rejected.
+- `docs/UAT_PHASE1.md` maps each Phase 1 deliverable to a step and the expected result. The sign-off lines are blank.
+- The dashboard suite passed in the browser. The recorded payloads passed, including a post to the running API. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -259,3 +264,6 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Sign-in and token refresh are limited to 20 requests a minute per address. Webhooks are limited to 600. Each API process keeps its own count. `TRUST_PROXY` is on only in the Compose stack, so nginx is the one hop that is trusted.
 - `ADMIN_ORIGIN` may list more than one dashboard origin, separated by commas. Sentry stays off until `SENTRY_DSN` is set. No DSN is stored in the repo.
 - A file download link from MinIO lasts 15 minutes. Staging uses the existing demo seed and the fake WhatsApp provider. Change the demo staff passwords before anyone else can open staging. Production does not seed, and it does not start without a TLS certificate supplied on the server.
+- The client has not walked `docs/UAT_PHASE1.md` and has not signed it. That written sign-off is still required.
+- There is still no Meta test number. The WhatsApp checks used recorded payloads against the local API, not a live conversation on WhatsApp.
+- GitHub Actions runs the recorded-payload checks. It does not start the dashboard, so the browser suite and the live webhook posts run only when the API and dashboard are already up. Both passed on this machine. A burst of sign-ins can hit the 20-per-minute limit; the browser suite waits and tries again.
