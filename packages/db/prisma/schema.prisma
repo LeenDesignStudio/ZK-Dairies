@@ -219,6 +219,14 @@ model Customer {
   statements    StatementSend[]
   sessions      CustomerSession[]
   dataRequests  DataRequest[]
+  wallet        Wallet?
+  promoRedemptions PromoRedemption[]
+  referralsMade Referral[] @relation("ReferralsMade")
+  referralReceived Referral? @relation("ReferralReceived")
+  orders        Order[]
+  ratings       Rating[]
+  deviceTokens  DeviceToken[]
+  notifications Notification[]
 }
 
 model Lead {
@@ -258,6 +266,7 @@ model Address {
   zone         Zone     @relation(fields: [zoneId], references: [id])
 
   subscriptions Subscription[]
+  orders        Order[]
 
   @@index([customerId])
 }
@@ -284,6 +293,7 @@ model Product {
   batches         InventoryBatch[]
   stockMovements  StockMovement[]
   invoiceLines    InvoiceLine[]
+  orderLines      OrderLine[]
 }
 
 model Subscription {
@@ -348,6 +358,8 @@ model Delivery {
   rider        Rider?       @relation(fields: [riderId], references: [id])
   route        Route?       @relation(fields: [routeId], references: [id])
   stop         RouteStop?
+  proof        ProofOfDelivery?
+  rating       Rating?
 
   @@unique([subscriptionId, date, slot])
   @@index([date, slot, zoneId])
@@ -363,6 +375,10 @@ model Rider {
   deliveries Delivery[]
   cashCollections CashCollection[]
   reconciliationDays ReconciliationDay[]
+  shifts       RiderShift[]
+  locations    RiderLocation[]
+  devices      RiderDevice[]
+  deviceTokens DeviceToken[]
 }
 
 model Route {
@@ -681,4 +697,359 @@ model DataRequest {
   customer   Customer          @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
   @@index([customerId, kind, status])
+}
+
+enum WalletStatus {
+  ACTIVE
+  PAUSED
+  CLOSED
+}
+
+enum LedgerType {
+  TOPUP
+  DELIVERY_CHARGE
+  ORDER_CHARGE
+  CREDIT
+  REFUND
+  PROMO
+  REFERRAL
+  CASHBACK
+  LOYALTY
+  DEPOSIT
+  ADJUSTMENT
+  REVERSAL
+}
+
+enum TopUpStatus {
+  PENDING
+  CONFIRMED
+  FAILED
+  EXPIRED
+}
+
+enum RefundStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PAID
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum PromoKind {
+  PERCENT
+  FIXED
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  FULFILLED
+}
+
+enum PodType {
+  PHOTO
+  SIGNATURE
+  OTP
+}
+
+enum CampaignStatus {
+  DRAFT
+  SCHEDULED
+  SENT
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  FAILED
+}
+
+/// Cached balance is the sum of ledger entries. Change it only inside post_ledger.
+model Wallet {
+  id              String       @id @default(cuid())
+  customerId      String       @unique
+  balance         Int          @default(0)
+  minBalance      Int          @default(0)
+  creditLimit     Int          @default(0)
+  autoTopUp       Boolean      @default(false)
+  autoTopUpAmount Int?
+  status          WalletStatus @default(ACTIVE)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  customer Customer      @relation(fields: [customerId], references: [id])
+  entries  LedgerEntry[]
+  topUps   TopUp[]
+  refunds  Refund[]
+  deposits Deposit[]
+  orders   Order[]
+}
+
+model Approval {
+  id          String         @id @default(cuid())
+  kind        String
+  status      ApprovalStatus @default(PENDING)
+  requestedBy String
+  decidedBy   String?
+  reason      String
+  createdAt   DateTime       @default(now())
+  decidedAt   DateTime?
+  entries     LedgerEntry[]
+  refunds     Refund[]
+}
+
+model LedgerEntry {
+  id             String     @id @default(cuid())
+  walletId       String
+  amount         Int
+  type           LedgerType
+  refType        String?
+  refId          String?
+  createdBy      String?
+  approvalId     String?
+  reversesId     String?    @unique
+  idempotencyKey String?    @unique
+  createdAt      DateTime   @default(now())
+
+  wallet     Wallet       @relation(fields: [walletId], references: [id])
+  approval   Approval?    @relation(fields: [approvalId], references: [id])
+  reverses   LedgerEntry? @relation("LedgerReversal", fields: [reversesId], references: [id])
+  reversedBy LedgerEntry? @relation("LedgerReversal")
+
+  @@index([walletId, createdAt])
+  @@index([refType, refId])
+}
+
+model TopUp {
+  id          String      @id @default(cuid())
+  walletId    String
+  gateway     String
+  amount      Int
+  status      TopUpStatus @default(PENDING)
+  gatewayRef  String?     @unique
+  rawCallback Json?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  wallet      Wallet      @relation(fields: [walletId], references: [id])
+
+  @@index([walletId, status])
+}
+
+model Refund {
+  id         String       @id @default(cuid())
+  walletId   String
+  amount     Int
+  status     RefundStatus @default(PENDING)
+  reason     String
+  approvalId String?
+  createdAt  DateTime     @default(now())
+  wallet     Wallet       @relation(fields: [walletId], references: [id])
+  approval   Approval?    @relation(fields: [approvalId], references: [id])
+
+  @@index([walletId])
+}
+
+model PromoCode {
+  id             String    @id @default(cuid())
+  code           String    @unique
+  kind           PromoKind
+  amount         Int
+  minTopUp       Int       @default(0)
+  perUserLimit   Int       @default(1)
+  totalLimit     Int?
+  firstTopUpOnly Boolean   @default(false)
+  startsAt       DateTime?
+  endsAt         DateTime?
+  active         Boolean   @default(true)
+  redemptions    PromoRedemption[]
+}
+
+model PromoRedemption {
+  id         String    @id @default(cuid())
+  promoId    String
+  customerId String
+  topUpId    String?
+  createdAt  DateTime  @default(now())
+  promo      PromoCode @relation(fields: [promoId], references: [id])
+  customer   Customer  @relation(fields: [customerId], references: [id])
+
+  @@index([promoId, customerId])
+}
+
+model Referral {
+  id         String    @id @default(cuid())
+  code       String    @unique
+  referrerId String
+  refereeId  String?   @unique
+  rewardedAt DateTime?
+  createdAt  DateTime  @default(now())
+  referrer   Customer  @relation("ReferralsMade", fields: [referrerId], references: [id])
+  referee    Customer? @relation("ReferralReceived", fields: [refereeId], references: [id])
+}
+
+model LoyaltyRule {
+  id           String  @id @default(cuid())
+  name         String
+  everyN       Int
+  creditAmount Int
+  active       Boolean @default(true)
+}
+
+model Deposit {
+  id        String   @id @default(cuid())
+  walletId  String
+  amount    Int
+  createdAt DateTime @default(now())
+  wallet    Wallet   @relation(fields: [walletId], references: [id])
+
+  @@index([walletId])
+}
+
+model Order {
+  id         String      @id @default(cuid())
+  customerId String
+  walletId   String
+  addressId  String?
+  date       DateTime    @db.Date
+  status     OrderStatus @default(PENDING)
+  total      Int
+  createdAt  DateTime    @default(now())
+  customer   Customer    @relation(fields: [customerId], references: [id])
+  wallet     Wallet      @relation(fields: [walletId], references: [id])
+  address    Address?    @relation(fields: [addressId], references: [id])
+  lines      OrderLine[]
+
+  @@index([customerId, date])
+}
+
+model OrderLine {
+  id        String  @id @default(cuid())
+  orderId   String
+  productId String
+  qty       Int
+  unitPrice Int
+  amount    Int
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id])
+}
+
+model ProofOfDelivery {
+  id         String   @id @default(cuid())
+  deliveryId String   @unique
+  type       PodType
+  fileId     String?
+  otp        String?
+  lat        Decimal? @db.Decimal(9, 6)
+  lng        Decimal? @db.Decimal(9, 6)
+  createdAt  DateTime @default(now())
+  delivery   Delivery @relation(fields: [deliveryId], references: [id])
+}
+
+model RiderShift {
+  id        String    @id @default(cuid())
+  riderId   String
+  startedAt DateTime
+  endedAt   DateTime?
+  rider     Rider     @relation(fields: [riderId], references: [id])
+  locations RiderLocation[]
+
+  @@index([riderId, startedAt])
+}
+
+model RiderLocation {
+  id         String     @id @default(cuid())
+  riderId    String
+  shiftId    String?
+  lat        Decimal    @db.Decimal(9, 6)
+  lng        Decimal    @db.Decimal(9, 6)
+  recordedAt DateTime   @default(now())
+  rider      Rider      @relation(fields: [riderId], references: [id])
+  shift      RiderShift? @relation(fields: [shiftId], references: [id])
+
+  @@index([riderId, recordedAt])
+}
+
+model RiderDevice {
+  id        String   @id @default(cuid())
+  riderId   String
+  deviceId  String
+  approved  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  rider     Rider    @relation(fields: [riderId], references: [id])
+
+  @@unique([riderId, deviceId])
+}
+
+model Rating {
+  id         String   @id @default(cuid())
+  deliveryId String   @unique
+  customerId String
+  stars      Int
+  comment    String?
+  createdAt  DateTime @default(now())
+  delivery   Delivery @relation(fields: [deliveryId], references: [id])
+  customer   Customer @relation(fields: [customerId], references: [id])
+
+  @@index([customerId])
+}
+
+model Segment {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  rule      Json
+  campaigns Campaign[]
+}
+
+model Campaign {
+  id            String         @id @default(cuid())
+  name          String
+  segmentId     String?
+  status        CampaignStatus @default(DRAFT)
+  body          String
+  createdAt     DateTime       @default(now())
+  segment       Segment?       @relation(fields: [segmentId], references: [id])
+  notifications Notification[]
+}
+
+model DeviceToken {
+  id         String   @id @default(cuid())
+  customerId String?
+  riderId    String?
+  token      String   @unique
+  platform   String
+  createdAt  DateTime @default(now())
+  customer   Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  rider      Rider?    @relation(fields: [riderId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id         String             @id @default(cuid())
+  customerId String?
+  campaignId String?
+  title      String
+  body       String
+  status     NotificationStatus @default(QUEUED)
+  createdAt  DateTime           @default(now())
+  customer   Customer?          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  campaign   Campaign?          @relation(fields: [campaignId], references: [id])
+
+  @@index([customerId, createdAt])
+}
+
+model GatewaySettlement {
+  id         String   @id @default(cuid())
+  gateway    String
+  gatewayRef String
+  amount     Int
+  settledAt  DateTime
+  matched    Boolean  @default(false)
+  raw        Json?
+
+  @@unique([gateway, gatewayRef])
 }

@@ -42,7 +42,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 ### Stage 1: Discovery, UX and app design (Days 1–5)
 
 - [x] Step 6.1: Mobile scaffolds and customer auth
-- [ ] Step 6.2: Phase 2 database schema
+- [x] Step 6.2: Phase 2 database schema
 
 ### Stage 2: Customer app, wallet and payments (Days 6–15)
 
@@ -214,6 +214,13 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Start the apps with `pnpm --filter @zk/customer start` and `pnpm --filter @zk/rider start`.
 - `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 
+### Step 6.2
+- Phase 2 tables are in the schema and the migration: wallet, ledger, top-up, refund, approval, promo, referral, loyalty, deposit, add-on order, proof of delivery, rider shift, location and device, rating, device token, notification, campaign, segment, and gateway settlement. The data-request table was already added for account deletion.
+- A ledger row cannot be updated or deleted. A correction is a new reversal row. `post_ledger` locks the wallet row and adds the entry to the cached balance in that same transaction.
+- Every existing customer gets a wallet. The unpaid invoice balance becomes one negative opening entry. Issued and paid invoices that were not carried forward count, minus confirmed payments. A zero balance gets a wallet and no entry.
+- The seed creates an empty wallet for each demo customer and leaves an existing wallet unchanged.
+- `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -302,3 +309,6 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - The bundle ids are placeholders. Apple and Google accounts are not set up. The staging and production API hosts in the customer build profiles are placeholders.
 - On the web build, tokens are kept in the browser store. Phones use the device secure store.
 - The mobile kit uses the brand purple. The dashboard stays the design blue.
+- The opening wallet entry is an adjustment tagged OPENING. The amount is the unpaid invoice balance as a negative number. An overpayment is not turned into wallet credit. The staff id on that opening row is empty.
+- `post_ledger` does not yet refuse a balance below the credit limit. Charging a delivery, the grace period, and auto-pause are Step 7.1.
+- A rating is from 1 to 5. A device token belongs to a customer or a rider.

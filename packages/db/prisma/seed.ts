@@ -230,6 +230,20 @@ export async function main(): Promise<void> {
       update: { name: `Customer ${index}`, whatsappOptIn: true, language, status: 'ACTIVE' },
     });
 
+    await prisma.wallet.upsert({
+      where: { customerId },
+      create: {
+        id: `wal_${customerId}`,
+        customerId,
+        balance: 0,
+        minBalance: 0,
+        creditLimit: 0,
+        autoTopUp: false,
+        status: 'ACTIVE',
+      },
+      update: {},
+    });
+
     await prisma.address.upsert({
       where: { id: addressId },
       create: {

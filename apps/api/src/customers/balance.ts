@@ -14,3 +14,11 @@ export function balanceDue(invoices: readonly InvoiceRow[], payments: readonly P
     .reduce((sum, row) => sum + row.amount, 0);
   return billed - paid;
 }
+
+/** Unpaid invoice balance becomes a negative opening entry. A zero or credit balance posts nothing. */
+export function openingLedgerAmount(duePaisa: number): number | null {
+  if (duePaisa <= 0) {
+    return null;
+  }
+  return -duePaisa;
+}
