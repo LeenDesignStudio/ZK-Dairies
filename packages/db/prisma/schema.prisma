@@ -217,6 +217,8 @@ model Customer {
   tickets       Ticket[]
   conversations Conversation[]
   statements    StatementSend[]
+  sessions      CustomerSession[]
+  dataRequests  DataRequest[]
 }
 
 model Lead {
@@ -629,4 +631,54 @@ model Setting {
   key       String   @id
   value     Json
   updatedAt DateTime @updatedAt
+}
+
+enum DataRequestKind {
+  DELETION
+  EXPORT
+}
+
+enum DataRequestStatus {
+  PENDING
+  DONE
+  REJECTED
+}
+
+model OtpChallenge {
+  id         String    @id @default(cuid())
+  phone      String
+  codeHash   String
+  expiresAt  DateTime
+  attempts   Int       @default(0)
+  consumedAt DateTime?
+  ip         String?
+  createdAt  DateTime  @default(now())
+
+  @@index([phone, createdAt])
+  @@index([ip, createdAt])
+}
+
+model CustomerSession {
+  id           String    @id @default(cuid())
+  customerId   String
+  tokenHash    String    @unique
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?
+  createdAt    DateTime  @default(now())
+  customer     Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+}
+
+model DataRequest {
+  id         String            @id @default(cuid())
+  customerId String
+  kind       DataRequestKind
+  status     DataRequestStatus @default(PENDING)
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  customer   Customer          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, kind, status])
 }

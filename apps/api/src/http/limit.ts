@@ -2,8 +2,17 @@ export type Bucket = { count: number; resetAt: number };
 
 export type LimitDecision = { allowed: boolean; remaining: number; retryAfterSeconds: number };
 
+const AUTH_POSTS = new Set([
+  '/auth/login',
+  '/auth/refresh',
+  '/auth/otp',
+  '/auth/otp/verify',
+  '/auth/otp/refresh',
+  '/auth/customer/deletion',
+]);
+
 export function limitGroup(method: string, path: string): 'auth' | 'webhook' | null {
-  if (method === 'POST' && (path === '/auth/login' || path === '/auth/refresh')) {
+  if (method === 'POST' && AUTH_POSTS.has(path)) {
     return 'auth';
   }
   if (path === '/webhooks/whatsapp' || path === '/webhooks/whatsapp/flows') {

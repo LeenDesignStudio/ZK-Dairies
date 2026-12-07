@@ -17,6 +17,7 @@ const HIDDEN = new Set([
   'secret',
   'url',
   'refreshToken',
+  'code',
 ]);
 
 export type WriteRequest = {

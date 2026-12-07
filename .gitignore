@@ -1,4 +1,5 @@
 node_modules/
+.expo/
 dist/
 packages/*/src/**/*.js
 packages/*/src/**/*.js.map

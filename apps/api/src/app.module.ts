@@ -5,6 +5,7 @@ import { BillingModule } from './billing/billing.module.js';
 import { CustomersModule } from './customers/customers.module.js';
 import { DispatchModule } from './dispatch/dispatch.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { CustomerAuthModule } from './customer-auth/customer-auth.module.js';
 import { loadEnv } from './env.js';
 import { HealthModule } from './health/health.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
@@ -26,6 +27,7 @@ loadEnv();
     ProvidersModule,
     HealthModule,
     AuthModule,
+    CustomerAuthModule,
     UsersModule,
     RolesModule,
     AuditModule,

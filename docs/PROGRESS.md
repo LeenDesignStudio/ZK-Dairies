@@ -41,7 +41,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 
 ### Stage 1: Discovery, UX and app design (Days 1–5)
 
-- [ ] Step 6.1: Mobile scaffolds and customer auth
+- [x] Step 6.1: Mobile scaffolds and customer auth
 - [ ] Step 6.2: Phase 2 database schema
 
 ### Stage 2: Customer app, wallet and payments (Days 6–15)
@@ -206,6 +206,14 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - WhatsApp frames in the design file are chat mockups. They are not dashboard screens.
 - Phase 2 sidebar labels (wallet, live map, promotions, campaigns) are shown and are not links. Those screens are later steps.
 
+### Step 6.1
+- The customer app (iOS, Android, and web) and the rider app (Android) are Expo projects. Both use the English and Urdu catalogs and a mobile kit with the brand purple, right-to-left Urdu, and large type.
+- An existing customer signs in with the phone on their subscription. The API texts a 6-digit code through the SMS provider. The code lasts 5 minutes, allows 5 attempts, and a new code waits 60 seconds. Five codes per phone and per address are allowed in 15 minutes. The app keeps the access token and the refresh token in the device secure store.
+- Sign-in shows that customer's subscriptions. Delete account files a pending deletion request and leaves the customer in place. Asking again returns the same pending request.
+- EAS profiles for development, staging, and production use separate bundle ids. Customer: `pk.zkpremier.customer`, plus `.dev` and `.staging`. Rider: `pk.zkpremier.rider`, plus `.dev` and `.staging`.
+- Start the apps with `pnpm --filter @zk/customer start` and `pnpm --filter @zk/rider start`.
+- `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -284,3 +292,13 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - The dashboard primary buttons follow the design's blue. The earlier purple token is unchanged for anything that still references it.
 - Home does not yet list customer changes, because there is no feed of pauses, registrations, and slot changes for that table. It stays empty until that feed exists. Chiller temperature, payment-proof counts, and late-by-minutes are not invented on the home screen.
 - The design also has a zone map, a product and price screen, and a printed rider manifest. Zones and prices are still edited through the existing settings, and the manifest is the printout from dispatch. Those were not added as new screens.
+- The plan does not set the wait between codes or the send cap. A new code waits 60 seconds. Each phone and each address can ask for 5 codes in 15 minutes, in addition to the 20 sign-in requests a minute.
+- A phone that is not an active customer is told it is not registered, and no code is sent. A local number of 11 digits starting with 0 is read as a Pakistan number. Opening a new account in the app is Step 7.4.
+- Delete account creates a pending data request and does not remove the customer. Approving that request is Step 9.2. A second request returns the same pending row.
+- Customer access tokens are marked for the customer app, so they cannot open the staff dashboard. Existing staff tokens are unchanged. The refresh token comes back in the response so the app can store it. The dashboard still uses its cookie.
+- The code is not included in the API response. It is hashed with the refresh secret. The fake SMS provider keeps the text for tests. No live SMS gateway is configured.
+- Sign-in and deletion need the code, the customer session, and the data request tables. The rest of the Phase 2 tables are Step 6.2.
+- Rider sign-in is Step 8.1. This step only scaffolds the Android rider app.
+- The bundle ids are placeholders. Apple and Google accounts are not set up. The staging and production API hosts in the customer build profiles are placeholders.
+- On the web build, tokens are kept in the browser store. Phones use the device secure store.
+- The mobile kit uses the brand purple. The dashboard stays the design blue.

@@ -5,7 +5,12 @@ describe('request limits', () => {
   it('limits sign-in and webhook calls, and leaves the rest alone', () => {
     expect(limitGroup('POST', '/auth/login')).toBe('auth');
     expect(limitGroup('POST', '/auth/refresh')).toBe('auth');
+    expect(limitGroup('POST', '/auth/otp')).toBe('auth');
+    expect(limitGroup('POST', '/auth/otp/verify')).toBe('auth');
+    expect(limitGroup('POST', '/auth/otp/refresh')).toBe('auth');
+    expect(limitGroup('POST', '/auth/customer/deletion')).toBe('auth');
     expect(limitGroup('GET', '/auth/me')).toBeNull();
+    expect(limitGroup('GET', '/auth/customer')).toBeNull();
     expect(limitGroup('POST', '/webhooks/whatsapp')).toBe('webhook');
     expect(limitGroup('POST', '/webhooks/whatsapp/flows')).toBe('webhook');
     expect(limitGroup('POST', '/billing/payments')).toBeNull();

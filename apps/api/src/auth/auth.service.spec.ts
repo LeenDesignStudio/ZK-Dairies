@@ -1,6 +1,6 @@
 import { PrismaClient } from '@zk/db';
 import { ROLE_PERMISSIONS, isStaffRole } from '@zk/shared';
-import { decodeJwt } from 'jose';
+import { SignJWT, decodeJwt } from 'jose';
 import { Secret, TOTP } from 'otpauth';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ACCESS_TTL_SECONDS, LOCK_MS } from './policy.js';
@@ -41,7 +41,7 @@ const passwords: Passwords = {
 };
 
 function setup(): { service: AuthService; user: UserRow; now: Date } {
-  const now = { current: new Date('2026-03-01T00:00:00.000Z') };
+  const now = { current: new Date() };
   const user: UserRow = {
     id: 'user_1',
     email: 'dispatcher@zk.test',
@@ -194,6 +194,21 @@ describe('AuthService', () => {
     await expect(ctx.service.login(ctx.user.email, 'secret-pass', code)).resolves.toMatchObject({
       user: { id: ctx.user.id },
     });
+  });
+
+  it('accepts a staff access token and rejects a customer token', async () => {
+    const signed = await ctx.service.login(ctx.user.email, 'secret-pass', undefined);
+    await expect(ctx.service.authenticate(`Bearer ${signed.accessToken}`)).resolves.toMatchObject({
+      id: ctx.user.id,
+    });
+    const customerToken = await new SignJWT({})
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(ctx.user.id)
+      .setAudience('customer')
+      .setIssuedAt(Math.floor(ctx.now.getTime() / 1000))
+      .setExpirationTime('15m')
+      .sign(new TextEncoder().encode(process.env.JWT_ACCESS_SECRET));
+    await expect(ctx.service.authenticate(`Bearer ${customerToken}`)).rejects.toThrow(/Sign in required/);
   });
 
   it('rejects a reused refresh token and revokes the replacement', async () => {

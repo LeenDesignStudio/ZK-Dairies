@@ -153,6 +153,10 @@ export class AuthService {
       if (typeof payload.sub !== 'string') {
         throw new Error('missing subject');
       }
+      const audience = payload.aud;
+      if (audience === 'customer' || (Array.isArray(audience) && audience.includes('customer'))) {
+        throw new UnauthorizedException('Sign in required');
+      }
       userId = payload.sub;
     } catch (error) {
       if (error instanceof UnauthorizedException) {
