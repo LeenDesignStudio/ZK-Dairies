@@ -86,6 +86,11 @@ export class PrismaRegistrationStore implements RegistrationStore {
           create: { name: input.name, phone: input.phone, whatsappOptIn: true, language: 'EN', status: 'ACTIVE' },
           update: { name: input.name, whatsappOptIn: true, status: 'ACTIVE' },
         });
+        await tx.wallet.upsert({
+          where: { customerId: customer.id },
+          create: { id: `wal_${customer.id}`, customerId: customer.id, balance: 0 },
+          update: {},
+        });
         const existing = await tx.subscription.findFirst({
           where: { customerId: customer.id, status: 'ACTIVE' },
         });

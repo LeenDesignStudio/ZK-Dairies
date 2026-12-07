@@ -424,5 +424,8 @@
   "app.loading": "Loading",
   "app.error": "That did not work",
   "rider.title": "ZK Rider",
-  "rider.lead": "Rider sign-in arrives in a later release."
+  "rider.lead": "Rider sign-in arrives in a later release.",
+  "wallet.lowTitle": "Low wallet balance",
+  "wallet.lowBody": "Your wallet balance is low.",
+  "wallet.topUpReminder": "Top up to keep deliveries going."
 }

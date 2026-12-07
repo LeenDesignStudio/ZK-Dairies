@@ -1,6 +1,6 @@
 import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import type { MapsProvider, SmsProvider, StorageProvider } from './types.js';
+import type { MapsProvider, PushProvider, SmsProvider, StorageProvider } from './types.js';
 export { MetaWhatsAppProvider } from './meta-whatsapp.js';
 
 const SIGNED_URL_SECONDS = 900;
@@ -82,5 +82,12 @@ export class S3StorageProvider implements StorageProvider {
   private connection(): { client: S3Client; bucket: string } {
     this.cached ??= clientFromEnv();
     return this.cached;
+  }
+}
+
+export class GatewayPushProvider implements PushProvider {
+  readonly name = 'gateway';
+  async send(): Promise<{ id: string }> {
+    notConfigured();
   }
 }

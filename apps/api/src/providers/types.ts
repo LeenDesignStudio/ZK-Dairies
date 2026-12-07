@@ -54,3 +54,8 @@ export interface StorageProvider {
   put(input: { key: string; body: Uint8Array; contentType: string }): Promise<{ key: string }>;
   signedUrl(key: string): Promise<string>;
 }
+
+export interface PushProvider {
+  readonly name: string;
+  send(input: { token: string; title: string; body: string }): Promise<{ id: string }>;
+}

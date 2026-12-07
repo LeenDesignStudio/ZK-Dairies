@@ -72,6 +72,7 @@ async function saveRow(tx: Prisma.TransactionClient, row: ImportReady): Promise<
       status: 'ACTIVE',
     },
   });
+  await tx.wallet.create({ data: { id: `wal_${customer.id}`, customerId: customer.id, balance: 0 } });
   const address = await tx.address.create({
     data: {
       customerId: customer.id,

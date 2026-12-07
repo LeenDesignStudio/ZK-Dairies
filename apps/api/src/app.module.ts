@@ -17,6 +17,7 @@ import { ScheduleModule } from './schedule/schedule.module.js';
 import { SecurityModule } from './http/security.module.js';
 import { SupportModule } from './support/support.module.js';
 import { UsersModule } from './users/users.module.js';
+import { WalletModule } from './wallet/wallet.module.js';
 import { WhatsAppModule } from './whatsapp/whatsapp.module.js';
 
 loadEnv();
@@ -31,6 +32,7 @@ loadEnv();
     UsersModule,
     RolesModule,
     AuditModule,
+    WalletModule,
     WhatsAppModule,
     CustomersModule,
     ScheduleModule,

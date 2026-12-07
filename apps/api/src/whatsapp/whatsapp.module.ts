@@ -1,6 +1,7 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { DatabaseModule } from '../database.module.js';
 import { ProvidersModule } from '../providers/providers.module.js';
+import { WalletModule } from '../wallet/wallet.module.js';
 import { FlowController } from './flow.controller.js';
 import { FlowExchangeService } from './flow.service.js';
 import { WhatsAppMessagesController } from './messages.controller.js';
@@ -14,7 +15,7 @@ import { MessageTemplatesController } from './templates.controller.js';
 import { WhatsAppWebhookController } from './webhook.controller.js';
 
 @Module({
-  imports: [DatabaseModule, ProvidersModule],
+  imports: [DatabaseModule, ProvidersModule, forwardRef(() => WalletModule)],
   controllers: [WhatsAppWebhookController, FlowController, MessageTemplatesController, WhatsAppMessagesController],
   providers: [
     PrismaWhatsAppStore,

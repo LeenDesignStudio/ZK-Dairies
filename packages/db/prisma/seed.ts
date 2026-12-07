@@ -324,12 +324,24 @@ export async function main(): Promise<void> {
   await templateIfMissing('weekly_invoice');
   await templateIfMissing('payment_reminder');
   await templateIfMissing('weekly_statement');
+  await settingIfMissing('wallet.graceDays', 1);
+  await settingIfMissing('wallet.lowBalancePaisa', 20000);
+  await templateUnapproved('wallet_low_balance');
 }
 
 async function templateIfMissing(name: string): Promise<void> {
   const row = await prisma.messageTemplate.findUnique({ where: { name_language: { name, language: 'EN' } } });
   if (!row) {
     await prisma.messageTemplate.create({ data: { name, language: 'EN', variables: [], approved: true } });
+  }
+}
+
+async function templateUnapproved(name: string): Promise<void> {
+  for (const language of ['EN', 'UR'] as const) {
+    const row = await prisma.messageTemplate.findUnique({ where: { name_language: { name, language } } });
+    if (!row) {
+      await prisma.messageTemplate.create({ data: { name, language, variables: ['balance'], approved: false } });
+    }
   }
 }
 

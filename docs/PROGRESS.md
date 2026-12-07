@@ -46,7 +46,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 
 ### Stage 2: Customer app, wallet and payments (Days 6–15)
 
-- [ ] Step 7.1: Wallet engine
+- [x] Step 7.1: Wallet engine
 - [ ] Step 7.2: Payment gateways
 - [ ] Step 7.3: Promotions, referrals and loyalty
 - [ ] Step 7.4: Customer app screens
@@ -221,6 +221,15 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - The seed creates an empty wallet for each demo customer and leaves an existing wallet unchanged.
 - `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 
+### Step 7.1
+- A credit, debit, or reversal is one ledger row. The wallet row is locked, the floor is checked, and the cached balance moves in that same transaction. The same idempotency key returns the existing row.
+- The floor is the credit limit for a pay-later customer. Otherwise it is that customer's minimum balance, or the zone minimum, or zero. A debit below the floor is refused. Two debits at once cannot both pass.
+- Marking a stop delivered charges the planned quantity, then credits a short delivery. The stop stays out for delivery when the wallet cannot cover it. A missed or failed delivery is credited only when a charge is already on the ledger.
+- Confirming an add-on order charges the wallet. A security deposit is a separate hold. A customer added by import or WhatsApp registration gets an empty wallet.
+- The balance alert is one push and one WhatsApp message when the balance crosses under the threshold. Inside the 24-hour window that message is a normal reply. Outside it, it is the `wallet_low_balance` template, and it is skipped until that template is approved. Auto top-up adds a reminder. It does not take a payment.
+- A subscription pauses after the grace period once the balance is at zero, or at the credit limit for pay-later. A later top-up resumes it only when the wallet itself paused it. The nightly schedule reviews this, and so does each balance change.
+- `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -310,5 +319,12 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - On the web build, tokens are kept in the browser store. Phones use the device secure store.
 - The mobile kit uses the brand purple. The dashboard stays the design blue.
 - The opening wallet entry is an adjustment tagged OPENING. The amount is the unpaid invoice balance as a negative number. An overpayment is not turned into wallet credit. The staff id on that opening row is empty.
-- `post_ledger` does not yet refuse a balance below the credit limit. Charging a delivery, the grace period, and auto-pause are Step 7.1.
+- The opening wallet entry is unchanged. `post_ledger` now refuses a debit that would pass the floor, while the wallet row is locked.
+- The grace period is one day and the low-balance line is PKR 200 when those settings are missing. The seed writes them only if they are not already there.
+- A positive minimum balance refuses a debit. It does not, by itself, pause the subscription. Pay-later customers pause at the credit limit. A top-up resumes a subscription only when the latest change was made by the wallet, so a pause from WhatsApp stays in place.
+- A short delivery is charged for the planned quantity and then credited for the gap. The delivery quantity becomes the amount that arrived. Missed and failed deliveries are credited only if a delivery charge is already posted.
+- A customer with no minimum of their own uses the highest minimum among their address zones. A delivery uses that delivery's zone.
+- No push gateway is configured. The fake provider records the alert. WhatsApp uses the template `wallet_low_balance`, which the seed leaves unapproved.
+- Auto top-up sends a reminder only. Charging a gateway is Step 7.2. The customer order screen is Step 7.4. Confirming an order is on the wallet service.
+- Weekly invoices still bill delivered milk. A prepaid wallet deduction can bill that milk again until billing is changed to skip it.
 - A rating is from 1 to 5. A device token belongs to a customer or a rider.

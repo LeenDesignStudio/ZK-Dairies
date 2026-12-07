@@ -8,6 +8,7 @@ const fakeEnv = {
   SMS_PROVIDER: 'fake' as const,
   MAPS_PROVIDER: 'fake' as const,
   STORAGE_PROVIDER: 'fake' as const,
+  PUSH_PROVIDER: 'fake' as const,
 };
 
 describe('providers', () => {
@@ -41,12 +42,16 @@ describe('providers', () => {
       SMS_PROVIDER: 'gateway',
       MAPS_PROVIDER: 'google',
       STORAGE_PROVIDER: 's3',
+      PUSH_PROVIDER: 'gateway',
     });
     await expect(providers.whatsapp.sendText({ to: '+92300', body: 'hi' })).rejects.toThrow(
       'not configured',
     );
     await expect(providers.sms.send({ to: '+92300', body: 'hi' })).rejects.toThrow('not configured');
     await expect(providers.maps.geocode('Lahore')).rejects.toThrow('not configured');
+    await expect(providers.push.send({ token: 'device', title: 'Low', body: 'Top up' })).rejects.toThrow(
+      'not configured',
+    );
     const previous = {
       endpoint: process.env.S3_ENDPOINT,
       access: process.env.S3_ACCESS_KEY,

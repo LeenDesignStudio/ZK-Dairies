@@ -14,6 +14,7 @@ const runSchema = z.object({
 const markSchema = z.object({
   status: z.enum(['DELIVERED', 'FAILED']),
   reason: z.string().trim().max(200).nullable().optional(),
+  qty: z.number().int().positive().optional(),
 });
 
 @Controller('dispatch')
@@ -48,7 +49,7 @@ export class DispatchController {
   @RequirePermission('deliveries.write')
   mark(@Param('id') id: string, @Body() body: unknown) {
     const input = parseBody(markSchema, body);
-    return this.dispatch.markStop(id, input.status, input.reason ?? null);
+    return this.dispatch.markStop(id, input.status, input.reason ?? null, input.qty ?? null);
   }
 
   @Get('manifests/:id/pdf')

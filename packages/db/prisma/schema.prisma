@@ -47,6 +47,7 @@ enum ChangeSource {
   WHATSAPP
   ADMIN
   APP
+  WALLET
 }
 
 enum DeliveryStatus {
@@ -272,13 +273,14 @@ model Address {
 }
 
 model Zone {
-  id       String  @id @default(cuid())
-  name     String  @unique
-  polygon  Json
-  active   Boolean @default(true)
-  slots    Slot[]
-  riders   Rider[]
-  addresses Address[]
+  id         String  @id @default(cuid())
+  name       String  @unique
+  polygon    Json
+  active     Boolean @default(true)
+  minBalance Int     @default(0)
+  slots      Slot[]
+  riders     Rider[]
+  addresses  Address[]
   deliveries Delivery[]
 }
 

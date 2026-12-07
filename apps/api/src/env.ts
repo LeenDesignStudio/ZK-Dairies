@@ -63,6 +63,7 @@ const envSchema = z.object({
   SMS_PROVIDER: z.enum(['fake', 'gateway']).default('fake'),
   MAPS_PROVIDER: z.enum(['fake', 'google']).default('fake'),
   STORAGE_PROVIDER: z.enum(['fake', 's3']).default('fake'),
+  PUSH_PROVIDER: z.enum(['fake', 'gateway']).default('fake'),
   S3_ENDPOINT: z.string().min(1).optional(),
   S3_REGION: z.string().min(1).default('us-east-1'),
   S3_ACCESS_KEY: z.string().min(1).optional(),

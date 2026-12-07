@@ -5,6 +5,7 @@ import { businessDateIso } from '@zk/shared';
 import type { MapsProvider, StorageProvider, WhatsAppProvider } from '../providers/types.js';
 import { MAPS, STORAGE, WHATSAPP } from '../providers/tokens.js';
 import { loadOutByProduct } from '../inventory/balance.js';
+import { WalletService } from '../wallet/wallet.service.js';
 import { manifestPdf } from './manifest-pdf.js';
 import { autoAssign, orderStops, pouchTotals, type StopPoint } from './route-order.js';
 
@@ -83,6 +84,7 @@ export class DispatchService {
     @Inject(MAPS) private readonly maps: MapsProvider,
     @Inject(STORAGE) private readonly storage: StorageProvider,
     @Inject(WHATSAPP) private readonly whatsapp: WhatsAppProvider,
+    @Inject(WalletService) private readonly wallet: WalletService,
   ) {}
 
   async board(date: string, slot: SlotName): Promise<Board> {
@@ -211,7 +213,12 @@ export class DispatchService {
     return { routes, stops };
   }
 
-  async markStop(stopId: string, status: 'DELIVERED' | 'FAILED', reason: string | null): Promise<{ id: string; status: string }> {
+  async markStop(
+    stopId: string,
+    status: 'DELIVERED' | 'FAILED',
+    reason: string | null,
+    deliveredQty: number | null,
+  ): Promise<{ id: string; status: string }> {
     if (status === 'FAILED' && (!reason || reason.trim().length === 0)) {
       throw new BadRequestException('A failed stop needs a reason');
     }
@@ -225,15 +232,21 @@ export class DispatchService {
     if (stop.delivery.status !== 'OUT') {
       throw new BadRequestException('That stop is not out for delivery');
     }
-    const updated = await this.prisma.delivery.update({
-      where: { id: stop.deliveryId },
-      data: {
-        status,
-        failureReason: status === 'FAILED' ? reason?.trim() : null,
-        unitPrice: status === 'DELIVERED' ? stop.delivery.subscription.product.price : undefined,
-      },
+    const planned = stop.delivery.qty;
+    if (status === 'DELIVERED' && deliveredQty !== null && deliveredQty > planned) {
+      throw new BadRequestException('Delivered quantity is too high');
+    }
+    await this.wallet.applyDelivery({
+      deliveryId: stop.deliveryId,
+      customerId: stop.delivery.subscription.customerId,
+      zoneId: stop.delivery.zoneId,
+      status,
+      reason: status === 'FAILED' ? (reason?.trim() ?? null) : null,
+      plannedQty: planned,
+      deliveredQty: status === 'DELIVERED' ? (deliveredQty ?? planned) : 0,
+      unitPrice: stop.delivery.subscription.product.price,
     });
-    return { id: stop.id, status: String(updated.status) };
+    return { id: stop.id, status };
   }
 
   async pdf(routeId: string): Promise<Uint8Array> {

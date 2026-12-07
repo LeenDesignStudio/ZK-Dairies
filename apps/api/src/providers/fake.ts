@@ -1,5 +1,6 @@
 import type {
   MapsProvider,
+  PushProvider,
   SmsProvider,
   StorageProvider,
   WhatsAppButtons,
@@ -85,5 +86,17 @@ export class FakeStorageProvider implements StorageProvider {
   async signedUrl(key: string): Promise<string> {
     console.info(`[storage] url ${key}`);
     return `memory://${key}`;
+  }
+}
+
+export class FakePushProvider implements PushProvider {
+  readonly name = 'fake';
+  readonly sent: { id: string; token: string; title: string; body: string }[] = [];
+
+  async send(input: { token: string; title: string; body: string }): Promise<{ id: string }> {
+    const id = `push_${this.sent.length + 1}`;
+    this.sent.push({ id, ...input });
+    console.info(`[push] to ${input.token}`);
+    return { id };
   }
 }

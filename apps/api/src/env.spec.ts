@@ -52,6 +52,7 @@ describe('loadEnv', () => {
       SMS_PROVIDER: 'fake',
       MAPS_PROVIDER: 'fake',
       STORAGE_PROVIDER: 'fake',
+      PUSH_PROVIDER: 'fake',
     });
     expect(() => loadEnv({ ...valid, WHATSAPP_PROVIDER: 'twilio' })).toThrow(/WHATSAPP_PROVIDER/);
   });

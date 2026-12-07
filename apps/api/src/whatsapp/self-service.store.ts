@@ -1,6 +1,7 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, forwardRef } from '@nestjs/common';
 import { PrismaClient } from '@zk/db';
 import { balanceDue } from '../customers/balance.js';
+import { WalletService } from '../wallet/wallet.service.js';
 import { slaDueAt } from '../support/handoff.js';
 import type { DeliverySnap, PauseSnap, SelfStore, Subscriber } from './self-service.js';
 import type { SlotName } from './register.js';
@@ -19,7 +20,10 @@ function slotOf(value: string): SlotName {
 
 @Injectable()
 export class PrismaSelfStore implements SelfStore {
-  constructor(@Inject(PrismaClient) private readonly prisma: PrismaClient) {}
+  constructor(
+    @Inject(PrismaClient) private readonly prisma: PrismaClient,
+    @Inject(forwardRef(() => WalletService)) private readonly wallet: WalletService,
+  ) {}
 
   async changeCutoff(): Promise<string> {
     const row = await this.prisma.setting.findUnique({ where: { key: 'cutoff.changes' } });
@@ -138,6 +142,14 @@ export class PrismaSelfStore implements SelfStore {
         }
       }
     });
+    for (const delivery of next.deliveries) {
+      if (delivery.id.startsWith('new-')) {
+        continue;
+      }
+      if (delivery.status === 'MISSED' || delivery.status === 'FAILED') {
+        await this.wallet.creditUndelivered(delivery.id);
+      }
+    }
   }
 
   async addTicket(input: {
