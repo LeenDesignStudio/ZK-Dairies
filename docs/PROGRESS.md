@@ -49,7 +49,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - [x] Step 7.1: Wallet engine
 - [x] Step 7.2: Payment gateways
 - [x] Step 7.3: Promotions, referrals and loyalty
-- [ ] Step 7.4: Customer app screens
+- [x] Step 7.4: Customer app screens
 
 ### Stage 3: Rider app, operations console and notifications (Days 16–22)
 
@@ -243,6 +243,15 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - A shared device, a phone used by both sides of a referral, a refund that follows a promo, or more than three rewards in a day holds the reward for billing staff. Approving it credits the wallet once. Rejecting it does not.
 - Cashback and the referral amount start at zero, so nothing is paid until staff set them. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 
+### Step 7.4
+- A new customer opens an account with a name, phone, address, milk, quantity, time of day, and start date. The address has to sit inside a delivery area. A phone that already has an account is refused.
+- Home shows today's deliveries, the wallet balance, and the other screens: addresses, subscriptions, the calendar, a one-time order, the wallet, bills, support, and profile. On the web the page stays in a centered column.
+- A subscription can be paused, resumed, skipped for one day, or paused across a vacation. A one-time order and a top-up ask for the PIN first. JazzCash, Easypaisa, card, and a bank receipt are the top-up choices. Auto top-up is still only a reminder. The statement downloads on the web.
+- A delivery shows the proof and a rating after it arrives. On delivery day the screen shows where the rider was last seen. It does not invent a travel time.
+- A support message is the same conversation the staff inbox is waiting on. Profile holds family contacts, notification switches, the PIN, and English or Urdu.
+- The last successful read stays on the device. A dropped connection shows that copy. A refused request does not.
+- `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -322,7 +331,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Home does not yet list customer changes, because there is no feed of pauses, registrations, and slot changes for that table. It stays empty until that feed exists. Chiller temperature, payment-proof counts, and late-by-minutes are not invented on the home screen.
 - The design also has a zone map, a product and price screen, and a printed rider manifest. Zones and prices are still edited through the existing settings, and the manifest is the printout from dispatch. Those were not added as new screens.
 - The plan does not set the wait between codes or the send cap. A new code waits 60 seconds. Each phone and each address can ask for 5 codes in 15 minutes, in addition to the 20 sign-in requests a minute.
-- A phone that is not an active customer is told it is not registered, and no code is sent. A local number of 11 digits starting with 0 is read as a Pakistan number. Opening a new account in the app is Step 7.4.
+- A phone that is not an active customer is told it is not registered, and no code is sent. A local number of 11 digits starting with 0 is read as a Pakistan number. A new account is opened from the app. It does not set a PIN.
 - Delete account creates a pending data request and does not remove the customer. Approving that request is Step 9.2. A second request returns the same pending row.
 - Customer access tokens are marked for the customer app, so they cannot open the staff dashboard. Existing staff tokens are unchanged. The refresh token comes back in the response so the app can store it. The dashboard still uses its cookie.
 - The code is not included in the API response. It is hashed with the refresh secret. The fake SMS provider keeps the text for tests. No live SMS gateway is configured.
@@ -338,12 +347,16 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - A short delivery is charged for the planned quantity and then credited for the gap. The delivery quantity becomes the amount that arrived. Missed and failed deliveries are credited only if a delivery charge is already posted.
 - A customer with no minimum of their own uses the highest minimum among their address zones. A delivery uses that delivery's zone.
 - No push gateway is configured. The fake provider records the alert. WhatsApp uses the template `wallet_low_balance`, which the seed leaves unapproved.
-- Auto top-up sends a reminder only. A customer starts a top-up on the API. The customer app screen for that is Step 7.4. Confirming an order is on the wallet service.
+- Auto top-up sends a reminder only. The customer app starts a top-up after the PIN. Confirming an order is on the wallet service.
 - The card gateway vendor is not named. Its adapter is hosted checkout with the same integrity hash until the client names the bank. Sandbox merchant salts are not in the repo. Live mode stays unconfigured without them.
 - A payment callback is checked again after 30 minutes and expires after 24 hours if it is still unpaid. The plan did not set those times. The return URL is the local customer app until that host is chosen.
 - A callback with a bad signature is rejected and not stored, so it cannot overwrite a valid one. The paid flag on the callback is not enough; the status inquiry has to agree.
 - Weekly invoices still bill delivered milk. A prepaid wallet deduction can bill that milk again until billing is changed to skip it.
 - A percent promo is a whole number from 1 to 100. A fixed promo is paisa. Cashback defaults to 0 percent and a referral reward defaults to 0 paisa. The seed writes those only when the settings are missing, so nothing is paid until staff change them.
 - A reward is held when a device id is already on another customer, when both sides of a referral share a phone, when a refund follows a promo within 7 days, or when the customer already has 3 rewards in 24 hours. The plan did not set those limits. Push tokens stay unique, so the shared-device check uses a separate device id.
-- A new loyalty rule also pays milestones already earned. A promo that no longer qualifies is skipped after the wallet top-up is credited, so the payment still stands. The customer app screens are Step 7.4. The staff screens for these rules are Step 8.2.
+- A new loyalty rule also pays milestones already earned. A promo that no longer qualifies is skipped after the wallet top-up is credited, so the payment still stands. The staff screens for these rules are Step 8.2.
+- The address pin is a latitude and longitude, plus a link that opens that point. A map picker is not installed. A road ETA is not shown. The rider location is the last ping, and only on the delivery day when the stop is out or already delivered.
+- A household can save 5 family contacts. A start date can be today through 60 days. A one-time order can be today through 14 days. A vacation can cover 30 days. The calendar can cover 120 days. The PIN is 4 to 6 digits and is required before a payment.
+- The web app asks for the PIN. A phone can confirm with the device biometric after that PIN has been saved on the device. A bank receipt can be chosen on the web. The phone build does not include a photo picker.
+- If the schedule cannot be refreshed while an account or subscription is saved, the error is logged and the save still stands. Weekly invoices still also bill delivered milk. Messages from the customer app API are English. Cashback and the referral amount are still zero until staff set them.
 - A rating is from 1 to 5. A device token belongs to a customer or a rider.

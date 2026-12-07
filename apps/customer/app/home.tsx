@@ -1,27 +1,35 @@
+import { formatPaisa } from '@zk/shared';
 import { t } from '@zk/i18n';
-import { Body, Button, Screen, Title } from '@zk/mobile-ui';
+import { Body, Button, Title } from '@zk/mobile-ui';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Text } from 'react-native';
-import { ApiError, loadProfile, refreshSession, requestDeletion, type CustomerProfile } from '../src/api';
+import { ApiError } from '../src/api';
+import { remember } from '../src/cache';
+import { authed, loadHome, type Home } from '../src/client';
+import { Page } from '../src/frame';
+import { fault, Go } from '../src/gate';
+import { statusLabel } from '../src/labels';
 import { useLocale } from '../src/locale';
-import { clearSession, readSession, saveSession } from '../src/session';
+import { clearSession } from '../src/session';
 import { deviceStore } from '../src/store';
 
 export default function HomeScreen() {
   const router = useRouter();
   const { locale } = useLocale();
-  const [profile, setProfile] = useState<CustomerProfile | null>(null);
+  const [home, setHome] = useState<Home | null>(null);
+  const [cached, setCached] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     let active = true;
-    void loadOwnProfile()
-      .then((next) => {
-        if (active) {
-          setProfile(next);
+    void remember(deviceStore(), 'home', () => authed(loadHome))
+      .then((result) => {
+        if (!active) {
+          return;
         }
+        setHome(result.value);
+        setCached(result.cached);
       })
       .catch((caught: unknown) => {
         if (!active) {
@@ -31,12 +39,12 @@ export default function HomeScreen() {
           router.replace('/');
           return;
         }
-        setError(caught instanceof Error ? caught.message : t(locale, 'app.error'));
+        setError(fault(caught));
       });
     return () => {
       active = false;
     };
-  }, [locale, router]);
+  }, [router]);
 
   const signOut = () => {
     void clearSession(deviceStore()).then(() => {
@@ -44,55 +52,31 @@ export default function HomeScreen() {
     });
   };
 
-  const remove = () => {
-    setError('');
-    void readSession(deviceStore())
-      .then(async (session) => {
-        if (!session) {
-          router.replace('/');
-          return;
-        }
-        await requestDeletion(session.accessToken);
-        setNotice(t(locale, 'app.deleted'));
-      })
-      .catch((caught: unknown) => {
-        setError(caught instanceof Error ? caught.message : t(locale, 'app.error'));
-      });
-  };
-
   return (
-    <Screen locale={locale}>
-      <Title>{profile ? profile.name : t(locale, 'app.loading')}</Title>
-      <Body>{profile ? profile.phone : t(locale, 'app.home')}</Body>
-      {profile && profile.subscriptions.length === 0 ? <Body>{t(locale, 'app.empty')}</Body> : null}
-      {profile?.subscriptions.map((line) => (
-        <Text key={line.id} style={{ fontSize: 20, color: '#0F1B2D', marginBottom: 12 }}>
-          {`${line.product} ${line.unit} · ${line.qtyPerDay} ${t(locale, 'app.qty')} · ${line.slot}`}
+    <Page locale={locale}>
+      <Title>{home ? home.name : t(locale, 'app.loading')}</Title>
+      <Body>{home ? `${t(locale, 'app.balance')} ${formatPaisa(home.balance, locale)}` : t(locale, 'app.home')}</Body>
+      {cached ? <Body>{t(locale, 'app.cached')}</Body> : null}
+      <Body>{t(locale, 'app.today')}</Body>
+      {home && home.today.length === 0 ? <Body>{t(locale, 'app.noDelivery')}</Body> : null}
+      {home?.today.map((stop) => (
+        <Text key={stop.id} style={{ fontSize: 20, color: '#0F1B2D', marginBottom: 12 }}>
+          {`${stop.product} ${stop.unit} · ${stop.qty} · ${stop.slot === 'EVENING' ? t(locale, 'app.evening') : t(locale, 'app.morning')} · ${statusLabel(locale, stop.status)}`}
         </Text>
       ))}
-      {notice.length > 0 ? <Body>{notice}</Body> : null}
+      {home?.today.map((stop) => (
+        <Go key={`go-${stop.id}`} label={t(locale, 'app.nav.track')} href={`/delivery/${stop.id}`} />
+      ))}
       {error.length > 0 ? <Body>{error}</Body> : null}
-      <Body>{t(locale, 'app.deleteNote')}</Body>
-      <Button label={t(locale, 'app.delete')} onPress={remove} tone="danger" />
+      <Go label={t(locale, 'app.nav.addresses')} href="/addresses" />
+      <Go label={t(locale, 'app.nav.subscriptions')} href="/subscriptions" />
+      <Go label={t(locale, 'app.nav.calendar')} href="/calendar" />
+      <Go label={t(locale, 'app.nav.shop')} href="/shop" />
+      <Go label={t(locale, 'app.nav.wallet')} href="/wallet" />
+      <Go label={t(locale, 'app.nav.invoices')} href="/invoices" />
+      <Go label={t(locale, 'app.nav.support')} href="/support" />
+      <Go label={t(locale, 'app.nav.profile')} href="/profile" />
       <Button label={t(locale, 'app.signOut')} onPress={signOut} />
-    </Screen>
+    </Page>
   );
-}
-
-async function loadOwnProfile(): Promise<CustomerProfile> {
-  const store = deviceStore();
-  const session = await readSession(store);
-  if (!session) {
-    throw new ApiError('Sign in required', 401);
-  }
-  try {
-    return await loadProfile(session.accessToken);
-  } catch (error) {
-    if (!(error instanceof ApiError) || error.status !== 401) {
-      throw error;
-    }
-    const next = await refreshSession(session.refreshToken);
-    await saveSession(store, next);
-    return loadProfile(next.accessToken);
-  }
 }

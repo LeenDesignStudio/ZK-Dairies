@@ -65,14 +65,14 @@ export function requestDeletion(accessToken: string): Promise<{ id: string; stat
 }
 
 type Call = {
-  method: 'GET' | 'POST';
-  body?: Record<string, string>;
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  body?: unknown;
   token?: string;
 };
 
-async function send<T>(path: string, call: Call, check: (value: unknown) => value is T): Promise<T> {
+export async function request(path: string, call: Call): Promise<unknown> {
   const headers: Record<string, string> = {};
-  if (call.body) {
+  if (call.body !== undefined) {
     headers['content-type'] = 'application/json';
   }
   if (call.token) {
@@ -81,14 +81,19 @@ async function send<T>(path: string, call: Call, check: (value: unknown) => valu
   const response = await fetch(`${apiBase()}${path}`, {
     method: call.method,
     headers,
-    body: call.body ? JSON.stringify(call.body) : undefined,
+    body: call.body === undefined ? undefined : JSON.stringify(call.body),
   });
   const payload = await readJson(response);
   if (!response.ok) {
     throw new ApiError(messageOf(payload), response.status);
   }
+  return payload;
+}
+
+async function send<T>(path: string, call: Call, check: (value: unknown) => value is T): Promise<T> {
+  const payload = await request(path, call);
   if (!check(payload)) {
-    throw new ApiError('That did not work', response.status);
+    throw new ApiError('That did not work', 200);
   }
   return payload;
 }

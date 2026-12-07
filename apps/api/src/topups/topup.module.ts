@@ -12,5 +12,6 @@ import { TopUpService } from './topup.service.js';
   imports: [DatabaseModule, ProvidersModule, WalletModule, CustomerAuthModule, RewardsModule],
   controllers: [TopUpController, PaymentWebhookController],
   providers: [TopUpService, TopUpJob],
+  exports: [TopUpService],
 })
 export class TopUpModule {}

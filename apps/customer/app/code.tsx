@@ -1,8 +1,9 @@
 import { t } from '@zk/i18n';
-import { Body, Button, Field, Screen, Title } from '@zk/mobile-ui';
+import { Body, Button, Field, Title } from '@zk/mobile-ui';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { requestCode, verifyCode } from '../src/api';
+import { Page } from '../src/frame';
 import { useLocale } from '../src/locale';
 import { saveSession } from '../src/session';
 import { deviceStore } from '../src/store';
@@ -40,13 +41,13 @@ export default function CodeScreen() {
   };
 
   return (
-    <Screen locale={locale}>
+    <Page locale={locale}>
       <Title>{t(locale, 'app.signIn')}</Title>
       <Body>{t(locale, 'app.codeLead')}</Body>
       <Field label={t(locale, 'app.code')} value={code} onChangeText={setCode} keyboard="number-pad" />
       {error.length > 0 ? <Body>{error}</Body> : null}
       <Button label={t(locale, 'app.verify')} onPress={verify} disabled={busy || code.trim().length !== 6} />
       <Button label={t(locale, 'app.resend')} onPress={resend} disabled={phone.length === 0} />
-    </Screen>
+    </Page>
   );
 }

@@ -206,6 +206,7 @@ model Customer {
   phone         String         @unique
   whatsappOptIn Boolean        @default(false)
   language      Language       @default(EN)
+  pinHash       String?
   status        CustomerStatus @default(ACTIVE)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
@@ -229,6 +230,28 @@ model Customer {
   deviceTokens  DeviceToken[]
   notifications Notification[]
   rewardReviews RewardReview[]
+  familyContacts FamilyContact[]
+  notifyPref    NotifyPref?
+}
+
+model FamilyContact {
+  id         String   @id @default(cuid())
+  customerId String
+  name       String
+  phone      String
+  createdAt  DateTime @default(now())
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([customerId, phone])
+  @@index([customerId])
+}
+
+model NotifyPref {
+  customerId String  @id
+  push       Boolean @default(true)
+  sms        Boolean @default(true)
+  whatsapp   Boolean @default(true)
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
 }
 
 model Lead {
