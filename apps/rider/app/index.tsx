@@ -1,26 +1,48 @@
-import { t, type Locale } from '@zk/i18n';
-import { Body, Screen, Title } from '@zk/mobile-ui';
-import { useState } from 'react';
+import { t } from '@zk/i18n';
+import { Body, Button, Field, Title } from '@zk/mobile-ui';
+import { useRouter } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { Pressable, Text } from 'react-native';
+import { request } from '../src/api';
+import { Page } from '../src/frame';
+import { useLocale } from '../src/locale';
+import { readSession } from '../src/session';
+import { deviceStore } from '../src/store';
 
-export default function RiderHome() {
-  const [locale, setLocale] = useState<Locale>('en');
-  const next: Locale = locale === 'en' ? 'ur' : 'en';
+export default function PhoneScreen() {
+  const router = useRouter();
+  const { locale, toggle } = useLocale();
+  const [phone, setPhone] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    void readSession(deviceStore()).then((session) => {
+      if (session) {
+        router.replace('/home');
+      }
+    });
+  }, [router]);
+
+  const send = () => {
+    setBusy(true);
+    setError('');
+    void request('/auth/rider/otp', 'POST', undefined, { phone })
+      .then(() => router.push({ pathname: '/code', params: { phone } }))
+      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : t(locale, 'admin.error')))
+      .finally(() => setBusy(false));
+  };
+
   return (
-    <Screen locale={locale}>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => {
-          setLocale(next);
-        }}
-        style={{ marginBottom: 24 }}
-      >
-        <Text style={{ fontSize: 18, color: '#9333EA' }}>
-          {locale === 'en' ? t(locale, 'app.language') : t(locale, 'app.languageEn')}
-        </Text>
+    <Page locale={locale}>
+      <Pressable accessibilityRole="button" onPress={toggle} style={{ marginBottom: 24 }}>
+        <Text style={{ fontSize: 18, color: '#9333EA' }}>{locale === 'en' ? t(locale, 'app.language') : t(locale, 'app.languageEn')}</Text>
       </Pressable>
       <Title>{t(locale, 'rider.title')}</Title>
       <Body>{t(locale, 'rider.lead')}</Body>
-    </Screen>
+      <Field label={t(locale, 'rider.phone')} value={phone} onChangeText={setPhone} keyboard="phone-pad" />
+      {error.length > 0 ? <Body>{error}</Body> : null}
+      <Button label={t(locale, 'rider.sendCode')} onPress={send} disabled={busy || phone.trim().length < 10} />
+    </Page>
   );
 }

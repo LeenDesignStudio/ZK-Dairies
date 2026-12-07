@@ -11,5 +11,6 @@ import { DispatchService } from './dispatch.service.js';
   imports: [DatabaseModule, AuthModule, ProvidersModule, WalletModule, RewardsModule],
   controllers: [DispatchController],
   providers: [DispatchService],
+  exports: [DispatchService],
 })
 export class DispatchModule {}

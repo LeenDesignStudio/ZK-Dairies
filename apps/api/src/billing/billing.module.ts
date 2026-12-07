@@ -12,5 +12,6 @@ import { PaymentsService } from './payments.service.js';
   imports: [DatabaseModule, ProvidersModule, WhatsAppModule],
   controllers: [BillingController],
   providers: [BillingService, BillingJob, PaymentsService, PaymentsJob],
+  exports: [PaymentsService],
 })
 export class BillingModule {}

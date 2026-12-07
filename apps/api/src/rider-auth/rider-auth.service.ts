@@ -1,0 +1,295 @@
+import { HttpException, Inject, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { PrismaClient } from '@zk/db';
+import { t } from '@zk/i18n';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { SignJWT, jwtVerify } from 'jose';
+import { ACCESS_TTL_SECONDS, REFRESH_TTL_MS } from '../auth/policy.js';
+import { NOW } from '../auth/now.js';
+import { loadEnv } from '../env.js';
+import {
+  OTP_SEND_WINDOW_MS,
+  OTP_TTL_MS,
+  customerPhone,
+  decideSend,
+  decideVerify,
+  hashOtp,
+  otpMatches,
+  withinWindow,
+} from '../customer-auth/otp.js';
+import { SMS } from '../providers/tokens.js';
+import type { SmsProvider } from '../providers/types.js';
+
+export const RIDER_CODE = Symbol('RIDER_CODE');
+
+export type RiderView = { id: string; name: string; phone: string };
+
+export type RiderSessionResult = {
+  status: 'ACTIVE';
+  accessToken: string;
+  expiresIn: number;
+  refreshToken: string;
+  rider: RiderView;
+};
+
+export type RiderVerifyResult = RiderSessionResult | { status: 'PENDING' };
+
+@Injectable()
+export class RiderAuthService {
+  private readonly accessKey: Uint8Array;
+  private readonly refreshSecret: string;
+  private readonly probes = new Map<string, number[]>();
+
+  constructor(
+    @Inject(PrismaClient) private readonly prisma: PrismaClient,
+    @Inject(SMS) private readonly sms: SmsProvider,
+    @Inject(NOW) private readonly now: () => Date,
+    @Inject(RIDER_CODE) private readonly code: () => string,
+  ) {
+    const env = loadEnv();
+    this.accessKey = new TextEncoder().encode(env.JWT_ACCESS_SECRET);
+    this.refreshSecret = env.JWT_REFRESH_SECRET;
+  }
+
+  async requestCode(rawPhone: string, ip: string): Promise<{ sent: true }> {
+    const phone = customerPhone(rawPhone);
+    if (phone === null) {
+      throw new HttpException('Enter a valid phone number', 400);
+    }
+    const now = this.now();
+    const decision = await this.sendDecision(phone, ip, now);
+    if (!decision.ok) {
+      throw sendError(decision.reason);
+    }
+    const rider = await this.prisma.rider.findUnique({ where: { phone } });
+    if (!rider || !rider.active) {
+      this.markProbe(`phone:${phone}`, now.getTime());
+      this.markProbe(`ip:${ip}`, now.getTime());
+      throw new NotFoundException('This phone is not registered');
+    }
+    const code = this.code();
+    await this.prisma.otpChallenge.updateMany({ where: { phone, consumedAt: null }, data: { consumedAt: now } });
+    await this.prisma.otpChallenge.create({
+      data: {
+        id: randomUUID(),
+        phone,
+        codeHash: hashOtp(this.refreshSecret, phone, code),
+        expiresAt: new Date(now.getTime() + OTP_TTL_MS),
+        attempts: 0,
+        ip,
+      },
+    });
+    await this.sms.send({ to: phone, body: `${t('en', 'sms.otp')} ${code}. ${t('en', 'sms.otpExpiry')}` });
+    return { sent: true };
+  }
+
+  async verify(rawPhone: string, code: string, deviceId: string): Promise<RiderVerifyResult> {
+    const phone = customerPhone(rawPhone);
+    if (phone === null || !/^\d{6}$/.test(code) || !validDevice(deviceId)) {
+      throw new UnauthorizedException('The code is not valid');
+    }
+    const challenge = await this.prisma.otpChallenge.findFirst({
+      where: { phone, consumedAt: null },
+      orderBy: { createdAt: 'desc' },
+    });
+    const now = this.now();
+    const decision = decideVerify({
+      exists: challenge !== null,
+      expired: challenge !== null && challenge.expiresAt.getTime() <= now.getTime(),
+      attempts: challenge?.attempts ?? 0,
+      matches: challenge !== null && otpMatches(this.refreshSecret, phone, code, challenge.codeHash),
+    });
+    if (!decision.ok) {
+      if (decision.reason === 'mismatch' && challenge) {
+        const attempts = challenge.attempts + 1;
+        await this.prisma.otpChallenge.update({ where: { id: challenge.id }, data: { attempts } });
+        if (attempts >= 5) {
+          throw new UnauthorizedException('Too many attempts. Ask for a new code.');
+        }
+      }
+      throw verifyError(decision.reason);
+    }
+    if (!challenge) {
+      throw new UnauthorizedException('The code is not valid');
+    }
+    await this.prisma.otpChallenge.update({ where: { id: challenge.id }, data: { consumedAt: now } });
+    const rider = await this.prisma.rider.findUnique({ where: { phone } });
+    if (!rider || !rider.active) {
+      throw new NotFoundException('This phone is not registered');
+    }
+    const device = await this.prisma.riderDevice.upsert({
+      where: { riderId_deviceId: { riderId: rider.id, deviceId } },
+      create: { riderId: rider.id, deviceId, approved: false },
+      update: {},
+    });
+    if (!device.approved) {
+      return { status: 'PENDING' };
+    }
+    return this.issue(rider);
+  }
+
+  async refresh(raw: string): Promise<RiderSessionResult> {
+    const row = await this.prisma.riderSession.findUnique({ where: { tokenHash: this.hashRefresh(raw) } });
+    if (!row || row.revokedAt || row.expiresAt.getTime() <= this.now().getTime()) {
+      if (row?.revokedAt) {
+        await this.prisma.riderSession.updateMany({
+          where: { riderId: row.riderId, revokedAt: null },
+          data: { revokedAt: this.now() },
+        });
+      }
+      throw new UnauthorizedException('Sign in required');
+    }
+    const rider = await this.prisma.rider.findUnique({ where: { id: row.riderId } });
+    if (!rider || !rider.active) {
+      throw new UnauthorizedException('Sign in required');
+    }
+    const nextRaw = randomBytes(32).toString('base64url');
+    const nextId = randomUUID();
+    await this.prisma.$transaction([
+      this.prisma.riderSession.update({ where: { id: row.id }, data: { revokedAt: this.now(), replacedById: nextId } }),
+      this.prisma.riderSession.create({
+        data: {
+          id: nextId,
+          riderId: rider.id,
+          tokenHash: this.hashRefresh(nextRaw),
+          expiresAt: new Date(this.now().getTime() + REFRESH_TTL_MS),
+        },
+      }),
+    ]);
+    return {
+      status: 'ACTIVE',
+      accessToken: await this.signAccess(rider.id),
+      expiresIn: ACCESS_TTL_SECONDS,
+      refreshToken: nextRaw,
+      rider: view(rider),
+    };
+  }
+
+  async approve(id: string): Promise<{ id: string; approved: true }> {
+    const device = await this.prisma.riderDevice.findUnique({ where: { id } });
+    if (!device) {
+      throw new NotFoundException('Device not found');
+    }
+    await this.prisma.riderDevice.update({ where: { id }, data: { approved: true } });
+    return { id, approved: true };
+  }
+
+  async riderId(header: string | undefined): Promise<string> {
+    const token = header?.startsWith('Bearer ') ? header.slice('Bearer '.length) : undefined;
+    if (token === undefined || token.length === 0) {
+      throw new UnauthorizedException('Sign in required');
+    }
+    try {
+      const { payload } = await jwtVerify(token, this.accessKey, { audience: 'rider' });
+      if (typeof payload.sub !== 'string') {
+        throw new UnauthorizedException('Sign in required');
+      }
+      return payload.sub;
+    } catch (error) {
+      if (error instanceof UnauthorizedException) {
+        throw error;
+      }
+      throw new UnauthorizedException('Sign in required');
+    }
+  }
+
+  private async issue(rider: RiderView): Promise<RiderSessionResult> {
+    return {
+      status: 'ACTIVE',
+      accessToken: await this.signAccess(rider.id),
+      expiresIn: ACCESS_TTL_SECONDS,
+      refreshToken: await this.issueRefresh(rider.id),
+      rider: view(rider),
+    };
+  }
+
+  private async issueRefresh(riderId: string): Promise<string> {
+    const raw = randomBytes(32).toString('base64url');
+    await this.prisma.riderSession.create({
+      data: {
+        id: randomUUID(),
+        riderId,
+        tokenHash: this.hashRefresh(raw),
+        expiresAt: new Date(this.now().getTime() + REFRESH_TTL_MS),
+      },
+    });
+    return raw;
+  }
+
+  private signAccess(riderId: string): Promise<string> {
+    const issuedAt = Math.floor(this.now().getTime() / 1000);
+    return new SignJWT({})
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(riderId)
+      .setAudience('rider')
+      .setIssuedAt(issuedAt)
+      .setExpirationTime(issuedAt + ACCESS_TTL_SECONDS)
+      .sign(this.accessKey);
+  }
+
+  private hashRefresh(raw: string): string {
+    return createHmac('sha256', this.refreshSecret).update(`rider:${raw}`).digest('hex');
+  }
+
+  private async sendDecision(phone: string, ip: string, now: Date) {
+    const since = new Date(now.getTime() - OTP_SEND_WINDOW_MS);
+    const [latest, phoneSends, ipSends] = await Promise.all([
+      this.prisma.otpChallenge.findFirst({ where: { phone }, orderBy: { createdAt: 'desc' } }),
+      this.prisma.otpChallenge.count({ where: { phone, createdAt: { gte: since } } }),
+      this.prisma.otpChallenge.count({ where: { ip, createdAt: { gte: since } } }),
+    ]);
+    const probeAt = this.latestProbe(`phone:${phone}`);
+    const dbAt = latest ? latest.createdAt.getTime() : null;
+    const lastSentAt = dbAt === null && probeAt === null ? null : Math.max(dbAt ?? 0, probeAt ?? 0);
+    return decideSend({
+      lastSentAt,
+      phoneSends: phoneSends + this.probeCount(`phone:${phone}`, now.getTime()),
+      ipSends: ipSends + this.probeCount(`ip:${ip}`, now.getTime()),
+      now: now.getTime(),
+    });
+  }
+
+  private probeCount(key: string, now: number): number {
+    const recent = withinWindow(this.probes.get(key) ?? [], now, OTP_SEND_WINDOW_MS);
+    this.probes.set(key, recent);
+    return recent.length;
+  }
+
+  private markProbe(key: string, now: number): void {
+    const recent = withinWindow(this.probes.get(key) ?? [], now, OTP_SEND_WINDOW_MS);
+    recent.push(now);
+    this.probes.set(key, recent);
+  }
+
+  private latestProbe(key: string): number | null {
+    const times = this.probes.get(key);
+    if (!times || times.length === 0) {
+      return null;
+    }
+    return times[times.length - 1] ?? null;
+  }
+}
+
+function view(rider: RiderView): RiderView {
+  return { id: rider.id, name: rider.name, phone: rider.phone };
+}
+
+function validDevice(value: string): boolean {
+  return value.trim().length >= 8 && value.trim().length <= 64;
+}
+
+function sendError(reason: 'cooldown' | 'phone' | 'ip'): HttpException {
+  if (reason === 'cooldown') {
+    return new HttpException('Wait a minute before asking for another code', 429);
+  }
+  return new HttpException('Too many codes. Try again later.', 429);
+}
+
+function verifyError(reason: 'missing' | 'expired' | 'locked' | 'mismatch'): UnauthorizedException {
+  if (reason === 'expired') {
+    return new UnauthorizedException('This code has expired');
+  }
+  if (reason === 'locked') {
+    return new UnauthorizedException('Too many attempts. Ask for a new code.');
+  }
+  return new UnauthorizedException('The code is not valid');
+}

@@ -405,6 +405,9 @@ model Rider {
   locations    RiderLocation[]
   devices      RiderDevice[]
   deviceTokens DeviceToken[]
+  sessions     RiderSession[]
+  loadOuts     LoadOut[]
+  reports      RiderReport[]
 }
 
 model Route {
@@ -417,6 +420,7 @@ model Route {
   stops     RouteStop[]
   deliveries Delivery[]
   manifest  Manifest?
+  loadOut   LoadOut?
 }
 
 model RouteStop {
@@ -1038,6 +1042,45 @@ model RiderDevice {
   rider     Rider    @relation(fields: [riderId], references: [id])
 
   @@unique([riderId, deviceId])
+}
+
+model RiderSession {
+  id           String    @id
+  riderId      String
+  tokenHash    String    @unique
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  replacedById String?
+  createdAt    DateTime  @default(now())
+  rider        Rider     @relation(fields: [riderId], references: [id], onDelete: Cascade)
+
+  @@index([riderId])
+}
+
+model LoadOut {
+  id          String   @id @default(cuid())
+  routeId     String   @unique
+  riderId     String
+  counts      Json
+  confirmedAt DateTime @default(now())
+  route       Route    @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  rider       Rider    @relation(fields: [riderId], references: [id])
+}
+
+enum RiderReportKind {
+  ISSUE
+  EMERGENCY
+}
+
+model RiderReport {
+  id        String          @id @default(cuid())
+  riderId   String
+  kind      RiderReportKind
+  body      String
+  createdAt DateTime        @default(now())
+  rider     Rider           @relation(fields: [riderId], references: [id])
+
+  @@index([riderId, createdAt])
 }
 
 model Rating {

@@ -1,5 +1,6 @@
 import type {
   MapsProvider,
+  MaskProvider,
   PushProvider,
   SmsProvider,
   StorageProvider,
@@ -86,6 +87,27 @@ export class FakeStorageProvider implements StorageProvider {
   async signedUrl(key: string): Promise<string> {
     console.info(`[storage] url ${key}`);
     return `memory://${key}`;
+  }
+}
+
+export const MASKED_NUMBER = '+922100000000';
+
+export class FakeMaskProvider implements MaskProvider {
+  readonly name = 'fake';
+  readonly calls: { from: string; to: string }[] = [];
+
+  async mask(input: { from: string; to: string }): Promise<{ number: string }> {
+    this.calls.push(input);
+    console.info(`[mask] ${input.from}`);
+    return { number: MASKED_NUMBER };
+  }
+}
+
+export class LiveMaskProvider implements MaskProvider {
+  readonly name = 'live';
+
+  mask(): Promise<{ number: string }> {
+    return Promise.reject(new Error('not configured'));
   }
 }
 

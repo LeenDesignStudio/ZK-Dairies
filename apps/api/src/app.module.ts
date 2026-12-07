@@ -13,6 +13,8 @@ import { MeModule } from './me/me.module.js';
 import { ProvidersModule } from './providers/providers.module.js';
 import { ReconciliationModule } from './reconciliation/reconciliation.module.js';
 import { ReportsModule } from './reports/reports.module.js';
+import { RiderAuthModule } from './rider-auth/rider-auth.module.js';
+import { RunModule } from './run/run.module.js';
 import { RewardsModule } from './rewards/rewards.module.js';
 import { RolesModule } from './roles/roles.module.js';
 import { ScheduleModule } from './schedule/schedule.module.js';
@@ -39,6 +41,8 @@ loadEnv();
     TopUpModule,
     RewardsModule,
     MeModule,
+    RiderAuthModule,
+    RunModule,
     WhatsAppModule,
     CustomersModule,
     ScheduleModule,

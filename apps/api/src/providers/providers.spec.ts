@@ -10,6 +10,7 @@ const fakeEnv = {
   STORAGE_PROVIDER: 'fake' as const,
   PUSH_PROVIDER: 'fake' as const,
   PAYMENTS_PROVIDER: 'fake' as const,
+  MASK_PROVIDER: 'fake' as const,
   PAYMENTS_RETURN_URL: 'http://localhost:8081/wallet',
 };
 
@@ -46,8 +47,10 @@ describe('providers', () => {
       STORAGE_PROVIDER: 's3',
       PUSH_PROVIDER: 'gateway',
       PAYMENTS_PROVIDER: 'live',
+      MASK_PROVIDER: 'live',
       PAYMENTS_RETURN_URL: 'http://localhost:8081/wallet',
     });
+    await expect(providers.mask.mask({ from: '+923001110001', to: '+923009990000' })).rejects.toThrow('not configured');
     await expect(providers.whatsapp.sendText({ to: '+92300', body: 'hi' })).rejects.toThrow(
       'not configured',
     );

@@ -10,6 +10,9 @@ describe('request limits', () => {
     expect(limitGroup('POST', '/auth/otp/refresh')).toBe('auth');
     expect(limitGroup('POST', '/auth/customer/deletion')).toBe('auth');
     expect(limitGroup('POST', '/auth/onboard')).toBe('auth');
+    expect(limitGroup('POST', '/auth/rider/otp')).toBe('auth');
+    expect(limitGroup('POST', '/auth/rider/otp/verify')).toBe('auth');
+    expect(limitGroup('POST', '/auth/rider/refresh')).toBe('auth');
     expect(limitGroup('GET', '/auth/me')).toBeNull();
     expect(limitGroup('GET', '/auth/customer')).toBeNull();
     expect(limitGroup('POST', '/webhooks/whatsapp')).toBe('webhook');

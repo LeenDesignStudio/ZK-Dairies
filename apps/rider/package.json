@@ -6,9 +6,9 @@
   "scripts": {
     "start": "expo start",
     "build": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint -c ../../eslint.config.mjs app app.config.ts",
+    "lint": "eslint -c ../../eslint.config.mjs app src app.config.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run"
   },
   "dependencies": {
     "@zk/i18n": "workspace:*",
@@ -16,9 +16,14 @@
     "@zk/shared": "workspace:*",
     "expo": "~58.1.1",
     "expo-constants": "~58.0.16",
+    "expo-image-picker": "^58.0.10",
     "expo-linking": "~58.0.17",
+    "expo-location": "^58.0.24",
     "expo-router": "~58.0.34",
+    "expo-secure-store": "^58.0.3",
+    "expo-sqlite": "^58.0.18",
     "expo-status-bar": "~58.0.5",
+    "expo-task-manager": "^58.0.15",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.1",

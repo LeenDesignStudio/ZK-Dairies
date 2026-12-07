@@ -209,6 +209,14 @@ describe('AuthService', () => {
       .setExpirationTime('15m')
       .sign(new TextEncoder().encode(process.env.JWT_ACCESS_SECRET));
     await expect(ctx.service.authenticate(`Bearer ${customerToken}`)).rejects.toThrow(/Sign in required/);
+    const riderToken = await new SignJWT({})
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(ctx.user.id)
+      .setAudience('rider')
+      .setIssuedAt(Math.floor(ctx.now.getTime() / 1000))
+      .setExpirationTime('15m')
+      .sign(new TextEncoder().encode(process.env.JWT_ACCESS_SECRET));
+    await expect(ctx.service.authenticate(`Bearer ${riderToken}`)).rejects.toThrow(/Sign in required/);
   });
 
   it('rejects a reused refresh token and revokes the replacement', async () => {

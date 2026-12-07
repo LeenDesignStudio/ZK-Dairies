@@ -1,15 +1,17 @@
 import type { Env } from '../env.js';
 import {
   FakeMapsProvider,
+  FakeMaskProvider,
   FakePushProvider,
   FakeSmsProvider,
   FakeStorageProvider,
   FakeWhatsAppProvider,
+  LiveMaskProvider,
 } from './fake.js';
 import { MetaWhatsAppProvider } from './meta-whatsapp.js';
 import { createPaymentGateways, type PaymentGatewaySet } from './payment-gateway.js';
 import { GatewayPushProvider, GatewaySmsProvider, GoogleMapsProvider, S3StorageProvider } from './real.js';
-import type { MapsProvider, PushProvider, SmsProvider, StorageProvider, WhatsAppProvider } from './types.js';
+import type { MapsProvider, MaskProvider, PushProvider, SmsProvider, StorageProvider, WhatsAppProvider } from './types.js';
 
 export type ProviderSet = {
   whatsapp: WhatsAppProvider;
@@ -18,6 +20,7 @@ export type ProviderSet = {
   storage: StorageProvider;
   push: PushProvider;
   payments: PaymentGatewaySet;
+  mask: MaskProvider;
 };
 
 export function createProviders(
@@ -29,6 +32,7 @@ export function createProviders(
     | 'STORAGE_PROVIDER'
     | 'PUSH_PROVIDER'
     | 'PAYMENTS_PROVIDER'
+    | 'MASK_PROVIDER'
     | 'PAYMENTS_RETURN_URL'
     | 'JAZZCASH_MERCHANT_ID'
     | 'JAZZCASH_INTEGRITY_SALT'
@@ -57,9 +61,10 @@ export function createProviders(
   const maps = env.MAPS_PROVIDER === 'google' ? new GoogleMapsProvider() : new FakeMapsProvider();
   const storage = env.STORAGE_PROVIDER === 's3' ? new S3StorageProvider() : new FakeStorageProvider();
   const push = env.PUSH_PROVIDER === 'gateway' ? new GatewayPushProvider() : new FakePushProvider();
+  const mask = env.MASK_PROVIDER === 'live' ? new LiveMaskProvider() : new FakeMaskProvider();
   const payments = createPaymentGateways(env);
   console.info(
-    `Providers: whatsapp=${whatsapp.name} sms=${sms.name} maps=${maps.name} storage=${storage.name} push=${push.name} payments=${env.PAYMENTS_PROVIDER}`,
+    `Providers: whatsapp=${whatsapp.name} sms=${sms.name} maps=${maps.name} storage=${storage.name} push=${push.name} payments=${env.PAYMENTS_PROVIDER} mask=${mask.name}`,
   );
-  return { whatsapp, sms, maps, storage, push, payments };
+  return { whatsapp, sms, maps, storage, push, payments, mask };
 }

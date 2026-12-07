@@ -53,7 +53,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 
 ### Stage 3: Rider app, operations console and notifications (Days 16–22)
 
-- [ ] Step 8.1: Rider app
+- [x] Step 8.1: Rider app
 - [ ] Step 8.2: Operations and admin console additions
 - [ ] Step 8.3: Notifications and engagement
 
@@ -252,6 +252,15 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - The last successful read stays on the device. A dropped connection shows that copy. A refused request does not.
 - `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 
+### Step 8.1
+- A rider signs in with the phone on their account. A new device waits until dispatch approves it. After that, the same code opens the shift.
+- Home shows today's deliveries, misses, on-time count, rating, cash collected, and cash handed over. The rider starts and ends the shift, confirms the load, hands over cash, and reports an issue or an emergency.
+- Today's route lists the stops in order. Each address opens a map link. The stop shows the customer, address, instructions, and quantity. Delivery proof is a photo, a signature, or a code texted to the customer. A missed stop needs a reason, and a failed stop can be tried again.
+- Cash collected is recorded for a customer on today's route. Cash added to the wallet is credited once and a receipt goes to the customer.
+- Calling a customer uses a masked number. Location is explained on screen before the phone asks permission, and it is sent about every 45 seconds while the shift is open.
+- Actions that cannot reach the server stay on the phone and send when the connection returns. A conflict or a rejected action is dropped. A network or server failure stays and stops the rest of the queue.
+- `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -336,7 +345,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Customer access tokens are marked for the customer app, so they cannot open the staff dashboard. Existing staff tokens are unchanged. The refresh token comes back in the response so the app can store it. The dashboard still uses its cookie.
 - The code is not included in the API response. It is hashed with the refresh secret. The fake SMS provider keeps the text for tests. No live SMS gateway is configured.
 - Sign-in and deletion need the code, the customer session, and the data request tables. The rest of the Phase 2 tables are Step 6.2.
-- Rider sign-in is Step 8.1. This step only scaffolds the Android rider app.
+- Rider sign-in is in the rider app. The first version of the app was only the Android shell.
 - The bundle ids are placeholders. Apple and Google accounts are not set up. The staging and production API hosts in the customer build profiles are placeholders.
 - On the web build, tokens are kept in the browser store. Phones use the device secure store.
 - The mobile kit uses the brand purple. The dashboard stays the design blue.
@@ -360,3 +369,10 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - The web app asks for the PIN. A phone can confirm with the device biometric after that PIN has been saved on the device. A bank receipt can be chosen on the web. The phone build does not include a photo picker.
 - If the schedule cannot be refreshed while an account or subscription is saved, the error is logged and the save still stands. Weekly invoices still also bill delivered milk. Messages from the customer app API are English. Cashback and the referral amount are still zero until staff set them.
 - A rating is from 1 to 5. A device token belongs to a customer or a rider.
+- A rider's first device stays pending until someone with deliveries.write approves it. The approval screen is Step 8.2. The rider code is English. The cash receipt follows the customer's language.
+- No number-masking vendor is named. Live masking stays unconfigured. The fake number is +922100000000. There is no maps SDK and no road ETA. The route opens a map link for the address point.
+- Location is taken about every 45 seconds, and only while a shift is open. A ping closer than 30 seconds is not stored. The phone shows the location explanation before it asks permission. The web build records one check-in point and does not run a foreground service. Refusing location does not start the shift.
+- Offline actions are stored in SQLite on the phone. If that store cannot open, they stay in memory for the web build. A successful response, a conflict, and any other client rejection leave the queue. A dropped connection, a server error, or a sign-in failure stays and holds the later actions.
+- The load has to match the route before a stop can be delivered or marked missed. The miss reasons are nobody home, refused, wrong address, gate closed, and other. Trying a failed stop again does not move the wallet.
+- Cash added to a wallet is credited once. That same amount is added to the day's cash collection. Handing cash over does not close the day. Weekly invoices still also bill delivered milk.
+- An issue or an emergency is stored for staff. It is not a customer ticket. The staff list of those reports is Step 8.2.

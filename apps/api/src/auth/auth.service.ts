@@ -154,7 +154,7 @@ export class AuthService {
         throw new Error('missing subject');
       }
       const audience = payload.aud;
-      if (audience === 'customer' || (Array.isArray(audience) && audience.includes('customer'))) {
+      if (blockedAudience(audience)) {
         throw new UnauthorizedException('Sign in required');
       }
       userId = payload.sub;
@@ -292,4 +292,9 @@ export class AuthService {
     }
     return [...granted];
   }
+}
+
+function blockedAudience(audience: unknown): boolean {
+  const values = Array.isArray(audience) ? audience : [audience];
+  return values.includes('customer') || values.includes('rider');
 }

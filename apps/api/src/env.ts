@@ -65,6 +65,7 @@ const envSchema = z.object({
   STORAGE_PROVIDER: z.enum(['fake', 's3']).default('fake'),
   PUSH_PROVIDER: z.enum(['fake', 'gateway']).default('fake'),
   PAYMENTS_PROVIDER: z.enum(['fake', 'live']).default('fake'),
+  MASK_PROVIDER: z.enum(['fake', 'live']).default('fake'),
   PAYMENTS_RETURN_URL: z.string().url().default('http://localhost:8081/wallet'),
   JAZZCASH_MERCHANT_ID: optionalText,
   JAZZCASH_INTEGRITY_SALT: optionalText,

@@ -13,7 +13,17 @@ const config: ExpoConfig = {
   userInterfaceStyle: 'light',
   android: { package: id },
   ios: { bundleIdentifier: id },
-  plugins: ['expo-router'],
+  plugins: [
+    'expo-router',
+    [
+      'expo-location',
+      {
+        locationWhenInUsePermission:
+          'ZK Rider collects location during a shift so dispatch can see the route. Location stops when the shift ends.',
+        isAndroidForegroundServiceEnabled: true,
+      },
+    ],
+  ],
   experiments: { typedRoutes: false },
   extra: {
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3001',

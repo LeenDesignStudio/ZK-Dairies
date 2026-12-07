@@ -10,6 +10,9 @@ const AUTH_POSTS = new Set([
   '/auth/otp/refresh',
   '/auth/customer/deletion',
   '/auth/onboard',
+  '/auth/rider/otp',
+  '/auth/rider/otp/verify',
+  '/auth/rider/refresh',
 ]);
 
 export function limitGroup(method: string, path: string): 'auth' | 'webhook' | null {

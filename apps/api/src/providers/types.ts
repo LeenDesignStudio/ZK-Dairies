@@ -59,3 +59,9 @@ export interface PushProvider {
   readonly name: string;
   send(input: { token: string; title: string; body: string }): Promise<{ id: string }>;
 }
+
+/** A proxy number the rider dials. The customer's number is not returned. */
+export interface MaskProvider {
+  readonly name: string;
+  mask(input: { from: string; to: string }): Promise<{ number: string }>;
+}
