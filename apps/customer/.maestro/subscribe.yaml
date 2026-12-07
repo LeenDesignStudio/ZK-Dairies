@@ -1,0 +1,24 @@
+appId: pk.zkpremier.customer.dev
+---
+- launchApp:
+    clearState: true
+- tapOn: "Start a subscription"
+- assertVisible: "Tell us your name, address, and when to start."
+- tapOn:
+    id: "Name"
+- inputText: ${NAME}
+- tapOn:
+    id: "Phone number"
+- inputText: ${NEW_PHONE}
+- tapOn:
+    id: "Address"
+- inputText: "House 12, DHA, Lahore"
+- tapOn:
+    id: "Map latitude"
+- inputText: ${LAT}
+- tapOn:
+    id: "Map longitude"
+- inputText: ${LNG}
+- tapOn: "Check area"
+- tapOn: "Save"
+- assertVisible: "Enter the phone number on your milk subscription."

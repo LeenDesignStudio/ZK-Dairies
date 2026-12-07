@@ -1,0 +1,13 @@
+appId: pk.zkpremier.customer.dev
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: "Phone number"
+- inputText: ${PHONE}
+- tapOn: "Send code"
+- tapOn:
+    id: "Code"
+- inputText: ${CODE}
+- tapOn: "Verify"
+- assertVisible: "Today's delivery"

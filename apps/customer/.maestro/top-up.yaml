@@ -1,0 +1,13 @@
+appId: pk.zkpremier.customer.dev
+---
+- runFlow: login.yaml
+- tapOn: "Wallet"
+- assertVisible: "Amount in rupees"
+- tapOn:
+    id: "Amount"
+- inputText: "500"
+- tapOn:
+    id: "PIN"
+- inputText: ${PIN}
+- tapOn: "JazzCash"
+- assertNotVisible: "That did not work"

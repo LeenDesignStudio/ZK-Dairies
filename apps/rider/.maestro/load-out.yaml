@@ -1,0 +1,6 @@
+appId: pk.zkpremier.rider.dev
+---
+- runFlow: login.yaml
+- tapOn: "Confirm load"
+- assertVisible: "Confirm load"
+- tapOn: "Save"

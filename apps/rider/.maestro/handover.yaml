@@ -1,0 +1,9 @@
+appId: pk.zkpremier.rider.dev
+---
+- runFlow: login.yaml
+- tapOn:
+    id: "Amount in rupees"
+- inputText: "10"
+- tapOn: "Hand over cash"
+- assertNotVisible: "Saved on this phone. It will send when the connection is back."
+- assertVisible: "Start shift"

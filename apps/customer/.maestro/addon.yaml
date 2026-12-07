@@ -1,0 +1,9 @@
+appId: pk.zkpremier.customer.dev
+---
+- runFlow: login.yaml
+- tapOn: "Order"
+- tapOn:
+    id: "PIN"
+- inputText: ${PIN}
+- tapOn: "Confirm with this phone"
+- assertVisible: "Orders"

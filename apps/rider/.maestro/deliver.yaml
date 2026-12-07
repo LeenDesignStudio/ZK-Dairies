@@ -1,0 +1,11 @@
+appId: pk.zkpremier.rider.dev
+---
+- runFlow: login.yaml
+- tapOn: "Today's route"
+- tapOn: ${STOP}
+- tapOn: "Customer code"
+- tapOn:
+    id: "Code"
+- inputText: ${STOP_CODE}
+- tapOn: "^Delivered$"
+- assertNotVisible: "Saved on this phone. It will send when the connection is back."

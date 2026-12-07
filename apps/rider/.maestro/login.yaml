@@ -1,0 +1,13 @@
+appId: pk.zkpremier.rider.dev
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: "Phone"
+- inputText: ${PHONE}
+- tapOn: "Send code"
+- tapOn:
+    id: "Code"
+- inputText: ${CODE}
+- tapOn: "Sign in"
+- assertVisible: "Start shift"

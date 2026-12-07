@@ -1,0 +1,14 @@
+appId: pk.zkpremier.rider.dev
+---
+- runFlow: login.yaml
+- setAirplaneMode:
+    enabled: true
+- tapOn:
+    id: "Amount in rupees"
+- inputText: "10"
+- tapOn: "Hand over cash"
+- assertVisible: "Saved on this phone. It will send when the connection is back."
+- setAirplaneMode:
+    enabled: false
+- launchApp
+- assertVisible: "Start shift"

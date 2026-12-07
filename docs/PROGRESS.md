@@ -61,7 +61,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 
 - [x] Step 9.1: Reporting and analytics
 - [x] Step 9.2: Security, privacy and reliability
-- [ ] Step 9.3: Quality assurance
+- [x] Step 9.3: Quality assurance
 
 ### Stage 5: UAT, app store submission and go-live (Days 28–30)
 
@@ -309,6 +309,13 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 - The security screen was checked in the browser while signed in as Super Admin. Security is in the settings list. Data requests showed nothing waiting. Two staff sessions were listed, each with Revoke. Customer phones on the customers page still showed as normal numbers. The primary button stayed blue.
 
+### Step 9.3
+- Customer flows cover sign-in, a new subscription, a JazzCash top-up, an add-on order, tracking, and a rating. Rider flows cover sign-in, the shift and location explanation, load-out, delivery with a customer code, a failed stop, offline handover, and an online handover.
+- The morning script opens 5,000 customer home screens and keeps 100 riders posting location every 45 seconds for 30 minutes. A short run only reads the product list.
+- `docs/UAT_PHASE2.md` lists each Phase 2 deliverable, the device matrix, and a sign-off line. It is not signed.
+- Text fields on the phone apps expose their label to the test runner. The words on screen are unchanged.
+- `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed. The new load and flow checks passed.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -446,4 +453,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Nested `phone` and `text` keys inside stored JSON are sealed and opened again when the API reads them. Other keys in a WhatsApp flow payload stay as the customer typed them.
 - The plan does not set a recovery-time target. Backups are daily, so the recovery point is the last successful day. Staging and production are reached only through nginx on TLS. The API port is not published on the host. The field-encryption key has to be restored with the other secrets.
 - `pnpm audit --audit-level high` reports a pre-existing high advisory in `effect` (pulled in by Prisma): GHSA-7589-6fvf-x4pw, patched in 3.22.1. This step does not upgrade Prisma. CI runs the secret scan and does not fail the build on that advisory.
+- Maestro is not installed here, and there is no phone emulator. The flows were not walked on a device. The file list and the labels they tap are tested.
+- k6 is not installed. The 30-minute run of 5,000 customers and 100 riders was not executed. A full run needs staging. This machine's database is in memory and cannot carry that load. The plan did not set a response-time target. The script marks the run failed when more than 1% of calls fail, or when 95% take longer than 800ms.
+- No handset was available. The device matrix in `docs/UAT_PHASE2.md` is blank. The client has not signed that checklist. JazzCash, Easypaisa, and card sandbox accounts are still not configured, so the top-up flow uses the fake gateway.
 - Weekly invoices still bill delivered milk.

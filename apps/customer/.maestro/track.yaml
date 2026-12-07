@@ -1,0 +1,5 @@
+appId: pk.zkpremier.customer.dev
+---
+- runFlow: login.yaml
+- tapOn: "Rider"
+- assertVisible: "Comment"

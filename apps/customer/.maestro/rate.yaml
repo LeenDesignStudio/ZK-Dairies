@@ -1,0 +1,14 @@
+appId: pk.zkpremier.customer.dev
+---
+- runFlow: login.yaml
+- tapOn: "Rider"
+- tapOn:
+    id: "Rate"
+- inputText: "5"
+- tapOn:
+    id: "Comment"
+- inputText: "On time"
+- tapOn:
+    text: "Rate"
+    index: 1
+- assertVisible: "Rate 5"

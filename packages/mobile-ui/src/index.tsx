@@ -48,6 +48,8 @@ export function Field({
         keyboardType={keyboard}
         secureTextEntry={secure}
         autoCapitalize="none"
+        testID={label}
+        accessibilityLabel={label}
         style={{
           fontSize: 22,
           color: '#0F1B2D',
