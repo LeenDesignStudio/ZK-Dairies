@@ -3,12 +3,23 @@ import { PrismaClient } from '@zk/db';
 import { businessDateIso } from '@zk/shared';
 import {
   aging,
+  cohortLines,
+  creditLines,
+  CREDIT_TYPES,
   deliveryLines,
+  demandLines,
+  methodTotals,
+  productSales,
   rangeBounds,
+  riderLines,
   stockLines,
   ticketLines,
+  walletBalances,
+  DEMAND_EXCLUDED,
+  type CohortStatus,
   type ReportName,
   type ReportTable,
+  type RiderStop,
 } from './metrics.js';
 
 export type TodayReport = {
@@ -95,7 +106,35 @@ export class ReportsService {
     if (name === 'stock') {
       return this.stock(bounds);
     }
-    return this.tickets(bounds);
+    if (name === 'tickets') {
+      return this.tickets(bounds);
+    }
+    if (name === 'wallets') {
+      return this.wallets(bounds);
+    }
+    if (name === 'topups') {
+      return this.topups(bounds);
+    }
+    if (name === 'credits') {
+      return this.credits(bounds);
+    }
+    if (name === 'cohorts') {
+      return this.cohorts(bounds);
+    }
+    if (name === 'demand') {
+      return this.demand(bounds);
+    }
+    if (name === 'performance') {
+      return this.performance(bounds);
+    }
+    if (name === 'products') {
+      return this.products(bounds);
+    }
+    if (name === 'collections') {
+      return this.collections(bounds);
+    }
+    const unseen: never = name;
+    return unseen;
   }
 
   private async deliveries(bounds: ReturnType<typeof rangeBounds>): Promise<ReportTable> {
@@ -307,4 +346,227 @@ export class ReportsService {
       rows: lines,
     };
   }
+
+  private async wallets(bounds: ReturnType<typeof rangeBounds>): Promise<ReportTable> {
+    const [wallets, grouped] = await Promise.all([
+      this.prisma.wallet.findMany({ select: { id: true } }),
+      this.prisma.ledgerEntry.groupBy({
+        by: ['walletId'],
+        where: { createdAt: { lt: bounds.end } },
+        _sum: { amount: true },
+      }),
+    ]);
+    const sums = new Map(grouped.map((row) => [row.walletId, row._sum.amount ?? 0]));
+    return {
+      columns: [
+        { key: 'kind', kind: 'text' },
+        { key: 'count', kind: 'number' },
+        { key: 'amount', kind: 'money' },
+      ],
+      rows: walletBalances(wallets.map((wallet) => ({ balance: sums.get(wallet.id) ?? 0 }))),
+    };
+  }
+
+  private async topups(bounds: ReturnType<typeof rangeBounds>): Promise<ReportTable> {
+    const grouped = await this.prisma.topUp.groupBy({
+      by: ['gateway'],
+      where: { status: 'CONFIRMED', updatedAt: { gte: bounds.start, lt: bounds.end } },
+      _count: { _all: true },
+      _sum: { amount: true },
+    });
+    return this.methods(methodTotals(grouped.map((row) => ({
+      method: row.gateway,
+      count: row._count._all,
+      amount: row._sum.amount ?? 0,
+    }))));
+  }
+
+  private async credits(bounds: ReturnType<typeof rangeBounds>): Promise<ReportTable> {
+    const grouped = await this.prisma.ledgerEntry.groupBy({
+      by: ['type'],
+      where: { type: { in: [...CREDIT_TYPES] }, createdAt: { gte: bounds.start, lt: bounds.end } },
+      _count: { _all: true },
+      _sum: { amount: true },
+    });
+    return {
+      columns: [
+        { key: 'type', kind: 'text' },
+        { key: 'count', kind: 'number' },
+        { key: 'amount', kind: 'money' },
+      ],
+      rows: creditLines(grouped.map((row) => ({ type: row.type, count: row._count._all, amount: row._sum.amount ?? 0 }))),
+    };
+  }
+
+  private async cohorts(bounds: ReturnType<typeof rangeBounds>): Promise<ReportTable> {
+    const subscriptions = await this.prisma.subscription.findMany({
+      where: { startDate: { gte: bounds.fromDate, lte: bounds.toDate } },
+      select: { startDate: true, status: true },
+    });
+    return {
+      columns: [
+        { key: 'cohort', kind: 'text' },
+        { key: 'started', kind: 'number' },
+        { key: 'active', kind: 'number' },
+        { key: 'cancelled', kind: 'number' },
+        { key: 'retained', kind: 'number' },
+      ],
+      rows: cohortLines(subscriptions.flatMap((row) => {
+        if (!isCohortStatus(row.status)) {
+          return [];
+        }
+        return [{ month: isoDate(row.startDate).slice(0, 7), status: row.status }];
+      })),
+    };
+  }
+
+  private async demand(bounds: ReturnType<typeof rangeBounds>): Promise<ReportTable> {
+    const [grouped, zones] = await Promise.all([
+      this.prisma.delivery.groupBy({
+        by: ['zoneId', 'slot', 'status'],
+        where: { date: { gte: bounds.fromDate, lte: bounds.toDate }, status: { not: DEMAND_EXCLUDED } },
+        _sum: { qty: true },
+      }),
+      this.prisma.zone.findMany({ select: { id: true, name: true } }),
+    ]);
+    const names = new Map(zones.map((zone) => [zone.id, zone.name]));
+    return {
+      columns: [
+        { key: 'zone', kind: 'text' },
+        { key: 'slot', kind: 'text' },
+        { key: 'demand', kind: 'number' },
+        { key: 'delivered', kind: 'number' },
+      ],
+      rows: demandLines(grouped.map((row) => {
+        const qty = row._sum.qty ?? 0;
+        return {
+          zone: names.get(row.zoneId) ?? row.zoneId,
+          slot: row.slot,
+          qty,
+          delivered: row.status === 'DELIVERED' ? qty : 0,
+        };
+      })),
+    };
+  }
+
+  private async performance(bounds: ReturnType<typeof rangeBounds>): Promise<ReportTable> {
+    const stops = await this.prisma.delivery.findMany({
+      where: {
+        date: { gte: bounds.fromDate, lte: bounds.toDate },
+        riderId: { not: null },
+        status: { in: ['DELIVERED', 'FAILED', 'MISSED'] },
+      },
+      select: {
+        status: true,
+        slot: true,
+        date: true,
+        updatedAt: true,
+        rider: { select: { name: true } },
+        proof: { select: { createdAt: true } },
+        rating: { select: { stars: true } },
+      },
+    });
+    return {
+      columns: [
+        { key: 'rider', kind: 'text' },
+        { key: 'completed', kind: 'number' },
+        { key: 'onTime', kind: 'number' },
+        { key: 'rating', kind: 'number' },
+        { key: 'minutes', kind: 'number' },
+      ],
+      rows: riderLines(stops.flatMap((stop): RiderStop[] => {
+        if (stop.rider === null || !isStopStatus(stop.status)) {
+          return [];
+        }
+        const completedAt = stop.proof?.createdAt ?? (stop.status === 'DELIVERED' ? stop.updatedAt : null);
+        return [{
+          rider: stop.rider.name,
+          status: stop.status,
+          slot: stop.slot,
+          date: isoDate(stop.date),
+          completedAt: completedAt === null ? null : completedAt.toISOString(),
+          stars: stop.rating?.stars ?? null,
+        }];
+      })),
+    };
+  }
+
+  private async products(bounds: ReturnType<typeof rangeBounds>): Promise<ReportTable> {
+    const [invoices, orders] = await Promise.all([
+      this.prisma.invoiceLine.findMany({
+        where: {
+          invoice: {
+            kind: 'INVOICE',
+            status: { in: ['ISSUED', 'PAID'] },
+            issuedAt: { gte: bounds.start, lt: bounds.end },
+          },
+        },
+        select: { qty: true, amount: true, description: true, product: { select: { name: true, addon: true } } },
+      }),
+      this.prisma.orderLine.findMany({
+        where: {
+          order: {
+            status: { in: ['CONFIRMED', 'FULFILLED'] },
+            date: { gte: bounds.fromDate, lte: bounds.toDate },
+          },
+        },
+        select: { qty: true, amount: true, product: { select: { name: true, addon: true } } },
+      }),
+    ]);
+    return {
+      columns: [
+        { key: 'product', kind: 'text' },
+        { key: 'addon', kind: 'text' },
+        { key: 'qty', kind: 'number' },
+        { key: 'amount', kind: 'money' },
+      ],
+      rows: productSales([
+        ...invoices.map((line) => ({
+          product: line.product?.name ?? line.description,
+          addon: line.product?.addon ?? false,
+          qty: line.qty,
+          amount: line.amount,
+        })),
+        ...orders.map((line) => ({
+          product: line.product.name,
+          addon: line.product.addon,
+          qty: line.qty,
+          amount: line.amount,
+        })),
+      ]),
+    };
+  }
+
+  private async collections(bounds: ReturnType<typeof rangeBounds>): Promise<ReportTable> {
+    const grouped = await this.prisma.payment.groupBy({
+      by: ['method'],
+      where: { status: 'CONFIRMED', createdAt: { gte: bounds.start, lt: bounds.end } },
+      _count: { _all: true },
+      _sum: { amount: true },
+    });
+    return this.methods(methodTotals(grouped.map((row) => ({
+      method: row.method,
+      count: row._count._all,
+      amount: row._sum.amount ?? 0,
+    }))));
+  }
+
+  private methods(rows: { method: string; count: number; amount: number }[]): ReportTable {
+    return {
+      columns: [
+        { key: 'method', kind: 'text' },
+        { key: 'count', kind: 'number' },
+        { key: 'amount', kind: 'money' },
+      ],
+      rows,
+    };
+  }
+}
+
+function isCohortStatus(status: string): status is CohortStatus {
+  return status === 'ACTIVE' || status === 'PAUSED' || status === 'CANCELLED';
+}
+
+function isStopStatus(status: string): status is RiderStop['status'] {
+  return status === 'DELIVERED' || status === 'FAILED' || status === 'MISSED';
 }

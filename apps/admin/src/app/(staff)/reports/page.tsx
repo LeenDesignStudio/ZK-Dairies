@@ -11,7 +11,7 @@ import { messageFrom, useSession } from '@/lib/session';
 
 type Column = { key: string; kind: 'text' | 'money' | 'number' };
 type Table = { columns: Column[]; rows: Record<string, string | number | null>[] };
-const REPORTS = ['deliveries', 'subscribers', 'revenue', 'aging', 'reconciliation', 'stock', 'tickets'] as const;
+const REPORTS = ['deliveries', 'subscribers', 'revenue', 'aging', 'reconciliation', 'stock', 'tickets', 'wallets', 'topups', 'credits', 'cohorts', 'demand', 'performance', 'products', 'collections'] as const;
 type ReportName = (typeof REPORTS)[number];
 
 const REPORT_KEYS: Record<ReportName, MessageKey> = {
@@ -22,6 +22,14 @@ const REPORT_KEYS: Record<ReportName, MessageKey> = {
   reconciliation: 'admin.reports.reconciliation',
   stock: 'admin.reports.stock',
   tickets: 'admin.reports.tickets',
+  wallets: 'admin.reports.wallets',
+  topups: 'admin.reports.topups',
+  credits: 'admin.reports.credits',
+  cohorts: 'admin.reports.cohorts',
+  demand: 'admin.reports.demand',
+  performance: 'admin.reports.performance',
+  products: 'admin.reports.products',
+  collections: 'admin.reports.collections',
 };
 
 const COLUMN_KEYS: Record<string, MessageKey> = {
@@ -50,6 +58,20 @@ const COLUMN_KEYS: Record<string, MessageKey> = {
   opened: 'admin.reports.col.opened',
   resolved: 'admin.reports.col.resolved',
   hours: 'admin.reports.col.hours',
+  kind: 'admin.reports.col.kind',
+  method: 'admin.reports.col.method',
+  type: 'admin.reports.col.type',
+  cohort: 'admin.reports.col.cohort',
+  started: 'admin.reports.col.started',
+  active: 'admin.reports.col.active',
+  cancelled: 'admin.reports.col.cancelled',
+  retained: 'admin.reports.col.retained',
+  demand: 'admin.reports.col.demand',
+  onTime: 'admin.reports.col.onTime',
+  rating: 'admin.reports.col.rating',
+  minutes: 'admin.reports.col.minutes',
+  addon: 'admin.reports.col.addon',
+  qty: 'admin.reports.col.qty',
 };
 
 const METRIC_KEYS: Record<string, MessageKey> = {
@@ -64,6 +86,27 @@ const METRIC_KEYS: Record<string, MessageKey> = {
 const CLOSED_KEYS: Record<string, MessageKey> = {
   yes: 'admin.reports.yes',
   no: 'admin.reports.no',
+};
+
+const VALUE_KEYS: Record<string, MessageKey> = {
+  positive: 'admin.reports.value.positive',
+  negative: 'admin.reports.value.negative',
+  zero: 'admin.reports.value.zero',
+  CREDIT: 'admin.reports.value.credit',
+  REFUND: 'admin.reports.value.refund',
+  PROMO: 'admin.reports.value.promo',
+  REFERRAL: 'admin.reports.value.referral',
+  CASHBACK: 'admin.reports.value.cashback',
+  LOYALTY: 'admin.reports.value.loyalty',
+  DEPOSIT: 'admin.reports.value.deposit',
+  ADJUSTMENT: 'admin.reports.value.adjustment',
+  CASH: 'admin.reports.value.cash',
+  BANK_TRANSFER: 'admin.reports.value.bank',
+  OTHER: 'admin.reports.value.other',
+  jazzcash: 'admin.reports.value.jazzcash',
+  easypaisa: 'admin.reports.value.easypaisa',
+  card: 'admin.reports.value.card',
+  bank: 'admin.reports.value.bank',
 };
 
 const inputClass = 'mt-1 h-9 w-full rounded-md border bg-background px-3';
@@ -107,14 +150,18 @@ export default function ReportsPage() {
       const key = label(METRIC_KEYS, value);
       return key ? t(key) : value;
     }
-    if (column.key === 'closed' && typeof value === 'string') {
+    if ((column.key === 'closed' || column.key === 'addon') && typeof value === 'string') {
       const key = label(CLOSED_KEYS, value);
+      return key ? t(key) : value;
+    }
+    if ((column.key === 'kind' || column.key === 'type' || column.key === 'method') && typeof value === 'string') {
+      const key = label(VALUE_KEYS, value);
       return key ? t(key) : value;
     }
     return String(value);
   }
 
-  async function download(format: 'csv' | 'xlsx'): Promise<void> {
+  async function download(format: 'csv' | 'xlsx' | 'pdf'): Promise<void> {
     setError('');
     const response = await call(`/reports/${report}/export?from=${from}&to=${to}&format=${format}`);
     if (!response.ok) {
@@ -134,6 +181,7 @@ export default function ReportsPage() {
       <PageHeader title={t('admin.reports.title')}>
         <Button type="button" onClick={() => void download('csv')}>{t('admin.reports.csv')}</Button>
         <Button type="button" variant="outline" onClick={() => void download('xlsx')}>{t('admin.reports.xlsx')}</Button>
+        <Button type="button" variant="outline" onClick={() => void download('pdf')}>{t('admin.reports.pdf')}</Button>
       </PageHeader>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       <div className="grid gap-4 sm:grid-cols-3">

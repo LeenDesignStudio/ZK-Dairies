@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { ageBucket, aging, averageHours, deliveryLines, nextDay, rangeBounds, spanDays, stockLines, ticketLines } from './metrics.js';
+import {
+  ageBucket,
+  aging,
+  averageHours,
+  cohortLines,
+  creditLines,
+  deliveryLines,
+  deliveredOnTime,
+  demandLines,
+  methodTotals,
+  nextDay,
+  productSales,
+  rangeBounds,
+  riderLines,
+  spanDays,
+  stockLines,
+  ticketLines,
+  walletBalances,
+} from './metrics.js';
 
 describe('report metrics', () => {
   it('counts delivered, failed and missed stops for each zone, slot and rider', () => {
@@ -79,5 +97,80 @@ describe('report metrics', () => {
     expect(performance.now() - started).toBeLessThan(200);
     expect(lines).toHaveLength(40);
     expect(lines.reduce((sum, line) => sum + line.delivered, 0)).toBe(10_000);
+  });
+
+  it('splits wallet balances into credit, debit and zero', () => {
+    expect(walletBalances([{ balance: 100 }, { balance: -40 }, { balance: 0 }])).toEqual([
+      { kind: 'positive', count: 1, amount: 100 },
+      { kind: 'negative', count: 1, amount: -40 },
+      { kind: 'zero', count: 1, amount: 0 },
+    ]);
+  });
+
+  it('keeps a zero credit type and ignores a top-up', () => {
+    expect(creditLines([{ type: 'REFUND', count: 2, amount: 500 }, { type: 'TOPUP', count: 9, amount: 900 }])).toEqual([
+      { type: 'CREDIT', count: 0, amount: 0 },
+      { type: 'REFUND', count: 2, amount: 500 },
+      { type: 'PROMO', count: 0, amount: 0 },
+      { type: 'REFERRAL', count: 0, amount: 0 },
+      { type: 'CASHBACK', count: 0, amount: 0 },
+      { type: 'LOYALTY', count: 0, amount: 0 },
+      { type: 'DEPOSIT', count: 0, amount: 0 },
+      { type: 'ADJUSTMENT', count: 0, amount: 0 },
+    ]);
+  });
+
+  it('sorts methods and adds amounts that share a name', () => {
+    expect(methodTotals([
+      { method: 'card', count: 1, amount: 100 },
+      { method: 'cash', count: 1, amount: 50 },
+      { method: 'card', count: 1, amount: 25 },
+    ])).toEqual([
+      { method: 'card', count: 2, amount: 125 },
+      { method: 'cash', count: 1, amount: 50 },
+    ]);
+  });
+
+  it('counts a paused subscription as started and not retained', () => {
+    expect(cohortLines([
+      { month: '2026-12', status: 'ACTIVE' },
+      { month: '2026-12', status: 'PAUSED' },
+      { month: '2026-12', status: 'CANCELLED' },
+      { month: '2026-11', status: 'ACTIVE' },
+    ])).toEqual([
+      { cohort: '2026-11', started: 1, active: 1, cancelled: 0, retained: 100 },
+      { cohort: '2026-12', started: 3, active: 1, cancelled: 1, retained: 33.3 },
+    ]);
+  });
+
+  it('adds demand and delivered quantity for one zone and slot', () => {
+    expect(demandLines([
+      { zone: 'DHA', slot: 'MORNING', qty: 4, delivered: 0 },
+      { zone: 'DHA', slot: 'MORNING', qty: 3, delivered: 3 },
+    ])).toEqual([{ zone: 'DHA', slot: 'MORNING', demand: 7, delivered: 3 }]);
+  });
+
+  it('treats 12:00 and the next morning as late, and a missing time as not on time', () => {
+    expect(deliveredOnTime('MORNING', '2026-12-07T06:59:00.000Z', '2026-12-07')).toBe(true);
+    expect(deliveredOnTime('MORNING', '2026-12-07T07:00:00.000Z', '2026-12-07')).toBe(false);
+    expect(deliveredOnTime('EVENING', '2026-12-07T15:59:00.000Z', '2026-12-07')).toBe(true);
+    expect(deliveredOnTime('EVENING', '2026-12-07T16:00:00.000Z', '2026-12-07')).toBe(false);
+    expect(deliveredOnTime('MORNING', '2026-12-08T06:00:00.000Z', '2026-12-07')).toBe(false);
+    expect(riderLines([
+      { rider: 'Ali', status: 'DELIVERED', slot: 'MORNING', date: '2026-12-07', completedAt: '2026-12-07T06:30:00.000Z', stars: 5 },
+      { rider: 'Ali', status: 'DELIVERED', slot: 'MORNING', date: '2026-12-07', completedAt: null, stars: 3 },
+      { rider: 'Ali', status: 'FAILED', slot: 'MORNING', date: '2026-12-07', completedAt: null, stars: null },
+    ])).toEqual([{ rider: 'Ali', completed: 2, onTime: 50, rating: 4, minutes: 690 }]);
+  });
+
+  it('adds invoice and order lines for the same product', () => {
+    expect(productSales([
+      { product: 'Full cream milk', addon: false, qty: 2, amount: 400 },
+      { product: 'Yogurt', addon: true, qty: 1, amount: 80 },
+      { product: 'Yogurt', addon: true, qty: 1, amount: 80 },
+    ])).toEqual([
+      { product: 'Full cream milk', addon: 'no', qty: 2, amount: 400 },
+      { product: 'Yogurt', addon: 'yes', qty: 2, amount: 160 },
+    ]);
   });
 });

@@ -59,7 +59,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 
 ### Stage 4: Reports, security and quality assurance (Days 23–27)
 
-- [ ] Step 9.1: Reporting and analytics
+- [x] Step 9.1: Reporting and analytics
 - [ ] Step 9.2: Security, privacy and reliability
 - [ ] Step 9.3: Quality assurance
 
@@ -286,6 +286,17 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 - The campaigns screen was checked in the browser. The quiet-hours line, Message, Win-back, and Referral, the segment list on a message, and Save staying off until a name and a message are filled were all there. Save stays blue. No campaign was saved, so no customer was messaged.
 
+### Step 9.1
+- Reports now include wallet balances, top-ups by method, credits and refunds, subscriber cohorts, demand by zone and slot, rider performance, product and add-on sales, and collections. Outstanding balances stay the existing aging report.
+- Each report keeps the date range. CSV and Excel stay. PDF is a third download.
+- Wallet balance is the ledger sum up to the end of the range, split into credit, debit, and zero.
+- A cohort is the month a subscription started. Retained is the share still active. A paused subscription counts as started and not retained.
+- Demand is quantity that was not skipped. Delivered is the quantity that arrived.
+- A morning stop is on time before 12:00 Karachi on the delivery date. An evening stop is on time before 21:00. The minute itself is late. The delivery time is minutes from midnight.
+- Product sales are issued and paid invoices plus confirmed or fulfilled orders. An add-on is marked on its own row.
+- `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+- The reports screen was checked in the browser. Wallet balances, subscribers, demand, and credits and refunds all loaded. Demand showed the scheduled quantity by zone and slot. Download PDF stayed on the page without an error.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -411,4 +422,9 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - A campaign message is the text staff type. It is not translated. A referral note adds the customer's existing code when they have one. It does not create a code. Win-back is paused subscriptions or inactive customers, not a segment. A segment message needs a segment. At most 500 customers.
 - The existing low-balance alert on the wallet still sends push and WhatsApp on its own. The weekly billing reminder still uses its WhatsApp template. Those were not folded into this service, so a customer is not notified twice.
 - The grey Phase 2 campaigns item is now the campaigns screen for anyone who can read support. There is no Phase 2 placeholder left in the sidebar.
+- A wallet balance is the ledger sum up to the end of the chosen range. It is split into credit, debit, and zero. A top-up is counted on the day it was confirmed, by gateway. Credits and refunds are credit, refund, promo, referral, cashback, loyalty, deposit, and adjustment. A top-up stays on the top-up report.
+- A cohort is the month a subscription started, and only months inside the range are listed. Retained is the share still active. A paused subscription is not retained.
+- Demand excludes a skipped stop. Morning is on time before 12:00 Asia/Karachi and evening before 21:00, on the delivery date. At 12:00 or 21:00 the stop is late. A delivered stop with no time is completed and not on time. Failed and missed stops stay out of that rate.
+- Product sales count issued and paid invoices and confirmed or fulfilled orders. A credit note is not subtracted. Collections are confirmed payments by method. Outstanding balances stay the aging report.
+- A PDF uses a standard font, so text outside Latin-1 becomes a question mark in that file. Excel and CSV keep the original text.
 - Weekly invoices still bill delivered milk.

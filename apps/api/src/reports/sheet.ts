@@ -105,6 +105,104 @@ const WORKBOOK_RELS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
 </Relationships>`;
 
+function pdfText(value: string): string {
+  let out = '';
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 63;
+    if (char === '\\' || char === '(' || char === ')') {
+      out += `\\${char}`;
+    } else if (code >= 32 && code <= 126) {
+      out += char;
+    } else {
+      out += '?';
+    }
+  }
+  return out;
+}
+
+function fit(value: string, width: number): string {
+  const limit = Math.max(1, Math.floor(width / 4.6));
+  return value.length <= limit ? value : `${value.slice(0, Math.max(0, limit - 3))}...`;
+}
+
+/** A text table. A standard font cannot draw Urdu, so those characters become a question mark. */
+export function toPdf(title: string, headers: readonly string[], rows: readonly (readonly string[])[]): Buffer {
+  const cols = Math.max(headers.length, 1);
+  const colWidth = (595 - 80) / cols;
+  const pages: string[] = [];
+  let commands: string[] = [];
+  let y = 0;
+
+  function openPage(): void {
+    if (commands.length > 0) {
+      pages.push(commands.join('\n'));
+    }
+    commands = ['BT', '/F1 12 Tf', `1 0 0 1 40 800 Tm (${pdfText(title)}) Tj`, 'ET'];
+    y = 776;
+  }
+
+  function draw(cells: readonly string[]): void {
+    if (y < 48) {
+      openPage();
+    }
+    const placed = cells.map((value, index) => {
+      const x = (40 + index * colWidth).toFixed(1);
+      return `1 0 0 1 ${x} ${y.toFixed(1)} Tm (${pdfText(fit(value, colWidth))}) Tj`;
+    });
+    commands.push('BT', '/F1 8 Tf', ...placed, 'ET');
+    y -= 14;
+  }
+
+  openPage();
+  draw(headers);
+  for (const row of rows) {
+    draw(row);
+  }
+  pages.push(commands.join('\n'));
+  return buildPdf(pages);
+}
+
+function buildPdf(pages: readonly string[]): Buffer {
+  const objects: { id: number; body: string }[] = [
+    { id: 1, body: '<< /Type /Catalog /Pages 2 0 R >>' },
+    { id: 3, body: '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>' },
+  ];
+  const kids: number[] = [];
+  let next = 4;
+  for (const content of pages) {
+    const pageId = next;
+    const streamId = next + 1;
+    next += 2;
+    kids.push(pageId);
+    const bytes = Buffer.from(content, 'latin1');
+    objects.push({
+      id: pageId,
+      body: `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${streamId} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`,
+    });
+    objects.push({ id: streamId, body: `<< /Length ${bytes.length} >>\nstream\n${content}\nendstream` });
+  }
+  objects.splice(1, 0, {
+    id: 2,
+    body: `<< /Type /Pages /Count ${kids.length} /Kids [${kids.map((id) => `${id} 0 R`).join(' ')}] >>`,
+  });
+  objects.sort((left, right) => left.id - right.id);
+
+  const chunks: Buffer[] = [Buffer.from('%PDF-1.4\n')];
+  const offsets = [0];
+  for (const object of objects) {
+    offsets[object.id] = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+    chunks.push(Buffer.from(`${object.id} 0 obj\n${object.body}\nendobj\n`, 'latin1'));
+  }
+  const xrefAt = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+  let xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let id = 1; id <= objects.length; id += 1) {
+    xref += `${String(offsets[id] ?? 0).padStart(10, '0')} 00000 n \n`;
+  }
+  xref += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF`;
+  chunks.push(Buffer.from(xref, 'latin1'));
+  return Buffer.concat(chunks);
+}
+
 export function toXlsx(headers: readonly string[], rows: readonly (readonly string[])[]): Buffer {
   return zipStore([
     { name: '[Content_Types].xml', data: Buffer.from(CONTENT_TYPES) },

@@ -4,11 +4,30 @@ import { z } from 'zod';
 import { RequirePermission } from '../auth/metadata.js';
 import { isReportName, spanDays, type ReportTable } from './metrics.js';
 import { ReportsService } from './reports.service.js';
-import { toCsv, toXlsx } from './sheet.js';
+import { toCsv, toPdf, toXlsx } from './sheet.js';
 
 const dateField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const RANGE = 'Pick a start date and an end date';
 const LONG = 'Pick a shorter date range';
+
+function exported(
+  name: string,
+  headers: string[],
+  rows: string[][],
+  format: string | undefined,
+): { kind: 'csv' | 'xlsx' | 'pdf'; type: string; body: Buffer } {
+  if (format === 'xlsx') {
+    return {
+      kind: 'xlsx',
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      body: toXlsx(headers, rows),
+    };
+  }
+  if (format === 'pdf') {
+    return { kind: 'pdf', type: 'application/pdf', body: toPdf(name, headers, rows) };
+  }
+  return { kind: 'csv', type: 'text/csv; charset=utf-8', body: Buffer.from(toCsv(headers, rows)) };
+}
 
 function cells(table: ReportTable): { headers: string[]; rows: string[][] } {
   return {
@@ -49,12 +68,8 @@ export class ReportsController {
   ): Promise<StreamableFile> {
     const table = await this.report(name, from, to);
     const sheet = cells(table);
-    const kind = format === 'xlsx' ? 'xlsx' : 'csv';
-    const body = kind === 'xlsx' ? toXlsx(sheet.headers, sheet.rows) : Buffer.from(toCsv(sheet.headers, sheet.rows));
-    const type = kind === 'xlsx'
-      ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-      : 'text/csv; charset=utf-8';
-    return new StreamableFile(body, { type, disposition: `attachment; filename="${name}.${kind}"` });
+    const file = exported(name, sheet.headers, sheet.rows, format);
+    return new StreamableFile(file.body, { type: file.type, disposition: `attachment; filename="${name}.${file.kind}"` });
   }
 
   @Get(':name')
