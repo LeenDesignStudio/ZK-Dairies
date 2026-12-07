@@ -167,6 +167,17 @@ export class CustomersController {
     };
   }
 
+  @Get('export')
+  @RequirePermission('support.read')
+  async exportCustomers(): Promise<{ csv: string }> {
+    const customers = await this.prisma.customer.findMany({
+      orderBy: { name: 'asc' },
+      select: { name: true, phone: true, status: true, language: true },
+    });
+    const lines = ['name,phone,status,language', ...customers.map((customer) => [customer.name, customer.phone, customer.status, customer.language].map(csvCell).join(','))];
+    return { csv: lines.join('\n') };
+  }
+
   @Get(':id')
   @RequirePermission('support.read')
   async profile(@Param('id') id: string): Promise<Profile> {
@@ -190,6 +201,11 @@ export class CustomersController {
           take: 1,
           include: { messages: { orderBy: { createdAt: 'asc' }, take: 100 } },
         },
+        wallet: { include: { entries: { orderBy: { createdAt: 'desc' }, take: 20 } } },
+        orders: { orderBy: { createdAt: 'desc' }, take: 20 },
+        ratings: { orderBy: { createdAt: 'desc' }, take: 20 },
+        deviceTokens: { orderBy: { createdAt: 'desc' }, take: 10 },
+        sessions: { orderBy: { createdAt: 'desc' }, take: 1 },
       },
     });
     if (!customer) {
@@ -281,8 +297,45 @@ export class CustomersController {
         body: message.body,
         at: message.createdAt.toISOString(),
       })),
+      wallet: customer.wallet
+        ? {
+            id: customer.wallet.id,
+            balance: customer.wallet.balance,
+            entries: customer.wallet.entries.map((entry) => ({
+              id: entry.id,
+              amount: entry.amount,
+              type: entry.type,
+              at: entry.createdAt.toISOString(),
+            })),
+          }
+        : null,
+      orders: customer.orders.map((order) => ({
+        id: order.id,
+        date: dateOnly(order.date),
+        status: order.status,
+        total: order.total,
+      })),
+      ratings: customer.ratings.map((rating) => ({
+        id: rating.id,
+        stars: rating.stars,
+        comment: rating.comment ?? '',
+        at: rating.createdAt.toISOString(),
+      })),
+      devices: customer.deviceTokens.map((token) => ({
+        id: token.id,
+        platform: token.platform,
+        at: token.createdAt.toISOString(),
+      })),
+      lastSignIn: customer.sessions[0] ? customer.sessions[0].createdAt.toISOString() : null,
     };
   }
+}
+
+function csvCell(value: string): string {
+  if (/[",\n]/.test(value)) {
+    return `"${value.replaceAll('"', '""')}"`;
+  }
+  return value;
 }
 
 type Profile = {
@@ -320,4 +373,9 @@ type Profile = {
     notes: { id: string; body: string; author: string; at: string; internal: boolean }[];
   }[];
   messages: { id: string; direction: string; body: string; at: string }[];
+  wallet: { id: string; balance: number; entries: { id: string; amount: number; type: string; at: string }[] } | null;
+  orders: { id: string; date: string; status: string; total: number }[];
+  ratings: { id: string; stars: number; comment: string; at: string }[];
+  devices: { id: string; platform: string; at: string }[];
+  lastSignIn: string | null;
 };

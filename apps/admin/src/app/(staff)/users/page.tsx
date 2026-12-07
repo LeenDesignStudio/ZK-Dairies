@@ -14,6 +14,8 @@ type StaffUser = {
   name: string;
   active: boolean;
   roles: string[];
+  team: string | null;
+  branch: string | null;
 };
 
 export default function UsersPage() {
@@ -58,6 +60,18 @@ export default function UsersPage() {
     await load();
   }
 
+  async function savePlace(user: StaffUser, team: string, branch: string): Promise<void> {
+    const response = await call(`/users/${user.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ team: team.trim(), branch: branch.trim() }),
+    });
+    if (!response.ok) {
+      setError(messageFrom(locale, await response.json().catch(() => null)));
+      return;
+    }
+    await load();
+  }
+
   async function toggle(user: StaffUser): Promise<void> {
     const response = await call(`/users/${user.id}`, {
       method: 'PATCH',
@@ -82,6 +96,8 @@ export default function UsersPage() {
               <th className="py-2 pe-3">{t('admin.users.name')}</th>
               <th className="py-2 pe-3">{t('admin.users.email')}</th>
               <th className="py-2 pe-3">{t('admin.users.role')}</th>
+              <th className="py-2 pe-3">{t('admin.ops.team')}</th>
+              <th className="py-2 pe-3">{t('admin.ops.branch')}</th>
               <th className="py-2">{t('admin.users.active')}</th>
             </tr>
           </thead>
@@ -91,6 +107,7 @@ export default function UsersPage() {
                 <td className="py-2 pe-3">{user.name}</td>
                 <td className="py-2 pe-3">{user.email}</td>
                 <td className="py-2 pe-3">{user.roles.join(', ')}</td>
+                <Place user={user} onSave={(team, branch) => void savePlace(user, team, branch)} teamLabel={t('admin.ops.team')} branchLabel={t('admin.ops.branch')} saveLabel={t('admin.ops.save')} />
                 <td className="py-2">
                   <Button variant="outline" onClick={() => void toggle(user)}>
                     {user.active ? t('admin.users.active') : t('admin.users.inactive')}
@@ -140,5 +157,33 @@ export default function UsersPage() {
         <Button type="submit">{t('admin.users.create')}</Button>
       </form>
     </Stack>
+  );
+}
+
+function Place({
+  user,
+  onSave,
+  teamLabel,
+  branchLabel,
+  saveLabel,
+}: {
+  user: StaffUser;
+  onSave: (team: string, branch: string) => void;
+  teamLabel: string;
+  branchLabel: string;
+  saveLabel: string;
+}) {
+  const [team, setTeam] = useState(user.team ?? '');
+  const [branch, setBranch] = useState(user.branch ?? '');
+  return (
+    <>
+      <td className="py-2 pe-3">
+        <input className="h-9 w-28 rounded-md border border-input bg-background px-2" value={team} placeholder={teamLabel} onChange={(event) => setTeam(event.target.value)} />
+      </td>
+      <td className="py-2 pe-3">
+        <input className="h-9 w-28 rounded-md border border-input bg-background px-2" value={branch} placeholder={branchLabel} onChange={(event) => setBranch(event.target.value)} />
+        <Button className="ms-2" variant="outline" onClick={() => onSave(team, branch)}>{saveLabel}</Button>
+      </td>
+    </>
   );
 }

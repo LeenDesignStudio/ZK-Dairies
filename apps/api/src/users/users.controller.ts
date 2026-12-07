@@ -15,10 +15,14 @@ const createSchema = z.object({
   role: roleSchema,
 });
 
+const labelSchema = z.string().trim().max(80);
+
 const updateSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   active: z.boolean().optional(),
   role: roleSchema.optional(),
+  team: labelSchema.nullable().optional(),
+  branch: labelSchema.nullable().optional(),
 });
 
 @Controller('users')

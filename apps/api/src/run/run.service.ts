@@ -138,7 +138,26 @@ export class RunService {
     return { id: open.id, open: false };
   }
 
-  async route(header: string | undefined) {
+  async route(header: string | undefined): Promise<{
+    id: string;
+    slot: string;
+    loaded: boolean;
+    stops: {
+      id: string;
+      position: number;
+      customerId: string;
+      name: string;
+      productId: string;
+      address: string;
+      instructions: string;
+      product: string;
+      unit: string;
+      qty: number;
+      status: string;
+      lat: string;
+      lng: string;
+    }[];
+  }[]> {
     const riderId = await this.riders.riderId(header);
     const today = asDay(businessDateIso(new Date()));
     const routes = await this.prisma.route.findMany({
@@ -199,7 +218,21 @@ export class RunService {
     return { id: saved.id };
   }
 
-  async stop(header: string | undefined, id: string) {
+  async stop(header: string | undefined, id: string): Promise<{
+    id: string;
+    customerId: string;
+    name: string;
+    address: string;
+    instructions: string;
+    product: string;
+    unit: string;
+    qty: number;
+    status: string;
+    slot: string;
+    lat: string;
+    lng: string;
+    proof: string | null;
+  }> {
     const delivery = await this.ownStop(await this.riders.riderId(header), id);
     const address = delivery.subscription.address;
     return {

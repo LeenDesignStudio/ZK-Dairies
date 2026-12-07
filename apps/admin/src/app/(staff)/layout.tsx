@@ -9,6 +9,7 @@ import {
   Inbox,
   Map as MapIcon,
   Megaphone,
+  MapPinned,
   Package,
   Receipt,
   Scale,
@@ -25,18 +26,25 @@ import type { ReactNode } from 'react';
 import { useLocale } from '@/lib/locale';
 import { useSession } from '@/lib/session';
 
-const mainOrder = ['/', '/dispatch', '/deliveries', '/customers', '/support', '/billing', '/reconciliation', '/inventory', '/reports'] as const;
+const mainOrder = ['/', '/dispatch', '/deliveries', '/map', '/riders', '/zones', '/customers', '/segments', '/support', '/billing', '/wallet', '/promotions', '/reconciliation', '/inventory', '/products', '/reports'] as const;
 const settingsOrder = ['/users', '/roles', '/templates', '/audit', '/design'] as const;
 
 const icons: Record<string, LucideIcon> = {
   '/': House,
   '/dispatch': Truck,
   '/deliveries': ClipboardList,
+  '/map': MapIcon,
+  '/riders': Truck,
+  '/zones': MapPinned,
   '/customers': Users,
+  '/segments': Users,
   '/support': Inbox,
   '/billing': Receipt,
+  '/wallet': Wallet,
+  '/promotions': Tag,
   '/reconciliation': Scale,
   '/inventory': Package,
+  '/products': Package,
   '/reports': BarChart3,
   '/users': Settings,
   '/roles': Settings,
@@ -45,12 +53,7 @@ const icons: Record<string, LucideIcon> = {
   '/design': Settings,
 };
 
-const later = [
-  { icon: Wallet, key: 'admin.nav.wallet' },
-  { icon: MapIcon, key: 'admin.nav.map' },
-  { icon: Tag, key: 'admin.nav.promotions' },
-  { icon: Megaphone, key: 'admin.nav.campaigns' },
-] as const;
+const later = [{ icon: Megaphone, key: 'admin.nav.campaigns' }] as const;
 
 function selected(pathname: string, href: string): boolean {
   if (href === '/') {

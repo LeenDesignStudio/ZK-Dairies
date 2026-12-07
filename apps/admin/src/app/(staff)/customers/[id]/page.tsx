@@ -34,6 +34,11 @@ type Profile = {
   payments: { id: string; amount: number; method: string; status: string; at: string }[];
   tickets: { id: string; subject: string; status: string; category: string; priority: string; assignee: string; slaDueAt: string | null; overdue: boolean }[];
   messages: { id: string; direction: string; body: string; at: string }[];
+  wallet: { id: string; balance: number; entries: { id: string; amount: number; type: string; at: string }[] } | null;
+  orders: { id: string; date: string; status: string; total: number }[];
+  ratings: { id: string; stars: number; comment: string; at: string }[];
+  devices: { id: string; platform: string; at: string }[];
+  lastSignIn: string | null;
 };
 
 export default function CustomerProfilePage() {
@@ -118,6 +123,30 @@ export default function CustomerProfilePage() {
             {profile.tickets.length === 0 ? <Empty label={t('admin.customers.none')} /> : null}
             {profile.tickets.map((ticket) => (
               <p key={ticket.id}>{ticket.subject} · {ticket.category} · {ticket.priority} · {ticket.status}{ticket.overdue ? ` · ${t('admin.support.overdue')}` : ''}</p>
+            ))}
+          </Section>
+          <Section title={t('admin.ops.walletLedger')}>
+            {profile.wallet ? <p>{money(profile.wallet.balance)}</p> : <Empty label={t('admin.customers.none')} />}
+            {profile.wallet?.entries.map((entry) => (
+              <p key={entry.id}>{entry.at.slice(0, 16).replace('T', ' ')} · {entry.type} · {money(entry.amount)}</p>
+            ))}
+          </Section>
+          <Section title={t('admin.ops.orders')}>
+            {profile.orders.length === 0 ? <Empty label={t('admin.customers.none')} /> : null}
+            {profile.orders.map((order) => (
+              <p key={order.id}>{order.date} · {order.status} · {money(order.total)}</p>
+            ))}
+          </Section>
+          <Section title={t('admin.ops.ratings')}>
+            {profile.ratings.length === 0 ? <Empty label={t('admin.customers.none')} /> : null}
+            {profile.ratings.map((rating) => (
+              <p key={rating.id}>{rating.stars} · {rating.comment}</p>
+            ))}
+          </Section>
+          <Section title={t('admin.ops.devices')}>
+            <p>{t('admin.ops.lastSignIn')} {profile.lastSignIn ? profile.lastSignIn.slice(0, 16).replace('T', ' ') : t('admin.customers.none')}</p>
+            {profile.devices.map((device) => (
+              <p key={device.id}>{device.platform} · {device.at.slice(0, 16).replace('T', ' ')}</p>
             ))}
           </Section>
           <Section title={t('admin.customers.conversation')}>

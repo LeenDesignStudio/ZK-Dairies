@@ -143,6 +143,8 @@ model User {
   totpEnabled    Boolean   @default(false)
   failedAttempts Int       @default(0)
   lockedUntil    DateTime?
+  team           String?
+  branch         String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
@@ -314,6 +316,7 @@ model Product {
   unit   String
   price  Int
   active Boolean @default(true)
+  addon  Boolean @default(false)
 
   subscriptions   Subscription[]
   batches         InventoryBatch[]
@@ -818,7 +821,8 @@ model Wallet {
   topUps   TopUp[]
   refunds  Refund[]
   deposits Deposit[]
-  orders   Order[]
+  orders    Order[]
+  approvals Approval[]
 }
 
 model Approval {
@@ -828,10 +832,13 @@ model Approval {
   requestedBy String
   decidedBy   String?
   reason      String
+  walletId    String?
+  amount      Int?
   createdAt   DateTime       @default(now())
   decidedAt   DateTime?
   entries     LedgerEntry[]
   refunds     Refund[]
+  wallet      Wallet?        @relation(fields: [walletId], references: [id])
 }
 
 model LedgerEntry {
@@ -879,6 +886,7 @@ model Refund {
   amount     Int
   status     RefundStatus @default(PENDING)
   reason     String
+  dispute    Boolean      @default(false)
   approvalId String?
   createdAt  DateTime     @default(now())
   wallet     Wallet       @relation(fields: [walletId], references: [id])

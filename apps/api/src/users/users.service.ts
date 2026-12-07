@@ -15,6 +15,8 @@ export type PublicUser = {
   name: string;
   active: boolean;
   roles: StaffRole[];
+  team: string | null;
+  branch: string | null;
 };
 
 const includeRoles = { roles: { include: { role: true } } } as const;
@@ -24,6 +26,8 @@ type UserRow = {
   email: string;
   name: string;
   active: boolean;
+  team: string | null;
+  branch: string | null;
   roles: { role: { code: string } }[];
 };
 
@@ -75,7 +79,7 @@ export class UsersService {
 
   async update(
     id: string,
-    input: { name?: string; active?: boolean; role?: StaffRole },
+    input: { name?: string; active?: boolean; role?: StaffRole; team?: string | null; branch?: string | null },
   ): Promise<PublicUser> {
     await this.get(id);
     await this.prisma.user.update({
@@ -83,6 +87,8 @@ export class UsersService {
       data: {
         ...(input.name === undefined ? {} : { name: input.name }),
         ...(input.active === undefined ? {} : { active: input.active }),
+        ...(input.team === undefined ? {} : { team: input.team && input.team.length > 0 ? input.team : null }),
+        ...(input.branch === undefined ? {} : { branch: input.branch && input.branch.length > 0 ? input.branch : null }),
       },
     });
     if (input.role !== undefined) {
@@ -109,6 +115,8 @@ function toPublic(user: UserRow): PublicUser {
     name: user.name,
     active: user.active,
     roles: user.roles.map((row) => row.role.code).filter(isStaffRole),
+    team: user.team,
+    branch: user.branch,
   };
 }
 

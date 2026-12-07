@@ -54,7 +54,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 ### Stage 3: Rider app, operations console and notifications (Days 16–22)
 
 - [x] Step 8.1: Rider app
-- [ ] Step 8.2: Operations and admin console additions
+- [x] Step 8.2: Operations and admin console additions
 - [ ] Step 8.3: Notifications and engagement
 
 ### Stage 4: Reports, security and quality assurance (Days 23–27)
@@ -261,6 +261,19 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Actions that cannot reach the server stay on the phone and send when the connection returns. A conflict or a rejected action is dropped. A network or server failure stays and stops the rest of the queue.
 - `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 
+### Step 8.2
+- The wallet console searches a customer, shows the balance and ledger, and asks for an adjustment, a refund, or a dispute. A second staff member approves it. The ledger is written only then, and rejecting it does not move money. The person who asked cannot approve their own request.
+- A settlement file is pasted with a gateway reference and an amount in paisa. It matches confirmed top-ups and flags a different amount, a reference with no top-up, and a confirmed top-up left out of the file. A pending top-up left out is not flagged. The file does not mark a top-up paid.
+- Promo codes, loyalty, cashback, and the referral amount are edited on one screen.
+- Products show the price and the stock on hand. An add-on can be added, and stock can be received.
+- Zones list the areas already in use. A new area is drawn by clicking a sketch, for morning, evening, or both. The sketch is not a street map.
+- The live map lists each rider's last point as a map link, with delivered, failed, and still-out counts. A road time is not shown.
+- A rider can be added from a name and phone. The record shows devices, shifts, today's routes, today's cash, and reports. A pending device can be approved.
+- A customer profile adds the wallet ledger, orders, ratings, app devices, and the last app sign-in. The device list does not show the push token. The customer list can be exported.
+- A segment is a name plus a status, a language, or both, and it shows how many customers match. Sending to a segment is the next step. Campaigns stays in the Phase 2 list.
+- Each staff row can store a team and a branch.
+- `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -338,7 +351,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - A customer import uses `users.write`, so only a super admin can run it. The product column is the pack size (`1L` or `0.5L`) because the two milk products share a name. A start date in the past does not recreate old deliveries. The current week is filled by the same schedule that runs each night. A file is limited to 2,000 rows. Check file is the default when the request does not say otherwise.
 - The dashboard primary buttons follow the design's blue. The earlier purple token is unchanged for anything that still references it.
 - Home does not yet list customer changes, because there is no feed of pauses, registrations, and slot changes for that table. It stays empty until that feed exists. Chiller temperature, payment-proof counts, and late-by-minutes are not invented on the home screen.
-- The design also has a zone map, a product and price screen, and a printed rider manifest. Zones and prices are still edited through the existing settings, and the manifest is the printout from dispatch. Those were not added as new screens.
+- The printed rider manifest is still the printout from dispatch. Zones and products now have their own screens. The zone drawing is a sketch, not a street map.
 - The plan does not set the wait between codes or the send cap. A new code waits 60 seconds. Each phone and each address can ask for 5 codes in 15 minutes, in addition to the 20 sign-in requests a minute.
 - A phone that is not an active customer is told it is not registered, and no code is sent. A local number of 11 digits starting with 0 is read as a Pakistan number. A new account is opened from the app. It does not set a PIN.
 - Delete account creates a pending data request and does not remove the customer. Approving that request is Step 9.2. A second request returns the same pending row.
@@ -363,16 +376,22 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Weekly invoices still bill delivered milk. A prepaid wallet deduction can bill that milk again until billing is changed to skip it.
 - A percent promo is a whole number from 1 to 100. A fixed promo is paisa. Cashback defaults to 0 percent and a referral reward defaults to 0 paisa. The seed writes those only when the settings are missing, so nothing is paid until staff change them.
 - A reward is held when a device id is already on another customer, when both sides of a referral share a phone, when a refund follows a promo within 7 days, or when the customer already has 3 rewards in 24 hours. The plan did not set those limits. Push tokens stay unique, so the shared-device check uses a separate device id.
-- A new loyalty rule also pays milestones already earned. A promo that no longer qualifies is skipped after the wallet top-up is credited, so the payment still stands. The staff screens for these rules are Step 8.2.
+- A new loyalty rule also pays milestones already earned. A promo that no longer qualifies is skipped after the wallet top-up is credited, so the payment still stands. Promo codes, loyalty, cashback, and the referral amount are edited on the promotions screen.
 - The address pin is a latitude and longitude, plus a link that opens that point. A map picker is not installed. A road ETA is not shown. The rider location is the last ping, and only on the delivery day when the stop is out or already delivered.
 - A household can save 5 family contacts. A start date can be today through 60 days. A one-time order can be today through 14 days. A vacation can cover 30 days. The calendar can cover 120 days. The PIN is 4 to 6 digits and is required before a payment.
 - The web app asks for the PIN. A phone can confirm with the device biometric after that PIN has been saved on the device. A bank receipt can be chosen on the web. The phone build does not include a photo picker.
 - If the schedule cannot be refreshed while an account or subscription is saved, the error is logged and the save still stands. Weekly invoices still also bill delivered milk. Messages from the customer app API are English. Cashback and the referral amount are still zero until staff set them.
 - A rating is from 1 to 5. A device token belongs to a customer or a rider.
-- A rider's first device stays pending until someone with deliveries.write approves it. The approval screen is Step 8.2. The rider code is English. The cash receipt follows the customer's language.
+- A rider's first device stays pending until someone with deliveries.write approves it. That approval is on the rider screen. The rider code is English. The cash receipt follows the customer's language.
 - No number-masking vendor is named. Live masking stays unconfigured. The fake number is +922100000000. There is no maps SDK and no road ETA. The route opens a map link for the address point.
 - Location is taken about every 45 seconds, and only while a shift is open. A ping closer than 30 seconds is not stored. The phone shows the location explanation before it asks permission. The web build records one check-in point and does not run a foreground service. Refusing location does not start the shift.
 - Offline actions are stored in SQLite on the phone. If that store cannot open, they stay in memory for the web build. A successful response, a conflict, and any other client rejection leave the queue. A dropped connection, a server error, or a sign-in failure stays and holds the later actions.
 - The load has to match the route before a stop can be delivered or marked missed. The miss reasons are nobody home, refused, wrong address, gate closed, and other. Trying a failed stop again does not move the wallet.
 - Cash added to a wallet is credited once. That same amount is added to the day's cash collection. Handing cash over does not close the day. Weekly invoices still also bill delivered milk.
-- An issue or an emergency is stored for staff. It is not a customer ticket. The staff list of those reports is Step 8.2.
+- An issue or an emergency is stored for staff. It is not a customer ticket. The staff list of those reports is on the rider screen.
+- A settlement amount is integer paisa. The wallet amount on screen is rupees. The person who requests a wallet change cannot approve it, so a second staff member with billing write is required. An operations manager can open the wallet console and cannot request or approve a change.
+- The zone sketch places corners inside a Lahore-sized box. It does not follow streets. There is still no maps SDK and no road time.
+- Team and branch are optional text. There is no fixed list of teams or branches.
+- The cash shown on a rider is today's reconciliation. It is not a salary.
+- A segment counts customers. It does not send a message. Campaigns stay for the next step.
+- Weekly invoices still bill delivered milk.

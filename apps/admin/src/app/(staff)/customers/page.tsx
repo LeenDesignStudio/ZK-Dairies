@@ -133,7 +133,29 @@ export default function CustomersPage() {
 
   return (
     <Stack>
-      <PageHeader title={t('admin.customers.title')} />
+      <PageHeader title={t('admin.customers.title')}>
+        <Button
+          variant="outline"
+          onClick={() => {
+            void (async () => {
+              const response = await call('/customers/export');
+              const body: unknown = await response.json().catch(() => null);
+              if (!response.ok || typeof body !== 'object' || body === null || !('csv' in body) || typeof body.csv !== 'string') {
+                setError(messageFrom(locale, body));
+                return;
+              }
+              const url = URL.createObjectURL(new Blob([body.csv], { type: 'text/csv' }));
+              const link = document.createElement('a');
+              link.href = url;
+              link.download = 'customers.csv';
+              link.click();
+              URL.revokeObjectURL(url);
+            })();
+          }}
+        >
+          {t('admin.ops.export')}
+        </Button>
+      </PageHeader>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {canImport ? (
         <form

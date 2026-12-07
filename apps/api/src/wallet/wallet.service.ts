@@ -39,7 +39,8 @@ type LedgerTypeName =
   | 'PROMO'
   | 'REFERRAL'
   | 'CASHBACK'
-  | 'LOYALTY';
+  | 'LOYALTY'
+  | 'REFUND';
 
 type LockRow = {
   id: string;
@@ -60,6 +61,7 @@ type PostRequest = {
   refId: string | null;
   createdBy: string | null;
   reversesId: string | null;
+  approvalId?: string | null;
   idempotencyKey: string;
 };
 
@@ -135,6 +137,35 @@ export class WalletService {
       refId: input.refId,
       createdBy: input.createdBy,
       now: input.now,
+    });
+  }
+
+  adjust(input: WalletMovement & { approvalId: string }): Promise<{ id: string; balance: number }> {
+    if (!Number.isSafeInteger(input.amount) || input.amount === 0) {
+      throw new BadRequestException('Amount cannot be zero');
+    }
+    return this.post({
+      customerId: input.customerId,
+      amount: input.amount,
+      type: 'ADJUSTMENT',
+      idempotencyKey: input.idempotencyKey,
+      createdBy: input.createdBy,
+      refType: 'approval',
+      refId: input.approvalId,
+      approvalId: input.approvalId,
+    });
+  }
+
+  refundToWallet(input: WalletMovement & { approvalId: string }): Promise<{ id: string; balance: number }> {
+    return this.post({
+      customerId: input.customerId,
+      amount: positivePaisa(input.amount),
+      type: 'REFUND',
+      idempotencyKey: input.idempotencyKey,
+      createdBy: input.createdBy,
+      refType: 'approval',
+      refId: input.approvalId,
+      approvalId: input.approvalId,
     });
   }
 
@@ -328,6 +359,7 @@ export class WalletService {
     refType?: string | null;
     refId?: string | null;
     reversesId?: string | null;
+    approvalId?: string | null;
     now?: Date;
   }): Promise<{ id: string; balance: number }> {
     if (!Number.isSafeInteger(input.amount) || input.amount === 0) {
@@ -359,6 +391,7 @@ export class WalletService {
         refId: input.refId ?? null,
         createdBy: input.createdBy ?? null,
         reversesId: input.reversesId ?? null,
+        approvalId: input.approvalId ?? null,
         idempotencyKey: key,
       });
       return { ...posted, previous: locked.balance, autoTopUp: locked.autoTopUp };
@@ -393,6 +426,7 @@ export class WalletService {
         refId,
         createdBy: null,
         reversesId: null,
+        approvalId: null,
         idempotencyKey: draft.key,
       });
       balance = posted.balance;
@@ -421,7 +455,7 @@ export class WalletService {
         input.refType,
         input.refId,
         input.createdBy,
-        null,
+        input.approvalId ?? null,
         input.reversesId,
         input.idempotencyKey,
         input.floor,
