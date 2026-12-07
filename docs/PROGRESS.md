@@ -200,6 +200,11 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Short manuals for admin, dispatcher, billing, and support are in `docs/manuals/`, with places marked for screenshots.
 - `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed. On the customers page, Check file with nothing chosen asks for a file. A two-row file kept the DHA row, rejected the address outside the zones, and the saved customer appeared in the list. Importing that phone again reports that it is already a customer.
 
+### Dashboard layout
+- The staff shell, sign-in screen, and home screen follow the Phase 1 dashboard frames. The sidebar is navy, the sign-in button and primary actions are blue, and home shows the greeting, five counts, the morning zone table, needs attention, and latest customer changes.
+- WhatsApp frames in the design file are chat mockups. They are not dashboard screens.
+- Phase 2 sidebar labels (wallet, live map, promotions, campaigns) are shown and are not links. Those screens are later steps.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -275,3 +280,6 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - The production WhatsApp number is not connected, and the message templates have not been submitted. Both need the client's Meta Business account.
 - The one-zone pilot has not started. The Phase 1 go-live date is not set. That date is the start of the PKR 35,000 per month plan, and it is recorded when the client confirms it.
 - A customer import uses `users.write`, so only a super admin can run it. The product column is the pack size (`1L` or `0.5L`) because the two milk products share a name. A start date in the past does not recreate old deliveries. The current week is filled by the same schedule that runs each night. A file is limited to 2,000 rows. Check file is the default when the request does not say otherwise.
+- The dashboard primary buttons follow the design's blue. The earlier purple token is unchanged for anything that still references it.
+- Home does not yet list customer changes, because there is no feed of pauses, registrations, and slot changes for that table. It stays empty until that feed exists. Chiller temperature, payment-proof counts, and late-by-minutes are not invented on the home screen.
+- The dispatch board, rider manifest, inventory, billing, customers, inbox, and settings frames are still the working screens inside the new shell. They have not been redrawn frame by frame.

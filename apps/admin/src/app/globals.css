@@ -57,7 +57,7 @@
   --card-foreground: var(--zk-grey-900);
   --popover: var(--zk-white);
   --popover-foreground: var(--zk-grey-900);
-  --primary: var(--zk-purple);
+  --primary: #2f6fed;
   --primary-foreground: var(--zk-white);
   --secondary: var(--zk-grey-100);
   --secondary-foreground: var(--zk-grey-900);

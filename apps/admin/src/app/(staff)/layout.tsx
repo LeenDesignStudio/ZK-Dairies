@@ -2,22 +2,93 @@
 
 import { messages, type MessageKey } from '@zk/i18n';
 import { navFor } from '@zk/shared';
+import {
+  BarChart3,
+  ClipboardList,
+  House,
+  Inbox,
+  Map as MapIcon,
+  Megaphone,
+  Package,
+  Receipt,
+  Scale,
+  Settings,
+  Tag,
+  Truck,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
-import { LanguageSwitch, useLocale } from '@/lib/locale';
+import { useLocale } from '@/lib/locale';
 import { useSession } from '@/lib/session';
+
+const mainOrder = ['/', '/dispatch', '/deliveries', '/customers', '/support', '/billing', '/reconciliation', '/inventory', '/reports'] as const;
+const settingsOrder = ['/users', '/roles', '/templates', '/audit', '/design'] as const;
+
+const icons: Record<string, LucideIcon> = {
+  '/': House,
+  '/dispatch': Truck,
+  '/deliveries': ClipboardList,
+  '/customers': Users,
+  '/support': Inbox,
+  '/billing': Receipt,
+  '/reconciliation': Scale,
+  '/inventory': Package,
+  '/reports': BarChart3,
+  '/users': Settings,
+  '/roles': Settings,
+  '/templates': Settings,
+  '/audit': Settings,
+  '/design': Settings,
+};
+
+const later = [
+  { icon: Wallet, key: 'admin.nav.wallet' },
+  { icon: MapIcon, key: 'admin.nav.map' },
+  { icon: Tag, key: 'admin.nav.promotions' },
+  { icon: Megaphone, key: 'admin.nav.campaigns' },
+] as const;
+
+function selected(pathname: string, href: string): boolean {
+  if (href === '/') {
+    return pathname === '/';
+  }
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function roleLabel(code: string): string {
+  return code
+    .toLowerCase()
+    .split('_')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
 
 export default function StaffLayout({ children }: { children: ReactNode }) {
   const { session, setSession } = useSession();
-  const { t } = useLocale();
+  const { locale, setLocale, t } = useLocale();
   const pathname = usePathname();
   const router = useRouter();
   if (!session) {
     return null;
   }
-  const items = navFor(session.user.roles);
+  const allowed = new Map(navFor(session.user.roles).map((item) => [item.href, item]));
+  const main = mainOrder.flatMap((href) => {
+    const item = allowed.get(href);
+    return item ? [item] : [];
+  });
+  const settings = settingsOrder.flatMap((href) => {
+    const item = allowed.get(href);
+    return item ? [item] : [];
+  });
+  const initials = session.user.name
+    .split(' ')
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join('');
 
   async function logout(): Promise<void> {
     await fetch('/backend/auth/logout', { method: 'POST', credentials: 'include' });
@@ -26,26 +97,80 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen flex-col md:flex-row">
-      <aside className="flex w-full flex-col gap-1 bg-[#0F1B2D] p-4 text-white md:w-60">
-        <p className="px-3 pt-1 pb-4 text-sm font-semibold tracking-wide">{t('admin.eyebrow')}</p>
-        {items.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={`rounded-md px-3 py-2 text-sm ${pathname === item.href ? 'bg-white/15' : 'hover:bg-white/10'}`}
-          >
-            {item.key in messages.en ? t(item.key as MessageKey) : item.key}
-          </Link>
-        ))}
-        <div className="mt-4">
-          <LanguageSwitch />
+    <div className="flex min-h-screen bg-[#F4F6FB]">
+      <aside className="sticky top-0 flex h-screen w-64 shrink-0 flex-col bg-[#0F1B2D] text-white">
+        <div className="flex items-center gap-2 px-5 py-5">
+          <span className="flex size-8 items-center justify-center rounded-lg bg-[#2F6FED] text-xs font-bold">ZK</span>
+          <span className="text-sm font-semibold tracking-tight">ZK Premier</span>
         </div>
-        <Button className="mt-4 border-white/20 bg-transparent text-white hover:bg-white/10" variant="outline" onClick={() => void logout()}>
-          {t('admin.logout')}
-        </Button>
+        <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3">
+          {main.map((item) => {
+            const Icon = icons[item.href] ?? House;
+            const on = selected(pathname, item.href);
+            const label = item.key in messages.en ? t(item.key as MessageKey) : item.key;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${on ? 'bg-white/15 font-medium' : 'text-white/75 hover:bg-white/10'}`}
+              >
+                <Icon className="size-4" />
+                {label}
+              </Link>
+            );
+          })}
+          {settings.length > 0 ? (
+            <div className="mt-4">
+              <p className="px-3 pb-1 text-[11px] font-medium tracking-wide text-white/40 uppercase">{t('admin.nav.settings')}</p>
+              {settings.map((item) => {
+                const label = item.key in messages.en ? t(item.key as MessageKey) : item.key;
+                const on = selected(pathname, item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${on ? 'bg-white/15 font-medium' : 'text-white/75 hover:bg-white/10'}`}
+                  >
+                    <Settings className="size-4" />
+                    {label}
+                  </Link>
+                );
+              })}
+            </div>
+          ) : null}
+          <div className="mt-4 mb-2">
+            <p className="px-3 pb-1 text-[11px] font-medium tracking-wide text-white/40 uppercase">{t('admin.nav.phase2')}</p>
+            {later.map((item) => {
+              const Icon = item.icon;
+              return (
+                <p key={item.key} className="flex items-center gap-3 px-3 py-2 text-sm text-white/35">
+                  <Icon className="size-4" />
+                  {t(item.key)}
+                </p>
+              );
+            })}
+          </div>
+        </nav>
+        <div className="border-t border-white/10 p-4">
+          <div className="flex items-center gap-3">
+            <span className="flex size-9 items-center justify-center rounded-full bg-white/15 text-xs font-semibold">{initials}</span>
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-medium">{session.user.name}</span>
+              <span className="block truncate text-xs text-white/50">{roleLabel(session.user.roles[0] ?? '')}</span>
+            </span>
+          </div>
+          <div className="mt-3 flex items-center justify-between gap-2">
+            <div className="flex gap-2 text-xs" aria-label={t('admin.language')}>
+              <button type="button" className={locale === 'en' ? 'font-semibold text-white' : 'text-white/50'} onClick={() => setLocale('en')}>EN</button>
+              <button type="button" className={locale === 'ur' ? 'font-semibold text-white' : 'text-white/50'} onClick={() => setLocale('ur')}>UR</button>
+            </div>
+            <button type="button" className="text-xs text-white/70 hover:text-white" onClick={() => void logout()}>
+              {t('admin.logout')}
+            </button>
+          </div>
+        </div>
       </aside>
-      <div className="flex-1 p-6">{children}</div>
+      <div className="min-w-0 flex-1 p-8">{children}</div>
     </div>
   );
 }
