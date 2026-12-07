@@ -5,6 +5,7 @@ import { businessDateIso } from '@zk/shared';
 import type { MapsProvider, StorageProvider, WhatsAppProvider } from '../providers/types.js';
 import { MAPS, STORAGE, WHATSAPP } from '../providers/tokens.js';
 import { loadOutByProduct } from '../inventory/balance.js';
+import { RewardsService } from '../rewards/rewards.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
 import { manifestPdf } from './manifest-pdf.js';
 import { autoAssign, orderStops, pouchTotals, type StopPoint } from './route-order.js';
@@ -85,6 +86,7 @@ export class DispatchService {
     @Inject(STORAGE) private readonly storage: StorageProvider,
     @Inject(WHATSAPP) private readonly whatsapp: WhatsAppProvider,
     @Inject(WalletService) private readonly wallet: WalletService,
+    @Inject(RewardsService) private readonly rewards: RewardsService,
   ) {}
 
   async board(date: string, slot: SlotName): Promise<Board> {
@@ -236,6 +238,7 @@ export class DispatchService {
     if (status === 'DELIVERED' && deliveredQty !== null && deliveredQty > planned) {
       throw new BadRequestException('Delivered quantity is too high');
     }
+    const delivered = status === 'DELIVERED' ? (deliveredQty ?? planned) : 0;
     await this.wallet.applyDelivery({
       deliveryId: stop.deliveryId,
       customerId: stop.delivery.subscription.customerId,
@@ -243,10 +246,22 @@ export class DispatchService {
       status,
       reason: status === 'FAILED' ? (reason?.trim() ?? null) : null,
       plannedQty: planned,
-      deliveredQty: status === 'DELIVERED' ? (deliveredQty ?? planned) : 0,
+      deliveredQty: delivered,
       unitPrice: stop.delivery.subscription.product.price,
     });
+    if (delivered > 0) {
+      await this.noteReward(stop.deliveryId, stop.delivery.subscription.customerId);
+    }
     return { id: stop.id, status };
+  }
+
+  private async noteReward(deliveryId: string, customerId: string): Promise<void> {
+    try {
+      await this.rewards.onDelivery(deliveryId, customerId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'failed';
+      console.error(`Delivery reward: ${message}`);
+    }
   }
 
   async pdf(routeId: string): Promise<Uint8Array> {

@@ -326,6 +326,9 @@ export async function main(): Promise<void> {
   await templateIfMissing('weekly_statement');
   await settingIfMissing('wallet.graceDays', 1);
   await settingIfMissing('wallet.lowBalancePaisa', 20000);
+  await settingIfMissing('rewards.cashbackPercent', 0);
+  await settingIfMissing('rewards.referralPaisa', 0);
+  await settingIfMissing('rewards.velocityPerDay', 3);
   await templateUnapproved('wallet_low_balance');
 }
 

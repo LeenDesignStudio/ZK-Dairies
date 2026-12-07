@@ -12,6 +12,7 @@ import { InventoryModule } from './inventory/inventory.module.js';
 import { ProvidersModule } from './providers/providers.module.js';
 import { ReconciliationModule } from './reconciliation/reconciliation.module.js';
 import { ReportsModule } from './reports/reports.module.js';
+import { RewardsModule } from './rewards/rewards.module.js';
 import { RolesModule } from './roles/roles.module.js';
 import { ScheduleModule } from './schedule/schedule.module.js';
 import { SecurityModule } from './http/security.module.js';
@@ -35,6 +36,7 @@ loadEnv();
     AuditModule,
     WalletModule,
     TopUpModule,
+    RewardsModule,
     WhatsAppModule,
     CustomersModule,
     ScheduleModule,

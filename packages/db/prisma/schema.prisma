@@ -228,6 +228,7 @@ model Customer {
   ratings       Rating[]
   deviceTokens  DeviceToken[]
   notifications Notification[]
+  rewardReviews RewardReview[]
 }
 
 model Lead {
@@ -837,6 +838,7 @@ model TopUp {
   gatewayRef  String?     @unique
   rawCallback Json?
   proofKey    String?
+  promoCode   String?
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
   wallet      Wallet      @relation(fields: [walletId], references: [id])
@@ -877,7 +879,7 @@ model PromoRedemption {
   id         String    @id @default(cuid())
   promoId    String
   customerId String
-  topUpId    String?
+  topUpId    String?   @unique
   createdAt  DateTime  @default(now())
   promo      PromoCode @relation(fields: [promoId], references: [id])
   customer   Customer  @relation(fields: [customerId], references: [id])
@@ -902,6 +904,32 @@ model LoyaltyRule {
   everyN       Int
   creditAmount Int
   active       Boolean @default(true)
+}
+
+enum RewardStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// A reward that failed a fraud check. Nothing is credited until staff approve it.
+model RewardReview {
+  id             String       @id @default(cuid())
+  customerId     String
+  kind           String
+  amount         Int
+  reason         String
+  status         RewardStatus @default(PENDING)
+  refType        String
+  refId          String
+  idempotencyKey String       @unique
+  decidedBy      String?
+  createdAt      DateTime     @default(now())
+  decidedAt      DateTime?
+  customer       Customer     @relation(fields: [customerId], references: [id])
+
+  @@index([status, createdAt])
+  @@index([customerId, createdAt])
 }
 
 model Deposit {
@@ -1026,9 +1054,12 @@ model DeviceToken {
   riderId    String?
   token      String   @unique
   platform   String
+  deviceId   String?
   createdAt  DateTime @default(now())
   customer   Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
   rider      Rider?    @relation(fields: [riderId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId])
 }
 
 model Notification {

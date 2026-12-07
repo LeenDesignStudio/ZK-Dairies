@@ -1,6 +1,8 @@
+import { BadRequestException } from '@nestjs/common';
 import { PrismaClient } from '@zk/db';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CustomerAuthService } from '../customer-auth/customer-auth.service.js';
+import { RewardsService } from '../rewards/rewards.service.js';
 import { FakePaymentGateway, PaymentGatewaySet, SANDBOX_SALT } from '../providers/payment-gateway.js';
 import { integrityHash } from '../providers/payment-hash.js';
 import type { StorageProvider } from '../providers/types.js';
@@ -16,6 +18,7 @@ type Row = {
   gatewayRef: string | null;
   rawCallback: unknown;
   proofKey: string | null;
+  promoCode: string | null;
   createdAt: Date;
 };
 
@@ -30,7 +33,7 @@ function signed(topUpId: string, amount = '50000'): Record<string, string> {
   return payload;
 }
 
-function harness(): {
+function harness(rewards?: Pick<RewardsService, 'checkCode' | 'onTopUp'>): {
   service: TopUpService;
   rows: Row[];
   credits: { amount: number; idempotencyKey: string }[];
@@ -51,7 +54,9 @@ function harness(): {
       findUnique: async () => ({ id: 'wal_1', customerId: 'cus_1' }),
     },
     topUp: {
-      create: async (args: { data: { walletId: string; gateway: string; amount: number; status: string } }) => {
+      create: async (args: {
+        data: { walletId: string; gateway: string; amount: number; status: string; promoCode?: string };
+      }) => {
         const row: Row = {
           id: `top_${rows.length + 1}`,
           walletId: args.data.walletId,
@@ -61,6 +66,7 @@ function harness(): {
           gatewayRef: null,
           rawCallback: null,
           proofKey: null,
+          promoCode: args.data.promoCode ?? null,
           createdAt: new Date(),
         };
         rows.push(row);
@@ -123,6 +129,7 @@ function harness(): {
     payments,
     storage,
     customers as unknown as CustomerAuthService,
+    rewards as RewardsService | undefined,
   );
   return { service, rows, credits, jazz, files };
 }
@@ -203,5 +210,35 @@ describe('top-ups', () => {
     await expect(service.review(other.id, { decision: 'confirm' }, 'staff_1')).rejects.toThrow(
       'This top-up is waiting on the gateway',
     );
+  });
+
+  it('keeps a promo code and asks for the reward after the wallet is credited', async () => {
+    const called: string[] = [];
+    const { service, rows, credits } = harness({
+      checkCode: async () => 'MILK10',
+      onTopUp: async (id) => {
+        called.push(id);
+      },
+    });
+    const started = await service.start(undefined, { gateway: 'jazzcash', amount: 50_000, code: 'milk10' });
+    expect(rows[0]?.promoCode).toBe('MILK10');
+    const payload = signed(started.id);
+    await service.callback('jazzcash', payload);
+    await service.callback('jazzcash', payload);
+    expect(called).toEqual([started.id, started.id]);
+    expect(credits).toHaveLength(1);
+  });
+
+  it('rejects an invalid promo before opening checkout', async () => {
+    const { service, rows } = harness({
+      checkCode: async () => {
+        throw new BadRequestException('Promo code is not valid');
+      },
+      onTopUp: async () => undefined,
+    });
+    await expect(service.start(undefined, { gateway: 'jazzcash', amount: 50_000, code: 'nope' })).rejects.toThrow(
+      'Promo code is not valid',
+    );
+    expect(rows).toHaveLength(0);
   });
 });

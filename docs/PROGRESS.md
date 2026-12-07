@@ -48,7 +48,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 
 - [x] Step 7.1: Wallet engine
 - [x] Step 7.2: Payment gateways
-- [ ] Step 7.3: Promotions, referrals and loyalty
+- [x] Step 7.3: Promotions, referrals and loyalty
 - [ ] Step 7.4: Customer app screens
 
 ### Stage 3: Rider app, operations console and notifications (Days 16–22)
@@ -237,6 +237,12 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - A bank transfer is a pending top-up with a proof file. Billing staff accept it, and the wallet is credited once. Rejecting it does not credit the wallet.
 - Live merchant salts are empty. The local provider is the fake checkout. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 
+### Step 7.3
+- A promo is a percent or a fixed amount of paisa. It can require a minimum top-up, a per-customer limit, a total limit, dates, and a first-top-up-only rule. The customer chooses it when the top-up starts. It is credited once the top-up is confirmed, and a second callback does not credit it again.
+- Cashback is a percent of a confirmed top-up. A referral code credits both customers after the new customer's first delivered stop. Loyalty credits each multiple of N delivered stops. Every reward is a ledger row.
+- A shared device, a phone used by both sides of a referral, a refund that follows a promo, or more than three rewards in a day holds the reward for billing staff. Approving it credits the wallet once. Rejecting it does not.
+- Cashback and the referral amount start at zero, so nothing is paid until staff set them. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -337,4 +343,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - A payment callback is checked again after 30 minutes and expires after 24 hours if it is still unpaid. The plan did not set those times. The return URL is the local customer app until that host is chosen.
 - A callback with a bad signature is rejected and not stored, so it cannot overwrite a valid one. The paid flag on the callback is not enough; the status inquiry has to agree.
 - Weekly invoices still bill delivered milk. A prepaid wallet deduction can bill that milk again until billing is changed to skip it.
+- A percent promo is a whole number from 1 to 100. A fixed promo is paisa. Cashback defaults to 0 percent and a referral reward defaults to 0 paisa. The seed writes those only when the settings are missing, so nothing is paid until staff change them.
+- A reward is held when a device id is already on another customer, when both sides of a referral share a phone, when a refund follows a promo within 7 days, or when the customer already has 3 rewards in 24 hours. The plan did not set those limits. Push tokens stay unique, so the shared-device check uses a separate device id.
+- A new loyalty rule also pays milestones already earned. A promo that no longer qualifies is skipped after the wallet top-up is credited, so the payment still stands. The customer app screens are Step 7.4. The staff screens for these rules are Step 8.2.
 - A rating is from 1 to 5. A device token belongs to a customer or a rider.

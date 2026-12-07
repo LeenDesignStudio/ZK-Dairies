@@ -1,0 +1,670 @@
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { randomInt } from 'node:crypto';
+import { PrismaClient } from '@zk/db';
+import { z } from 'zod';
+import { parseBody } from '../parse.js';
+import { CustomerAuthService } from '../customer-auth/customer-auth.service.js';
+import { WalletService } from '../wallet/wallet.service.js';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const REFUND_WINDOW_MS = 7 * DAY_MS;
+const CASHBACK_KEY = 'rewards.cashbackPercent';
+const REFERRAL_KEY = 'rewards.referralPaisa';
+const VELOCITY_KEY = 'rewards.velocityPerDay';
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const REWARD_TYPES = ['PROMO', 'REFERRAL', 'CASHBACK', 'LOYALTY'] as const;
+
+type RewardKind = (typeof REWARD_TYPES)[number];
+
+const promoSchema = z.object({
+  code: z.string().trim().min(3).max(20).regex(/^[A-Za-z0-9]+$/),
+  kind: z.enum(['PERCENT', 'FIXED']),
+  amount: z.number().int().positive(),
+  minTopUp: z.number().int().min(0).max(100_000_000).optional(),
+  perUserLimit: z.number().int().positive().max(1000).optional(),
+  totalLimit: z.number().int().positive().max(1_000_000).nullable().optional(),
+  firstTopUpOnly: z.boolean().optional(),
+  startsAt: z.string().optional(),
+  endsAt: z.string().optional(),
+});
+
+const activeSchema = z.object({ active: z.boolean() });
+
+const ruleSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  everyN: z.number().int().positive().max(365),
+  creditAmount: z.number().int().positive().max(100_000_000),
+});
+
+const settingsSchema = z.object({
+  cashbackPercent: z.number().int().min(0).max(100).optional(),
+  referralPaisa: z.number().int().min(0).max(100_000_000).optional(),
+  velocityPerDay: z.number().int().min(1).max(100).optional(),
+});
+
+const claimSchema = z.object({ code: z.string().trim().min(4).max(20) });
+
+const decisionSchema = z.object({ decision: z.enum(['approve', 'reject']) });
+
+type PromoRow = {
+  id: string;
+  code: string;
+  kind: 'PERCENT' | 'FIXED';
+  amount: number;
+  minTopUp: number;
+  perUserLimit: number;
+  totalLimit: number | null;
+  firstTopUpOnly: boolean;
+  startsAt: Date | null;
+  endsAt: Date | null;
+  active: boolean;
+};
+
+@Injectable()
+export class RewardsService {
+  constructor(
+    @Inject(PrismaClient) private readonly prisma: PrismaClient,
+    @Inject(WalletService) private readonly wallets: WalletService,
+    @Inject(CustomerAuthService) private readonly customers: CustomerAuthService,
+  ) {}
+
+  async checkCode(customerId: string, code: string, amount: number): Promise<string> {
+    const promo = await this.promoByCode(code);
+    const wallet = await this.walletOf(customerId);
+    const problem = await this.problem(promo, customerId, wallet.id, amount, true);
+    if (problem) {
+      throw new BadRequestException(problem);
+    }
+    if (promoCredit(promo.kind, promo.amount, amount) < 1) {
+      throw new BadRequestException('Promo code is not valid');
+    }
+    return promo.code;
+  }
+
+  async onTopUp(topUpId: string): Promise<void> {
+    const topup = await this.prisma.topUp.findUnique({ where: { id: topUpId }, include: { wallet: true } });
+    if (!topup || topup.status !== 'CONFIRMED') {
+      return;
+    }
+    await this.applyCashback(topup.wallet.customerId, topup.id, topup.amount);
+    if (topup.promoCode) {
+      await this.applyPromo(topup.wallet.customerId, topup.walletId, topup.id, topup.promoCode, topup.amount);
+    }
+  }
+
+  async onDelivery(deliveryId: string, customerId: string): Promise<void> {
+    const paid = await this.paidDeliveries(customerId);
+    if (paid < 1 || deliveryId.length === 0) {
+      return;
+    }
+    await this.loyalty(customerId, paid);
+    await this.referralReward(customerId);
+  }
+
+  async issue(header: string | undefined): Promise<{ code: string }> {
+    const customerId = await this.customers.customerId(header);
+    const open = await this.prisma.referral.findFirst({ where: { referrerId: customerId, refereeId: null } });
+    if (open) {
+      return { code: open.code };
+    }
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        const created = await this.prisma.referral.create({
+          data: { code: referralCode(), referrerId: customerId },
+        });
+        return { code: created.code };
+      } catch (error) {
+        if (!isUnique(error)) {
+          throw error;
+        }
+      }
+    }
+    throw new BadRequestException('A referral code could not be created');
+  }
+
+  async claim(header: string | undefined, body: unknown): Promise<{ status: 'LINKED' }> {
+    const customerId = await this.customers.customerId(header);
+    const code = parseBody(claimSchema, body).code.toUpperCase();
+    const row = await this.prisma.referral.findUnique({ where: { code } });
+    if (!row) {
+      throw new BadRequestException('Referral code is not valid');
+    }
+    if (row.referrerId === customerId) {
+      throw new BadRequestException('You cannot use your own referral code');
+    }
+    if (row.refereeId === customerId) {
+      return { status: 'LINKED' };
+    }
+    const mine = await this.prisma.referral.findFirst({ where: { refereeId: customerId } });
+    if (mine) {
+      throw new BadRequestException('A referral code is already on this account');
+    }
+    if (row.refereeId) {
+      throw new BadRequestException('That referral code has already been used');
+    }
+    const claimed = await this.prisma.referral.updateMany({
+      where: { id: row.id, refereeId: null },
+      data: { refereeId: customerId },
+    });
+    if (claimed.count === 0) {
+      throw new BadRequestException('That referral code has already been used');
+    }
+    return { status: 'LINKED' };
+  }
+
+  async createPromo(body: unknown): Promise<PromoRow> {
+    const input = parseBody(promoSchema, body);
+    const amount = checkedAmount(input.kind, input.amount);
+    const startsAt = optionalDate(input.startsAt, 'Start');
+    const endsAt = optionalDate(input.endsAt, 'End');
+    if (startsAt && endsAt && endsAt < startsAt) {
+      throw new BadRequestException('The promo end is before the start');
+    }
+    try {
+      return await this.prisma.promoCode.create({
+        data: {
+          code: input.code.toUpperCase(),
+          kind: input.kind,
+          amount,
+          minTopUp: input.minTopUp ?? 0,
+          perUserLimit: input.perUserLimit ?? 1,
+          totalLimit: input.totalLimit ?? null,
+          firstTopUpOnly: input.firstTopUpOnly ?? false,
+          startsAt,
+          endsAt,
+        },
+      });
+    } catch (error) {
+      if (isUnique(error)) {
+        throw new BadRequestException('That promo code already exists');
+      }
+      throw error;
+    }
+  }
+
+  listPromos(): Promise<PromoRow[]> {
+    return this.prisma.promoCode.findMany({ orderBy: { code: 'asc' } });
+  }
+
+  async setPromoActive(id: string, body: unknown): Promise<{ id: string; active: boolean }> {
+    const active = parseBody(activeSchema, body).active;
+    const promo = await this.prisma.promoCode.findUnique({ where: { id } });
+    if (!promo) {
+      throw new NotFoundException('Promo not found');
+    }
+    await this.prisma.promoCode.update({ where: { id }, data: { active } });
+    return { id, active };
+  }
+
+  async createRule(body: unknown): Promise<{ id: string; name: string; everyN: number; creditAmount: number; active: boolean }> {
+    const input = parseBody(ruleSchema, body);
+    const rule = await this.prisma.loyaltyRule.create({ data: input });
+    return { id: rule.id, name: rule.name, everyN: rule.everyN, creditAmount: rule.creditAmount, active: rule.active };
+  }
+
+  listRules(): Promise<{ id: string; name: string; everyN: number; creditAmount: number; active: boolean }[]> {
+    return this.prisma.loyaltyRule.findMany({ orderBy: { name: 'asc' } });
+  }
+
+  async setRuleActive(id: string, body: unknown): Promise<{ id: string; active: boolean }> {
+    const active = parseBody(activeSchema, body).active;
+    const rule = await this.prisma.loyaltyRule.findUnique({ where: { id } });
+    if (!rule) {
+      throw new NotFoundException('Loyalty rule not found');
+    }
+    await this.prisma.loyaltyRule.update({ where: { id }, data: { active } });
+    return { id, active };
+  }
+
+  async settings(): Promise<{ cashbackPercent: number; referralPaisa: number; velocityPerDay: number }> {
+    return {
+      cashbackPercent: await this.numberSetting(CASHBACK_KEY, 0, 100),
+      referralPaisa: await this.numberSetting(REFERRAL_KEY, 0, 100_000_000),
+      velocityPerDay: await this.numberSetting(VELOCITY_KEY, 3, 100, 1),
+    };
+  }
+
+  async updateSettings(body: unknown): Promise<{ cashbackPercent: number; referralPaisa: number; velocityPerDay: number }> {
+    const input = parseBody(settingsSchema, body);
+    if (input.cashbackPercent !== undefined) {
+      await this.writeSetting(CASHBACK_KEY, input.cashbackPercent);
+    }
+    if (input.referralPaisa !== undefined) {
+      await this.writeSetting(REFERRAL_KEY, input.referralPaisa);
+    }
+    if (input.velocityPerDay !== undefined) {
+      await this.writeSetting(VELOCITY_KEY, input.velocityPerDay);
+    }
+    return this.settings();
+  }
+
+  listReviews(): Promise<
+    {
+      id: string;
+      customerId: string;
+      kind: string;
+      amount: number;
+      reason: string;
+      status: 'PENDING' | 'APPROVED' | 'REJECTED';
+      createdAt: Date;
+    }[]
+  > {
+    return this.prisma.rewardReview.findMany({
+      where: { status: 'PENDING' },
+      orderBy: { createdAt: 'asc' },
+      take: 100,
+      select: { id: true, customerId: true, kind: true, amount: true, reason: true, status: true, createdAt: true },
+    });
+  }
+
+  async decide(id: string, body: unknown, actorId: string): Promise<{ status: 'PENDING' | 'APPROVED' | 'REJECTED' }> {
+    const decision = parseBody(decisionSchema, body).decision;
+    const review = await this.prisma.rewardReview.findUnique({ where: { id } });
+    if (!review) {
+      throw new NotFoundException('Reward review not found');
+    }
+    if (review.status !== 'PENDING') {
+      return { status: review.status };
+    }
+    if (decision === 'reject') {
+      await this.prisma.rewardReview.update({
+        where: { id },
+        data: { status: 'REJECTED', decidedBy: actorId, decidedAt: new Date() },
+      });
+      return { status: 'REJECTED' };
+    }
+    await this.wallets.grant({
+      customerId: review.customerId,
+      amount: review.amount,
+      type: rewardKind(review.kind),
+      idempotencyKey: review.idempotencyKey,
+      refType: review.refType,
+      refId: review.refId,
+      createdBy: actorId,
+    });
+    await this.prisma.rewardReview.update({
+      where: { id },
+      data: { status: 'APPROVED', decidedBy: actorId, decidedAt: new Date() },
+    });
+    return { status: 'APPROVED' };
+  }
+
+  private async applyCashback(customerId: string, topUpId: string, amount: number): Promise<void> {
+    const percent = await this.numberSetting(CASHBACK_KEY, 0, 100);
+    const credit = Math.floor((amount * percent) / 100);
+    if (credit < 1) {
+      return;
+    }
+    await this.postReward({
+      customerId,
+      kind: 'CASHBACK',
+      amount: credit,
+      refType: 'TopUp',
+      refId: topUpId,
+      idempotencyKey: `cashback:${topUpId}`,
+    });
+  }
+
+  private async applyPromo(
+    customerId: string,
+    walletId: string,
+    topUpId: string,
+    code: string,
+    amount: number,
+  ): Promise<void> {
+    const promo = await this.prisma.promoCode.findUnique({ where: { code } });
+    if (!promo) {
+      return;
+    }
+    const existing = await this.prisma.promoRedemption.findFirst({ where: { topUpId } });
+    const credit = promoCredit(promo.kind, promo.amount, amount);
+    if (!existing) {
+      const problem = await this.problem(promo, customerId, walletId, amount, false);
+      if (problem || credit < 1) {
+        return;
+      }
+      try {
+        await this.prisma.promoRedemption.create({ data: { promoId: promo.id, customerId, topUpId } });
+      } catch (error) {
+        if (!isUnique(error)) {
+          throw error;
+        }
+      }
+    }
+    if (credit < 1) {
+      return;
+    }
+    await this.postReward({
+      customerId,
+      kind: 'PROMO',
+      amount: credit,
+      refType: 'PromoCode',
+      refId: promo.id,
+      idempotencyKey: `promo:${topUpId}`,
+    });
+  }
+
+  private async loyalty(customerId: string, paid: number): Promise<void> {
+    const rules = await this.prisma.loyaltyRule.findMany({ where: { active: true } });
+    for (const rule of rules) {
+      if (rule.everyN < 1 || rule.creditAmount < 1) {
+        continue;
+      }
+      const milestones = Math.floor(paid / rule.everyN);
+      for (let step = 1; step <= milestones; step += 1) {
+        await this.postReward({
+          customerId,
+          kind: 'LOYALTY',
+          amount: rule.creditAmount,
+          refType: 'LoyaltyRule',
+          refId: rule.id,
+          idempotencyKey: `loyalty:${rule.id}:${customerId}:${step}`,
+        });
+      }
+    }
+  }
+
+  private async referralReward(customerId: string): Promise<void> {
+    const referral = await this.prisma.referral.findFirst({ where: { refereeId: customerId, rewardedAt: null } });
+    if (!referral) {
+      return;
+    }
+    const amount = await this.numberSetting(REFERRAL_KEY, 0, 100_000_000);
+    if (amount < 1) {
+      return;
+    }
+    await this.postReward({
+      customerId: referral.referrerId,
+      kind: 'REFERRAL',
+      amount,
+      refType: 'Referral',
+      refId: referral.id,
+      idempotencyKey: `referral:${referral.id}:referrer`,
+    });
+    await this.postReward({
+      customerId,
+      kind: 'REFERRAL',
+      amount,
+      refType: 'Referral',
+      refId: referral.id,
+      idempotencyKey: `referral:${referral.id}:referee`,
+    });
+    await this.prisma.referral.updateMany({
+      where: { id: referral.id, rewardedAt: null },
+      data: { rewardedAt: new Date() },
+    });
+  }
+
+  private async postReward(input: {
+    customerId: string;
+    kind: RewardKind;
+    amount: number;
+    refType: string;
+    refId: string;
+    idempotencyKey: string;
+  }): Promise<void> {
+    const posted = await this.prisma.ledgerEntry.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
+    if (posted) {
+      return;
+    }
+    const waiting = await this.prisma.rewardReview.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
+    if (waiting) {
+      return;
+    }
+    const reason = await this.fraudReason(input.customerId, input.kind, input.refType, input.refId);
+    if (reason) {
+      try {
+        await this.prisma.rewardReview.create({
+          data: {
+            customerId: input.customerId,
+            kind: input.kind,
+            amount: input.amount,
+            reason,
+            refType: input.refType,
+            refId: input.refId,
+            idempotencyKey: input.idempotencyKey,
+          },
+        });
+      } catch (error) {
+        if (!isUnique(error)) {
+          throw error;
+        }
+      }
+      return;
+    }
+    await this.wallets.grant({
+      customerId: input.customerId,
+      amount: input.amount,
+      type: input.kind,
+      idempotencyKey: input.idempotencyKey,
+      refType: input.refType,
+      refId: input.refId,
+    });
+  }
+
+  private async fraudReason(
+    customerId: string,
+    kind: RewardKind,
+    refType: string,
+    refId: string,
+  ): Promise<string | null> {
+    if (await this.sharedDevice(customerId)) {
+      return 'This device is already used by another customer';
+    }
+    const phone = await this.phoneReuse(customerId, kind, refType, refId);
+    if (phone) {
+      return phone;
+    }
+    if (kind !== 'LOYALTY' && (await this.refundAfterPromo(customerId))) {
+      return 'A refund followed a promo';
+    }
+    if (await this.tooFast(customerId)) {
+      return 'Too many rewards in one day';
+    }
+    return null;
+  }
+
+  private async sharedDevice(customerId: string): Promise<boolean> {
+    const mine = await this.prisma.deviceToken.findMany({ where: { customerId } });
+    const ids = mine.flatMap((row) => (row.deviceId ? [row.deviceId] : []));
+    if (ids.length === 0) {
+      return false;
+    }
+    const others = await this.prisma.deviceToken.findMany({ where: { deviceId: { in: ids } } });
+    return others.some((row) => row.customerId !== null && row.customerId !== customerId);
+  }
+
+  private async phoneReuse(customerId: string, kind: RewardKind, refType: string, refId: string): Promise<string | null> {
+    const message = 'This phone is already used by another customer';
+    if (refType === 'Referral') {
+      const referral = await this.prisma.referral.findUnique({
+        where: { id: refId },
+        include: { referrer: true, referee: true },
+      });
+      if (referral?.referee && digits(referral.referrer.phone) === digits(referral.referee.phone)) {
+        return message;
+      }
+    }
+    if (kind !== 'PROMO' || refType !== 'PromoCode') {
+      return null;
+    }
+    const me = await this.prisma.customer.findUnique({ where: { id: customerId } });
+    if (!me) {
+      return null;
+    }
+    const redemptions = await this.prisma.promoRedemption.findMany({
+      where: { promoId: refId },
+      include: { customer: true },
+    });
+    const reused = redemptions.some(
+      (row) => row.customerId !== customerId && digits(row.customer.phone) === digits(me.phone),
+    );
+    return reused ? message : null;
+  }
+
+  private async refundAfterPromo(customerId: string): Promise<boolean> {
+    const wallet = await this.prisma.wallet.findUnique({ where: { customerId } });
+    const redemption = await this.prisma.promoRedemption.findFirst({
+      where: { customerId },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!wallet || !redemption) {
+      return false;
+    }
+    const refund = await this.prisma.refund.findFirst({
+      where: { walletId: wallet.id, createdAt: { gt: redemption.createdAt } },
+    });
+    if (!refund) {
+      return false;
+    }
+    return Date.now() - refund.createdAt.getTime() <= REFUND_WINDOW_MS;
+  }
+
+  private async tooFast(customerId: string): Promise<boolean> {
+    const wallet = await this.prisma.wallet.findUnique({ where: { customerId } });
+    const since = new Date(Date.now() - DAY_MS);
+    const posted = wallet
+      ? await this.prisma.ledgerEntry.count({
+          where: {
+            walletId: wallet.id,
+            type: { in: [...REWARD_TYPES] },
+            createdAt: { gt: since },
+          },
+        })
+      : 0;
+    const waiting = await this.prisma.rewardReview.count({
+      where: { customerId, status: 'PENDING', createdAt: { gt: since } },
+    });
+    const limit = await this.numberSetting(VELOCITY_KEY, 3, 100, 1);
+    return posted + waiting >= limit;
+  }
+
+  private async problem(
+    promo: PromoRow,
+    customerId: string,
+    walletId: string,
+    amount: number,
+    atStart: boolean,
+  ): Promise<string | null> {
+    const now = new Date();
+    if (!promo.active) {
+      return 'Promo code is not valid';
+    }
+    if (promo.startsAt && now < promo.startsAt) {
+      return 'This promo has not started';
+    }
+    if (promo.endsAt && now > promo.endsAt) {
+      return 'This promo has ended';
+    }
+    if (amount < promo.minTopUp) {
+      return 'This top-up is below the minimum for that promo';
+    }
+    const confirmed = await this.prisma.topUp.count({ where: { walletId, status: 'CONFIRMED' } });
+    if (promo.firstTopUpOnly && (atStart ? confirmed !== 0 : confirmed > 1)) {
+      return 'This promo is for a first top-up only';
+    }
+    const mine = await this.prisma.promoRedemption.count({ where: { promoId: promo.id, customerId } });
+    if (mine >= promo.perUserLimit) {
+      return 'This promo has already been used';
+    }
+    if (promo.totalLimit !== null) {
+      const total = await this.prisma.promoRedemption.count({ where: { promoId: promo.id } });
+      if (total >= promo.totalLimit) {
+        return 'This promo has already been used';
+      }
+    }
+    return null;
+  }
+
+  private async promoByCode(code: string): Promise<PromoRow> {
+    const promo = await this.prisma.promoCode.findUnique({ where: { code: code.trim().toUpperCase() } });
+    if (!promo) {
+      throw new BadRequestException('Promo code is not valid');
+    }
+    return promo;
+  }
+
+  private async walletOf(customerId: string): Promise<{ id: string }> {
+    const wallet = await this.prisma.wallet.findUnique({ where: { customerId } });
+    if (!wallet) {
+      throw new NotFoundException('Wallet not found');
+    }
+    return wallet;
+  }
+
+  private async paidDeliveries(customerId: string): Promise<number> {
+    return this.prisma.delivery.count({
+      where: { status: 'DELIVERED', qty: { gt: 0 }, subscription: { customerId } },
+    });
+  }
+
+  private async numberSetting(key: string, fallback: number, max: number, min = 0): Promise<number> {
+    const row = await this.prisma.setting.findUnique({ where: { key } });
+    if (typeof row?.value !== 'number' || !Number.isSafeInteger(row.value) || row.value < min || row.value > max) {
+      return fallback;
+    }
+    return row.value;
+  }
+
+  private async writeSetting(key: string, value: number): Promise<void> {
+    await this.prisma.setting.upsert({
+      where: { key },
+      create: { key, value },
+      update: { value },
+    });
+  }
+}
+
+function promoCredit(kind: 'PERCENT' | 'FIXED', amount: number, topUp: number): number {
+  if (kind === 'FIXED') {
+    return amount;
+  }
+  if (amount < 1 || amount > 100) {
+    return 0;
+  }
+  return Math.floor((topUp * amount) / 100);
+}
+
+function checkedAmount(kind: 'PERCENT' | 'FIXED', amount: number): number {
+  if (kind === 'PERCENT' && amount > 100) {
+    throw new BadRequestException('Percent must be between 1 and 100');
+  }
+  if (kind === 'FIXED' && amount > 100_000_000) {
+    throw new BadRequestException('Amount must be a positive number of paisa');
+  }
+  return amount;
+}
+
+function optionalDate(value: string | undefined, label: string): Date | null {
+  if (value === undefined) {
+    return null;
+  }
+  const time = Date.parse(value);
+  if (Number.isNaN(time)) {
+    throw new BadRequestException(`${label} is not a valid date`);
+  }
+  return new Date(time);
+}
+
+function referralCode(): string {
+  let code = '';
+  for (let index = 0; index < 8; index += 1) {
+    code += CODE_ALPHABET.charAt(randomInt(CODE_ALPHABET.length));
+  }
+  return code;
+}
+
+function digits(phone: string): string {
+  return phone.replace(/\D/g, '');
+}
+
+function rewardKind(value: string): RewardKind {
+  if (value === 'PROMO' || value === 'REFERRAL' || value === 'CASHBACK' || value === 'LOYALTY') {
+    return value;
+  }
+  throw new BadRequestException('Reward review not found');
+}
+
+function isUnique(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002';
+}

@@ -35,7 +35,11 @@ type LedgerTypeName =
   | 'ORDER_CHARGE'
   | 'DEPOSIT'
   | 'CREDIT'
-  | 'REVERSAL';
+  | 'REVERSAL'
+  | 'PROMO'
+  | 'REFERRAL'
+  | 'CASHBACK'
+  | 'LOYALTY';
 
 type LockRow = {
   id: string;
@@ -106,6 +110,29 @@ export class WalletService {
       amount: positivePaisa(input.amount),
       type: 'TOPUP',
       idempotencyKey: input.idempotencyKey,
+      createdBy: input.createdBy,
+      now: input.now,
+    });
+  }
+
+  /** A promo, referral, cashback, or loyalty credit. The same key posts one ledger row. */
+  grant(input: {
+    customerId: string;
+    amount: number;
+    type: 'PROMO' | 'REFERRAL' | 'CASHBACK' | 'LOYALTY';
+    idempotencyKey: string;
+    refType: string;
+    refId: string;
+    createdBy?: string;
+    now?: Date;
+  }): Promise<{ id: string; balance: number }> {
+    return this.post({
+      customerId: input.customerId,
+      amount: positivePaisa(input.amount),
+      type: input.type,
+      idempotencyKey: input.idempotencyKey,
+      refType: input.refType,
+      refId: input.refId,
       createdBy: input.createdBy,
       now: input.now,
     });

@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@zk/db';
 import { z } from 'zod';
 import { parseBody } from '../parse.js';
@@ -6,6 +6,7 @@ import type { StorageProvider } from '../providers/types.js';
 import { PAYMENTS, STORAGE } from '../providers/tokens.js';
 import { PaymentGatewaySet, type GatewayName, type Inquiry } from '../providers/payment-gateway.js';
 import { CustomerAuthService } from '../customer-auth/customer-auth.service.js';
+import { RewardsService } from '../rewards/rewards.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
 
 const REVIEW_AFTER_MS = 30 * 60 * 1000;
@@ -17,12 +18,14 @@ const gatewaySchema = z.enum(['jazzcash', 'easypaisa', 'card']);
 const startSchema = z.object({
   gateway: gatewaySchema,
   amount: z.number().int().positive().max(100_000_000),
+  code: z.string().trim().min(3).max(20).optional(),
 });
 
 const bankSchema = z.object({
   amount: z.number().int().positive().max(100_000_000),
   proofBase64: z.string().trim().min(1).max(3_000_000),
   contentType: z.string().trim().min(1).max(100),
+  code: z.string().trim().min(3).max(20).optional(),
 });
 
 const callbackSchema = z.record(z.string(), z.string());
@@ -39,13 +42,22 @@ export class TopUpService {
     @Inject(PAYMENTS) private readonly payments: PaymentGatewaySet,
     @Inject(STORAGE) private readonly storage: StorageProvider,
     @Inject(CustomerAuthService) private readonly customers: CustomerAuthService,
+    @Optional() @Inject(RewardsService) private readonly rewards?: RewardsService,
   ) {}
 
   async start(header: string | undefined, body: unknown): Promise<{ id: string; url: string; status: 'PENDING' }> {
     const input = parseBody(startSchema, body);
-    const wallet = await this.walletOf(await this.customers.customerId(header));
+    const customerId = await this.customers.customerId(header);
+    const promoCode = await this.promoFor(customerId, input.code, input.amount);
+    const wallet = await this.walletOf(customerId);
     const row = await this.prisma.topUp.create({
-      data: { walletId: wallet.id, gateway: input.gateway, amount: input.amount, status: 'PENDING' },
+      data: {
+        walletId: wallet.id,
+        gateway: input.gateway,
+        amount: input.amount,
+        status: 'PENDING',
+        ...(promoCode ? { promoCode } : {}),
+      },
     });
     const session = await this.payments.gateway(input.gateway).checkout({ topUpId: row.id, amount: input.amount });
     return { id: row.id, url: session.url, status: 'PENDING' };
@@ -60,9 +72,17 @@ export class TopUpService {
     if (bytes.length === 0 || bytes.length > 2_000_000) {
       throw new BadRequestException('Proof image is empty or too large');
     }
-    const wallet = await this.walletOf(await this.customers.customerId(header));
+    const customerId = await this.customers.customerId(header);
+    const promoCode = await this.promoFor(customerId, input.code, input.amount);
+    const wallet = await this.walletOf(customerId);
     const row = await this.prisma.topUp.create({
-      data: { walletId: wallet.id, gateway: 'bank', amount: input.amount, status: 'PENDING' },
+      data: {
+        walletId: wallet.id,
+        gateway: 'bank',
+        amount: input.amount,
+        status: 'PENDING',
+        ...(promoCode ? { promoCode } : {}),
+      },
     });
     const proofKey = `topups/${row.id}`;
     await this.storage.put({ key: proofKey, body: new Uint8Array(bytes), contentType: input.contentType });
@@ -95,6 +115,7 @@ export class TopUpService {
       throw new BadRequestException('This top-up is waiting on the gateway');
     }
     if (topup.status === 'CONFIRMED') {
+      await this.reward(topup.id);
       return { status: 'CONFIRMED' };
     }
     if (topup.status !== 'PENDING') {
@@ -110,6 +131,7 @@ export class TopUpService {
     const gatewayRef = `bank:${topup.id}`;
     await this.credit(topup.wallet.customerId, topup.amount, gatewayRef, actorId);
     await this.prisma.topUp.update({ where: { id }, data: { status: 'CONFIRMED', gatewayRef } });
+    await this.reward(id);
     return { status: 'CONFIRMED' };
   }
 
@@ -151,6 +173,7 @@ export class TopUpService {
       throw new NotFoundException('Top-up not found');
     }
     if (topup.status === 'CONFIRMED') {
+      await this.reward(topup.id);
       return { status: 'CONFIRMED' };
     }
     if (topup.status !== 'PENDING' || !gatewaySchema.safeParse(topup.gateway).success) {
@@ -176,7 +199,27 @@ export class TopUpService {
     }
     await this.credit(topup.wallet.customerId, topup.amount, inquiry.gatewayRef);
     await this.prisma.topUp.update({ where: { id }, data: { status: 'CONFIRMED', gatewayRef: inquiry.gatewayRef } });
+    await this.reward(id);
     return { status: 'CONFIRMED' };
+  }
+
+  private async promoFor(customerId: string, code: string | undefined, amount: number): Promise<string | undefined> {
+    if (!code) {
+      return undefined;
+    }
+    if (!this.rewards) {
+      throw new BadRequestException('Promo code is not valid');
+    }
+    return this.rewards.checkCode(customerId, code, amount);
+  }
+
+  private async reward(topUpId: string): Promise<void> {
+    try {
+      await this.rewards?.onTopUp(topUpId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'failed';
+      console.error(`Top-up reward: ${message}`);
+    }
   }
 
   private async credit(customerId: string, amount: number, gatewayRef: string, createdBy?: string): Promise<void> {
