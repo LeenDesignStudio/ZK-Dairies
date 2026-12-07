@@ -3,6 +3,7 @@
 import { Stack } from '@zk/ui';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
+import { PageHeader, panel } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
@@ -46,7 +47,7 @@ type Thread = {
   messages: { id: string; direction: string; body: string; at: string }[];
 };
 
-const inputClass = 'mt-1 h-9 w-full rounded-md border bg-background px-3';
+const inputClass = 'mt-1 h-10 w-full rounded-xl border border-[#E4E7EE] bg-white px-3 text-sm';
 
 export default function SupportPage() {
   return (
@@ -135,10 +136,10 @@ function SupportInbox() {
 
   return (
     <Stack>
-      <h1 className="text-2xl font-semibold">{t('admin.support.title')}</h1>
+      <PageHeader title={t('admin.support.title')} />
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      <div className="grid gap-4 lg:grid-cols-[16rem_1fr]">
-        <section className="rounded-lg border p-3">
+      <div className="grid items-start gap-4 xl:grid-cols-[18rem_minmax(0,1fr)_22rem]">
+        <section className={panel}>
           <h2 className="mb-2 font-medium">{t('admin.support.waiting')} ({inbox?.waiting.length ?? 0})</h2>
           {inbox && inbox.waiting.length === 0 ? <p className="text-sm text-muted-foreground">{t('admin.support.waitingEmpty')}</p> : null}
           <ul className="flex flex-col gap-2">
@@ -156,7 +157,7 @@ function SupportInbox() {
             ))}
           </ul>
         </section>
-        <section className="rounded-lg border p-3">
+        <section className={panel}>
           {thread ? (
             <>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -213,8 +214,7 @@ function SupportInbox() {
             <p className="text-sm text-muted-foreground">{t('admin.support.waitingEmpty')}</p>
           )}
         </section>
-      </div>
-      <section className="rounded-lg border p-3">
+      <section className={panel}>
         <h2 className="mb-2 font-medium">{t('admin.support.tickets')}</h2>
         {inbox && inbox.tickets.length === 0 ? <p className="text-sm text-muted-foreground">{t('admin.support.ticketEmpty')}</p> : null}
         <ul className="mb-3 flex flex-col gap-2 text-sm">
@@ -277,9 +277,10 @@ function SupportInbox() {
           </form>
         ) : null}
       </section>
+      </div>
       {canWrite && inbox ? (
         <form
-          className="grid gap-2 rounded-lg border p-3 md:grid-cols-2"
+          className={`grid gap-2 md:grid-cols-2 ${panel}`}
           onSubmit={(event) => {
             event.preventDefault();
             const form = event.currentTarget;

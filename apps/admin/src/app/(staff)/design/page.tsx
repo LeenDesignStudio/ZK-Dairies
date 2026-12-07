@@ -116,7 +116,7 @@ export default function DesignPage() {
 
   return (
     <Stack>
-      <h1 className="text-2xl font-semibold">{t('admin.design.title')}</h1>
+      <h1 className="text-3xl font-semibold tracking-tight text-[#0F1B2D]">{t('admin.design.title')}</h1>
       <p className="text-muted-foreground">{t('admin.design.lead')}</p>
       <DataTable
         rows={filtered.slice((page - 1) * pageSize, page * pageSize)}

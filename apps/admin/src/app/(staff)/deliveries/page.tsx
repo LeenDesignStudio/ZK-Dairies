@@ -2,6 +2,7 @@
 
 import type { MessageKey } from '@zk/i18n';
 import { useEffect, useMemo, useState } from 'react';
+import { PageHeader, panel } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
@@ -114,15 +115,11 @@ export default function DeliveriesPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">{t('admin.deliveries.title')}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{t('admin.deliveries.subtitle')}</p>
-        </div>
+      <PageHeader title={t('admin.deliveries.title')} lead={t('admin.deliveries.subtitle')}>
         {canWrite ? (
           <Button onClick={() => void markHoliday()}>{holiday ? t('admin.deliveries.clearHoliday') : t('admin.deliveries.markHoliday')}</Button>
         ) : null}
-      </div>
+      </PageHeader>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       <div className="flex gap-2 overflow-x-auto pb-1">
         {(schedule?.days ?? []).map((day) => {
@@ -133,7 +130,7 @@ export default function DeliveriesPage() {
               key={day.date}
               type="button"
               onClick={() => setDate(day.date)}
-              className={`min-w-28 rounded-lg border px-3 py-2 text-start ${selected ? 'border-primary bg-primary/5' : 'bg-card'}`}
+              className={`min-w-28 rounded-2xl border px-3 py-2 text-start ${selected ? 'border-[#2F6FED] bg-[#EEF4FF]' : 'border-[#E6E8EF] bg-white'}`}
             >
               <span className="block text-xs text-muted-foreground">
                 {parts.weekday} {parts.dayNum}
@@ -181,7 +178,7 @@ export default function DeliveriesPage() {
         </select>
       </div>
       {rows.length === 0 ? <p className="text-sm text-muted-foreground">{t('admin.deliveries.empty')}</p> : null}
-      <div className="overflow-x-auto">
+      <div className={`overflow-x-auto ${panel}`}>
         <table className="w-full text-start text-sm">
           <thead>
             <tr className="border-b text-muted-foreground">

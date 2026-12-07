@@ -2,6 +2,7 @@
 
 import type { MessageKey } from '@zk/i18n';
 import { useEffect, useState, type DragEvent } from 'react';
+import { PageHeader, StatCard } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
@@ -129,56 +130,46 @@ export default function DispatchPage() {
   }
 
   const pouchCount = board?.totals.reduce((sum, row) => sum + row.qty, 0) ?? 0;
+  const unassigned = board?.zones.reduce((sum, zone) => sum + zone.unassigned.length, 0) ?? 0;
+  const when = board ? longDate(board.date, locale) : '';
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">{t('admin.section.dispatch')}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{t('admin.dispatch.subtitle')}</p>
+      <PageHeader title={t('admin.section.dispatch')} lead={when ? `${when} · ${t('admin.dispatch.subtitle')}` : t('admin.dispatch.subtitle')}>
+        <label className="flex items-center gap-2 text-sm text-[#64748B]">
+          {t('admin.dispatch.date')}
+          <input className="h-10 rounded-xl border border-[#E4E7EE] bg-white px-3" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+        </label>
+        <div className="flex rounded-xl border border-[#E4E7EE] bg-white p-1">
+          {(['MORNING', 'EVENING'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setSlot(value)}
+              className={`rounded-lg px-3 py-1.5 text-sm ${slot === value ? 'bg-[#2F6FED] text-white' : 'text-[#334155]'}`}
+            >
+              {t(value === 'MORNING' ? 'admin.deliveries.morning' : 'admin.deliveries.evening')}
+            </button>
+          ))}
         </div>
         {canWrite ? (
-          <div className="flex gap-2">
+          <>
             <Button variant="outline" disabled={busy || !board} onClick={() => void run('/dispatch/auto')}>
               {t('admin.dispatch.auto')}
             </Button>
             <Button disabled={busy || !board} onClick={() => void run('/dispatch/routes')}>
               {t('admin.dispatch.build')}
             </Button>
-          </div>
+          </>
         ) : null}
-      </div>
+      </PageHeader>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="flex items-center gap-2 text-sm">
-          {t('admin.dispatch.date')}
-          <input className="h-9 rounded-md border bg-background px-3" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
-        </label>
-        <div className="flex rounded-md border p-0.5">
-          {(['MORNING', 'EVENING'] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => setSlot(value)}
-              className={`rounded px-3 py-1.5 text-sm ${slot === value ? 'bg-primary text-primary-foreground' : ''}`}
-            >
-              {t(value === 'MORNING' ? 'admin.deliveries.morning' : 'admin.deliveries.evening')}
-            </button>
-          ))}
-        </div>
-      </div>
       <div className="flex flex-wrap gap-3">
+        <StatCard label={t('admin.home.deliveriesToday')} value={String(pouchCount)} />
         {(board?.totals ?? []).map((row) => (
-          <div key={row.productId} className="min-w-36 rounded-lg border bg-card px-4 py-3">
-            <p className="text-2xl font-semibold">{row.qty}</p>
-            <p className="text-sm">{row.name}</p>
-            <p className="text-xs text-muted-foreground">{row.unit}</p>
-          </div>
+          <StatCard key={row.productId} label={`${row.name} ${row.unit}`} value={String(row.qty)} detail={t('admin.dispatch.pouches')} />
         ))}
-        <div className="min-w-36 rounded-lg border bg-card px-4 py-3">
-          <p className="text-2xl font-semibold">{pouchCount}</p>
-          <p className="text-sm">{t('admin.dispatch.pouches')}</p>
-        </div>
+        <StatCard label={t('admin.dispatch.unassigned')} value={String(unassigned)} tone={unassigned > 0 ? 'amber' : undefined} />
       </div>
       {(board?.zones.length ?? 0) === 0 ? <p className="text-sm text-muted-foreground">{t('admin.dispatch.empty')}</p> : null}
       <div className="flex flex-col gap-6">
@@ -211,7 +202,7 @@ export default function DispatchPage() {
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-semibold">{t('admin.dispatch.routes')}</h2>
           {board?.routes.map((route) => (
-            <article key={route.id} className="rounded-lg border bg-card p-4">
+            <article key={route.id} className="rounded-2xl border border-[#E6E8EF] bg-white p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-medium">
                   {route.riderName} · {route.totalQty} {t('admin.dispatch.pouches')}
@@ -268,7 +259,7 @@ function DropColumn({
   return (
     <section
       aria-label={title}
-      className="min-h-32 rounded-lg border bg-muted/30 p-3"
+      className="min-h-32 rounded-2xl border border-[#E6E8EF] bg-white p-3"
       onDragOver={(event) => event.preventDefault()}
       onDrop={onDrop}
     >
@@ -283,7 +274,7 @@ function DropColumn({
               event.dataTransfer.setData('text/plain', card.id);
               event.dataTransfer.effectAllowed = 'move';
             }}
-            className="rounded-md border bg-card px-3 py-2 text-sm"
+            className="rounded-xl border border-[#E6E8EF] bg-[#F8FAFC] px-3 py-2 text-sm"
           >
             <p className="font-medium">{card.customer}</p>
             <p className="text-muted-foreground">{card.address}</p>
@@ -307,6 +298,15 @@ function statusKey(status: string): MessageKey {
     SKIPPED: 'admin.delivery.skipped',
   };
   return keys[status] ?? 'admin.delivery.scheduled';
+}
+
+function longDate(iso: string, locale: 'en' | 'ur'): string {
+  return new Intl.DateTimeFormat(locale === 'ur' ? 'ur-PK' : 'en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(`${iso}T00:00:00.000Z`));
 }
 
 function isBoard(value: unknown): value is Board {

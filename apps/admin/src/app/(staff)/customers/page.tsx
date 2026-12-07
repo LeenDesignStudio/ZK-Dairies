@@ -5,6 +5,7 @@ import { formatPaisa } from '@zk/shared';
 import { Stack } from '@zk/ui';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PageHeader, panel } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
@@ -132,11 +133,11 @@ export default function CustomersPage() {
 
   return (
     <Stack>
-      <h1 className="text-2xl font-semibold">{t('admin.customers.title')}</h1>
+      <PageHeader title={t('admin.customers.title')} />
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {canImport ? (
         <form
-          className="grid gap-2 rounded-lg border p-3"
+          className={`grid gap-2 ${panel}`}
           onSubmit={(event) => {
             event.preventDefault();
             void onImport(true);
@@ -215,7 +216,7 @@ export default function CustomersPage() {
         </label>
       </div>
       {visible.length === 0 ? <p className="text-muted-foreground">{t('admin.customers.empty')}</p> : null}
-      <div className="overflow-x-auto">
+      <div className={`overflow-x-auto ${panel}`}>
         <table className="w-full text-start text-sm">
           <thead>
             <tr className="border-b text-start">
@@ -255,7 +256,7 @@ export default function CustomersPage() {
       </div>
       <h2 className="text-xl font-semibold">{t('admin.customers.history')}</h2>
       {changes.length === 0 ? <p className="text-muted-foreground">{t('admin.customers.historyEmpty')}</p> : null}
-      <div className="overflow-x-auto">
+      <div className={`overflow-x-auto ${panel}`}>
         <table className="w-full text-start text-sm">
           <thead>
             <tr className="border-b text-start">
@@ -283,7 +284,7 @@ export default function CustomersPage() {
       </div>
       <h2 className="text-xl font-semibold">{t('admin.customers.requests')}</h2>
       {tickets.length === 0 ? <p className="text-muted-foreground">{t('admin.customers.none')}</p> : null}
-      <div className="overflow-x-auto">
+      <div className={`overflow-x-auto ${panel}`}>
         <table className="w-full text-start text-sm">
           <thead>
             <tr className="border-b text-start">
@@ -305,7 +306,7 @@ export default function CustomersPage() {
       </div>
       <h2 className="text-xl font-semibold">{t('admin.customers.leads')}</h2>
       {leads.length === 0 ? <p className="text-muted-foreground">{t('admin.customers.leadEmpty')}</p> : null}
-      <div className="overflow-x-auto">
+      <div className={`overflow-x-auto ${panel}`}>
         <table className="w-full text-start text-sm">
           <thead>
             <tr className="border-b text-start">

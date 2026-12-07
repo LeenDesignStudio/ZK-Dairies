@@ -3,6 +3,7 @@
 import { formatPaisa } from '@zk/shared';
 import { Stack } from '@zk/ui';
 import { useEffect, useState, type FormEvent } from 'react';
+import { PageHeader, panel } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
@@ -38,7 +39,7 @@ type Board = {
   riders: { id: string; name: string }[];
 };
 
-const inputClass = 'mt-1 h-9 w-full rounded-md border bg-background px-3';
+const inputClass = 'mt-1 h-10 w-full rounded-xl border border-[#E4E7EE] bg-white px-3 text-sm';
 
 export default function BillingPage() {
   const { call, session } = useSession();
@@ -131,7 +132,7 @@ export default function BillingPage() {
 
   return (
     <Stack>
-      <h1 className="text-2xl font-semibold">{t('admin.billing.title')}</h1>
+      <PageHeader title={t('admin.billing.title')} />
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {canWrite ? (
         <form
@@ -164,7 +165,7 @@ export default function BillingPage() {
         </form>
       ) : null}
       {board && board.invoices.length === 0 ? <p className="text-muted-foreground">{t('admin.billing.empty')}</p> : null}
-      <div className="overflow-x-auto">
+      <div className={`overflow-x-auto ${panel}`}>
         <table className="w-full text-start text-sm">
           <thead>
             <tr className="border-b">
@@ -189,7 +190,7 @@ export default function BillingPage() {
         </table>
       </div>
       {canWrite && board ? (
-        <form className="grid gap-2 rounded-lg border p-3 md:grid-cols-2" onSubmit={(event) => void onPayment(event)}>
+        <form className={`grid gap-2 md:grid-cols-2 ${panel}`} onSubmit={(event) => void onPayment(event)}>
           <h2 className="font-medium md:col-span-2">{t('admin.billing.payment')}</h2>
           <label className="text-sm">
             {t('admin.billing.customer')}
@@ -241,7 +242,7 @@ export default function BillingPage() {
         </form>
       ) : null}
       {board && board.payments.length > 0 ? (
-        <div className="overflow-x-auto">
+        <div className={`overflow-x-auto ${panel}`}>
           <table className="w-full text-start text-sm">
             <thead>
               <tr className="border-b">
@@ -267,7 +268,7 @@ export default function BillingPage() {
         </div>
       ) : null}
       {board && board.collections.length > 0 ? (
-        <div className="overflow-x-auto">
+        <div className={`overflow-x-auto ${panel}`}>
           <h2 className="mb-2 font-medium">{t('admin.billing.collection')}</h2>
           <table className="w-full text-start text-sm">
             <thead>
@@ -289,7 +290,7 @@ export default function BillingPage() {
           </table>
         </div>
       ) : null}
-      <section className="rounded-lg border p-3">
+      <section className={panel}>
         <h2 className="mb-2 font-medium">{t('admin.billing.adjustment')}</h2>
         {board?.adjustments.map((row) => (
           <p key={row.id} className="mb-2 text-sm">
@@ -347,7 +348,7 @@ export default function BillingPage() {
       </section>
       {canWrite && board ? (
         <form
-          className="grid gap-2 rounded-lg border p-3 md:grid-cols-2"
+          className={`grid gap-2 md:grid-cols-2 ${panel}`}
           onSubmit={(event) => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);

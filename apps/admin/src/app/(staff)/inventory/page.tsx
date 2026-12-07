@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { PageHeader, StatCard, panel } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
@@ -74,46 +75,30 @@ export default function InventoryPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="text-2xl font-semibold">{t('admin.inventory.title')}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">{t('admin.inventory.subtitle')}</p>
-      </div>
+      <PageHeader title={t('admin.inventory.title')} lead={t('admin.inventory.subtitle')}>
+        <label className="flex items-center gap-2 text-sm text-[#64748B]">
+          {t('admin.inventory.date')}
+          <input className="h-10 rounded-xl border border-[#E4E7EE] bg-white px-3" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+        </label>
+      </PageHeader>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      <label className="flex items-center gap-2 text-sm">
-        {t('admin.inventory.date')}
-        <input className="h-9 rounded-md border bg-background px-3" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
-      </label>
       {board ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-[#64748B]">
           {t('admin.inventory.range')} {board.range.min}–{board.range.max}°C
         </p>
       ) : null}
-      {(board?.alerts.length ?? 0) > 0 ? (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm">
-          <p className="font-medium">{t('admin.inventory.alert')}</p>
-          {board?.alerts.map((alert) => (
-            <p key={alert.id}>
-              {alert.location}: {alert.temperature}°C
-            </p>
-          ))}
-        </div>
-      ) : null}
       <div className="flex flex-wrap gap-3">
         {(board?.products ?? []).map((product) => (
-          <article key={product.id} className="min-w-44 rounded-lg border bg-card px-4 py-3">
-            <p className="text-sm">{product.name}</p>
-            <p className="text-xs text-muted-foreground">{product.unit}</p>
-            <p className={`text-2xl font-semibold ${product.onHand < 0 ? 'text-destructive' : ''}`}>{product.onHand}</p>
-            <p className="text-xs text-muted-foreground">{t('admin.inventory.onHand')}</p>
-            <p className="mt-2 text-sm">
-              {t('admin.inventory.loadOut')} {product.loadOutToday}
-            </p>
-            {product.onHand < 0 ? (
-              <p className="text-xs text-destructive">
-                {t('admin.inventory.short')} {product.onHand}
-              </p>
-            ) : null}
-          </article>
+          <StatCard
+            key={product.id}
+            label={`${product.name} ${product.unit}`}
+            value={String(product.onHand)}
+            detail={`${t('admin.inventory.onHand')} · ${t('admin.inventory.loadOut')} ${product.loadOutToday}${product.onHand < 0 ? ` · ${t('admin.inventory.short')} ${product.onHand}` : ''}`}
+            tone={product.onHand < 0 ? 'red' : undefined}
+          />
+        ))}
+        {(board?.alerts ?? []).map((alert) => (
+          <StatCard key={alert.id} label={t('admin.inventory.alert')} value={`${alert.temperature}°C`} detail={alert.location} tone="amber" />
         ))}
       </div>
       <section className="flex flex-col gap-2">
@@ -128,7 +113,7 @@ export default function InventoryPage() {
       {canWrite && board ? (
         <div className="grid gap-4 lg:grid-cols-3">
           <form
-            className="flex flex-col gap-2 rounded-lg border p-3"
+            className={`flex flex-col gap-2 ${panel}`}
             onSubmit={(event) => {
               event.preventDefault();
               void submit('/inventory/batches', {
@@ -151,7 +136,7 @@ export default function InventoryPage() {
             <Button type="submit">{t('admin.inventory.save')}</Button>
           </form>
           <form
-            className="flex flex-col gap-2 rounded-lg border p-3"
+            className={`flex flex-col gap-2 ${panel}`}
             onSubmit={(event) => {
               event.preventDefault();
               const kind = (event.currentTarget.elements.namedItem('kind') as HTMLSelectElement).value;
@@ -171,7 +156,7 @@ export default function InventoryPage() {
             <Button type="submit">{t('admin.inventory.save')}</Button>
           </form>
           <form
-            className="flex flex-col gap-2 rounded-lg border p-3"
+            className={`flex flex-col gap-2 ${panel}`}
             onSubmit={(event) => {
               event.preventDefault();
               void submit('/inventory/temperatures', { temperature, location });

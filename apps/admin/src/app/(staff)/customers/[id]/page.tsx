@@ -5,6 +5,7 @@ import { Stack } from '@zk/ui';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
+import { PageHeader, StatCard, panel } from '@/components/screen';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
 
@@ -63,21 +64,22 @@ export default function CustomerProfilePage() {
   return (
     <Stack>
       <Link className="text-sm text-primary underline-offset-4 hover:underline" href="/customers">{t('admin.customers.back')}</Link>
-      <h1 className="text-2xl font-semibold">{profile?.name ?? t('admin.customers.profile')}</h1>
+      <PageHeader title={profile?.name ?? t('admin.customers.profile')} lead={profile?.phone} />
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {profile ? (
         <>
-          <section className="grid gap-2 rounded-lg border p-3 text-sm md:grid-cols-2">
-            <p>{t('admin.customers.phone')}: {profile.phone}</p>
-            <p>{t('admin.customers.status')}: {profile.status}</p>
-            <p>{t('admin.customers.balance')}: {money(profile.balancePaisa)}</p>
-            <p>{profile.windowOpen ? t('admin.customers.windowOpen') : t('admin.customers.windowClosed')}</p>
-            {profile.conversationId ? (
+          <div className="flex flex-wrap gap-3">
+            <StatCard label={t('admin.customers.status')} value={profile.status} />
+            <StatCard label={t('admin.customers.balance')} value={money(profile.balancePaisa)} tone={profile.balancePaisa > 0 ? 'amber' : 'green'} />
+            <StatCard label={t('admin.customers.phone')} value={profile.windowOpen ? t('admin.customers.windowOpen') : t('admin.customers.windowClosed')} />
+          </div>
+          {profile.conversationId ? (
+            <section className={`${panel} text-sm`}>
               <Link className="text-primary underline-offset-4 hover:underline" href={`/support?conversation=${profile.conversationId}`}>
                 {t('admin.customers.openInbox')}
               </Link>
-            ) : null}
-          </section>
+            </section>
+          ) : null}
           <Section title={t('admin.customers.addresses')}>
             {profile.addresses.length === 0 ? <Empty label={t('admin.customers.none')} /> : null}
             {profile.addresses.map((address) => (
@@ -132,7 +134,7 @@ export default function CustomerProfilePage() {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="rounded-lg border p-3 text-sm">
+    <section className={`${panel} text-sm`}>
       <h2 className="mb-2 font-medium">{title}</h2>
       {children}
     </section>

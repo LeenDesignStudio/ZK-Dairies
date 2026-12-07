@@ -4,6 +4,7 @@ import type { MessageKey } from '@zk/i18n';
 import { formatPaisa } from '@zk/shared';
 import { Stack } from '@zk/ui';
 import { useEffect, useState } from 'react';
+import { PageHeader, panel } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
@@ -130,7 +131,10 @@ export default function ReportsPage() {
 
   return (
     <Stack>
-      <h1 className="text-3xl font-semibold tracking-tight">{t('admin.reports.title')}</h1>
+      <PageHeader title={t('admin.reports.title')}>
+        <Button type="button" onClick={() => void download('csv')}>{t('admin.reports.csv')}</Button>
+        <Button type="button" variant="outline" onClick={() => void download('xlsx')}>{t('admin.reports.xlsx')}</Button>
+      </PageHeader>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       <div className="grid gap-4 sm:grid-cols-3">
         <label className="text-sm">
@@ -150,12 +154,9 @@ export default function ReportsPage() {
           <input className={inputClass} type="date" value={to} onChange={(event) => setTo(event.target.value)} required />
         </label>
       </div>
-      <div className="flex gap-2">
-        <Button type="button" onClick={() => void download('csv')}>{t('admin.reports.csv')}</Button>
-        <Button type="button" variant="outline" onClick={() => void download('xlsx')}>{t('admin.reports.xlsx')}</Button>
-      </div>
       {table && table.rows.length === 0 ? <p className="text-sm text-muted-foreground">{t('admin.reports.empty')}</p> : null}
       {table && table.rows.length > 0 ? (
+        <div className={`overflow-x-auto ${panel}`}>
         <table className="w-full text-start text-sm">
           <thead>
             <tr className="border-b text-muted-foreground">
@@ -175,6 +176,7 @@ export default function ReportsPage() {
             ))}
           </tbody>
         </table>
+        </div>
       ) : null}
     </Stack>
   );

@@ -3,6 +3,7 @@
 import { STAFF_ROLES } from '@zk/shared';
 import { Stack } from '@zk/ui';
 import { useEffect, useState, type FormEvent } from 'react';
+import { PageHeader, panel } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
@@ -71,10 +72,10 @@ export default function UsersPage() {
 
   return (
     <Stack>
-      <h1 className="text-2xl font-semibold">{t('admin.users.title')}</h1>
+      <PageHeader title={t('admin.users.title')} />
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {users.length === 0 ? <p className="text-muted-foreground">{t('admin.users.empty')}</p> : null}
-      <div className="overflow-x-auto">
+      <div className={`overflow-x-auto ${panel}`}>
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b text-start">
@@ -100,7 +101,7 @@ export default function UsersPage() {
           </tbody>
         </table>
       </div>
-      <form onSubmit={(event) => void onSubmit(event)} className="grid max-w-md gap-3">
+      <form onSubmit={(event) => void onSubmit(event)} className={`grid max-w-md gap-3 ${panel}`}>
         <input
           className="h-9 rounded-md border border-input bg-background px-3"
           placeholder={t('admin.users.name')}

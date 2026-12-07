@@ -3,6 +3,7 @@
 import { formatPaisa } from '@zk/shared';
 import { Stack } from '@zk/ui';
 import { useEffect, useState, type FormEvent } from 'react';
+import { PageHeader, StatCard, panel } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
@@ -26,7 +27,7 @@ type Day = {
   riders: RiderRow[];
 };
 
-const inputClass = 'mt-1 h-9 w-full rounded-md border bg-background px-3';
+const inputClass = 'mt-1 h-10 w-full rounded-xl border border-[#E4E7EE] bg-white px-3 text-sm';
 
 export default function ReconciliationPage() {
   const { call, session } = useSession();
@@ -96,18 +97,22 @@ export default function ReconciliationPage() {
 
   return (
     <Stack>
-      <h1 className="text-2xl font-semibold">{t('admin.reconciliation.title')}</h1>
+      <PageHeader title={t('admin.reconciliation.title')}>
+        <label className="text-sm text-[#64748B]">
+          {t('admin.reconciliation.date')}
+          <input className={inputClass} type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
+        </label>
+      </PageHeader>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      <label className="text-sm">
-        {t('admin.reconciliation.date')}
-        <input className={inputClass} type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
-      </label>
       {day ? (
-        <p className="text-sm">
-          {t('admin.reconciliation.stock')}: {t('admin.reconciliation.loaded')} {day.stock.loaded}, {t('admin.reconciliation.delivered')} {day.stock.delivered}, {t('admin.reconciliation.returned')} {day.stock.returned}, {t('admin.reconciliation.gap')} {day.stock.gap}
-        </p>
+        <div className="flex flex-wrap gap-3">
+          <StatCard label={t('admin.reconciliation.loaded')} value={String(day.stock.loaded)} />
+          <StatCard label={t('admin.reconciliation.delivered')} value={String(day.stock.delivered)} tone="green" />
+          <StatCard label={t('admin.reconciliation.returned')} value={String(day.stock.returned)} />
+          <StatCard label={t('admin.reconciliation.gap')} value={String(day.stock.gap)} tone={day.stock.gap === 0 ? undefined : 'amber'} />
+        </div>
       ) : null}
-      <div className="overflow-x-auto">
+      <div className={`overflow-x-auto ${panel}`}>
         <table className="w-full text-start text-sm">
           <thead>
             <tr className="border-b">
@@ -134,7 +139,7 @@ export default function ReconciliationPage() {
         </table>
       </div>
       {canWrite && openRiders.length > 0 ? (
-        <form className="grid gap-2 rounded-lg border p-3 md:grid-cols-2" onSubmit={onClose}>
+        <form className={`grid gap-2 md:grid-cols-2 ${panel}`} onSubmit={onClose}>
           <h2 className="font-medium md:col-span-2">{t('admin.reconciliation.close')}</h2>
           <label className="text-sm">
             {t('admin.reconciliation.rider')}
@@ -160,7 +165,7 @@ export default function ReconciliationPage() {
         </form>
       ) : null}
       {canCorrect && closedRiders.length > 0 ? (
-        <form className="grid gap-2 rounded-lg border p-3 md:grid-cols-2" onSubmit={onCorrect}>
+        <form className={`grid gap-2 md:grid-cols-2 ${panel}`} onSubmit={onCorrect}>
           <h2 className="font-medium md:col-span-2">{t('admin.reconciliation.correct')}</h2>
           <label className="text-sm">
             {t('admin.reconciliation.rider')}

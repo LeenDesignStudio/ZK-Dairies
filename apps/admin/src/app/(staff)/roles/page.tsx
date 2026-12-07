@@ -67,7 +67,7 @@ export default function RolesPage() {
 
   return (
     <Stack>
-      <h1 className="text-2xl font-semibold">{t('admin.roles.title')}</h1>
+      <h1 className="text-3xl font-semibold tracking-tight text-[#0F1B2D]">{t('admin.roles.title')}</h1>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {saved ? <p className="text-sm text-muted-foreground">{saved}</p> : null}
       {roles.map((role) => (
