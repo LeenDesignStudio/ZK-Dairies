@@ -35,7 +35,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 
 ### Stage 5: Training and pilot launch (Days 28–30)
 
-- [ ] Step 5.1: Go-live
+- [x] Step 5.1: Go-live
 
 ## Phase 2
 
@@ -195,6 +195,11 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - `docs/UAT_PHASE1.md` maps each Phase 1 deliverable to a step and the expected result. The sign-off lines are blank.
 - The dashboard suite passed in the browser. The recorded payloads passed, including a post to the running API. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 
+### Step 5.1
+- Customers can be imported from a CSV file. Check file reports every row and saves nothing. Import saves the rows that passed and lists the rows that did not. The zone comes from the address pin. A phone that is already a customer is left unchanged.
+- Short manuals for admin, dispatcher, billing, and support are in `docs/manuals/`, with places marked for screenshots.
+- `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed. On the customers page, Check file with nothing chosen asks for a file. A two-row file kept the DHA row, rejected the address outside the zones, and the saved customer appeared in the list. Importing that phone again reports that it is already a customer.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -267,3 +272,6 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - The client has not walked `docs/UAT_PHASE1.md` and has not signed it. That written sign-off is still required.
 - There is still no Meta test number. The WhatsApp checks used recorded payloads against the local API, not a live conversation on WhatsApp.
 - GitHub Actions runs the recorded-payload checks. It does not start the dashboard, so the browser suite and the live webhook posts run only when the API and dashboard are already up. Both passed on this machine. A burst of sign-ins can hit the 20-per-minute limit; the browser suite waits and tries again.
+- The production WhatsApp number is not connected, and the message templates have not been submitted. Both need the client's Meta Business account.
+- The one-zone pilot has not started. The Phase 1 go-live date is not set. That date is the start of the PKR 35,000 per month plan, and it is recorded when the client confirms it.
+- A customer import uses `users.write`, so only a super admin can run it. The product column is the pack size (`1L` or `0.5L`) because the two milk products share a name. A start date in the past does not recreate old deliveries. The current week is filled by the same schedule that runs each night. A file is limited to 2,000 rows. Check file is the default when the request does not say otherwise.

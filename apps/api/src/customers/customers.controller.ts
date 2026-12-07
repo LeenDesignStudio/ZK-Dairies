@@ -1,10 +1,13 @@
-import { Controller, Get, Inject, NotFoundException, Param } from '@nestjs/common';
+import { Body, Controller, Get, Inject, NotFoundException, Param, Post } from '@nestjs/common';
 import { PrismaClient } from '@zk/db';
 import { businessDateIso } from '@zk/shared';
+import { z } from 'zod';
 import { RequirePermission } from '../auth/metadata.js';
+import { parseBody } from '../parse.js';
 import { slaOverdue } from '../support/handoff.js';
 import { serviceWindowOpen } from '../whatsapp/window.js';
 import { balanceDue } from './balance.js';
+import { ImportService, type ImportReport } from './import.service.js';
 
 type SubscriptionRow = {
   id: string;
@@ -57,7 +60,23 @@ function dateOnly(value: Date): string {
 
 @Controller('customers')
 export class CustomersController {
-  constructor(@Inject(PrismaClient) private readonly prisma: PrismaClient) {}
+  constructor(
+    @Inject(PrismaClient) private readonly prisma: PrismaClient,
+    @Inject(ImportService) private readonly imports: ImportService,
+  ) {}
+
+  @Post('import')
+  @RequirePermission('users.write')
+  importCustomers(@Body() body: unknown): Promise<ImportReport> {
+    const parsed = parseBody(
+      z.object({
+        csv: z.string().trim().min(1).max(2_000_000),
+        dryRun: z.boolean().optional(),
+      }),
+      body,
+    );
+    return this.imports.run(parsed.csv, parsed.dryRun ?? true);
+  }
 
   @Get()
   @RequirePermission('support.read')

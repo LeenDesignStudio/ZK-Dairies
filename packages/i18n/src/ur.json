@@ -354,5 +354,16 @@
   "admin.reconciliation.loaded": "لوڈ",
   "admin.reconciliation.delivered": "ڈیلیور",
   "admin.reconciliation.returned": "واپس",
-  "admin.reconciliation.gap": "غیر حساب"
+  "admin.reconciliation.gap": "غیر حساب",
+  "admin.customers.importTitle": "گاہک درآمد کریں",
+  "admin.customers.importHint": "کالم: name, phone, address, lat, lng, product, qty, slot, startDate۔ اختیاری: language, label, instructions, whatsapp۔",
+  "admin.customers.importFile": "CSV فائل",
+  "admin.customers.importMissing": "CSV فائل منتخب کریں",
+  "admin.customers.importCheck": "فائل چیک کریں",
+  "admin.customers.importApply": "درآمد",
+  "admin.customers.importReady": "تیار",
+  "admin.customers.importErrors": "غلطیاں",
+  "admin.customers.importCreated": "درآمد شدہ",
+  "admin.customers.importRow": "قطار",
+  "admin.customers.importMessage": "نتیجہ"
 }

@@ -354,5 +354,16 @@
   "admin.reconciliation.loaded": "Loaded out",
   "admin.reconciliation.delivered": "Delivered",
   "admin.reconciliation.returned": "Returned",
-  "admin.reconciliation.gap": "Unaccounted"
+  "admin.reconciliation.gap": "Unaccounted",
+  "admin.customers.importTitle": "Import customers",
+  "admin.customers.importHint": "Columns: name, phone, address, lat, lng, product, qty, slot, startDate. Optional: language, label, instructions, whatsapp.",
+  "admin.customers.importFile": "CSV file",
+  "admin.customers.importMissing": "Choose a CSV file",
+  "admin.customers.importCheck": "Check file",
+  "admin.customers.importApply": "Import",
+  "admin.customers.importReady": "Ready",
+  "admin.customers.importErrors": "Errors",
+  "admin.customers.importCreated": "Imported",
+  "admin.customers.importRow": "Row",
+  "admin.customers.importMessage": "Result"
 }

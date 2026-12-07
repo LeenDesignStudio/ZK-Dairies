@@ -4,7 +4,8 @@ import type { MessageKey } from '@zk/i18n';
 import { formatPaisa } from '@zk/shared';
 import { Stack } from '@zk/ui';
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
 
@@ -51,9 +52,18 @@ type LeadRow = {
   status: string;
 };
 
+type ImportReport = {
+  dryRun: boolean;
+  created: number;
+  ready: { row: number; name: string; phone: string; zone: string; product: string }[];
+  errors: { row: number; message: string }[];
+};
+
 export default function CustomersPage() {
-  const { call } = useSession();
+  const { call, session } = useSession();
   const { locale, t } = useLocale();
+  const canImport = session?.user.permissions.includes('users.write') ?? false;
+  const fileRef = useRef<HTMLInputElement>(null);
   const [subscriptions, setSubscriptions] = useState<SubscriptionRow[]>([]);
   const [leads, setLeads] = useState<LeadRow[]>([]);
   const [changes, setChanges] = useState<ChangeRow[]>([]);
@@ -64,22 +74,50 @@ export default function CustomersPage() {
   const [status, setStatus] = useState('');
   const [slot, setSlot] = useState('');
   const [dueOnly, setDueOnly] = useState(false);
+  const [report, setReport] = useState<ImportReport | null>(null);
+  const [pending, setPending] = useState(false);
+
+  const load = useCallback(async (): Promise<void> => {
+    const response = await call('/customers');
+    const body: unknown = await response.json().catch(() => null);
+    if (!response.ok || typeof body !== 'object' || body === null) {
+      setError(messageFrom(locale, body));
+      return;
+    }
+    const record = body as { subscriptions?: SubscriptionRow[]; leads?: LeadRow[]; changes?: ChangeRow[]; tickets?: TicketRow[] };
+    setSubscriptions(record.subscriptions ?? []);
+    setLeads(record.leads ?? []);
+    setChanges(record.changes ?? []);
+    setTickets(record.tickets ?? []);
+  }, [call, locale]);
 
   useEffect(() => {
-    void (async () => {
-      const response = await call('/customers');
-      const body: unknown = await response.json().catch(() => null);
-      if (!response.ok || typeof body !== 'object' || body === null) {
-        setError(messageFrom(locale, body));
-        return;
-      }
-      const record = body as { subscriptions?: SubscriptionRow[]; leads?: LeadRow[]; changes?: ChangeRow[]; tickets?: TicketRow[] };
-      setSubscriptions(record.subscriptions ?? []);
-      setLeads(record.leads ?? []);
-      setChanges(record.changes ?? []);
-      setTickets(record.tickets ?? []);
-    })();
-  }, [call, locale]);
+    void load();
+  }, [load]);
+
+  async function onImport(dryRun: boolean): Promise<void> {
+    const file = fileRef.current?.files?.[0];
+    if (!file) {
+      setError(t('admin.customers.importMissing'));
+      return;
+    }
+    setPending(true);
+    setError('');
+    const response = await call('/customers/import', {
+      method: 'POST',
+      body: JSON.stringify({ csv: await file.text(), dryRun }),
+    });
+    const body: unknown = await response.json().catch(() => null);
+    setPending(false);
+    if (!response.ok || typeof body !== 'object' || body === null) {
+      setError(messageFrom(locale, body));
+      return;
+    }
+    setReport(body as ImportReport);
+    if (!dryRun) {
+      await load();
+    }
+  }
 
   const zones = useMemo(() => [...new Set(subscriptions.map((row) => row.zone))].sort(), [subscriptions]);
   const needle = query.trim().toLowerCase();
@@ -96,6 +134,51 @@ export default function CustomersPage() {
     <Stack>
       <h1 className="text-2xl font-semibold">{t('admin.customers.title')}</h1>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      {canImport ? (
+        <form
+          className="grid gap-2 rounded-lg border p-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void onImport(true);
+          }}
+        >
+          <h2 className="font-medium">{t('admin.customers.importTitle')}</h2>
+          <p className="text-sm text-muted-foreground">{t('admin.customers.importHint')}</p>
+          <label className="text-sm">
+            {t('admin.customers.importFile')}
+            <input ref={fileRef} className="mt-1 block text-sm" type="file" accept=".csv,text/csv" />
+          </label>
+          <div className="flex gap-2">
+            <Button type="submit" disabled={pending}>{t('admin.customers.importCheck')}</Button>
+            <Button type="button" variant="outline" disabled={pending} onClick={() => void onImport(false)}>{t('admin.customers.importApply')}</Button>
+          </div>
+          {report ? (
+            <div className="text-sm">
+              <p>
+                {t('admin.customers.importReady')} {report.ready.length}. {t('admin.customers.importErrors')} {report.errors.length}. {t('admin.customers.importCreated')} {report.created}.
+              </p>
+              {report.errors.length > 0 ? (
+                <table className="mt-2 w-full text-start">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="py-2 pe-3">{t('admin.customers.importRow')}</th>
+                      <th className="py-2">{t('admin.customers.importMessage')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report.errors.map((issue) => (
+                      <tr key={`${issue.row}-${issue.message}`} className="border-b">
+                        <td className="py-2 pe-3">{issue.row}</td>
+                        <td className="py-2">{issue.message}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : null}
+            </div>
+          ) : null}
+        </form>
+      ) : null}
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-sm">
           {t('admin.customers.search')}

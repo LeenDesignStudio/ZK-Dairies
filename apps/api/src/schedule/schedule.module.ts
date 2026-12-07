@@ -9,5 +9,6 @@ import { ScheduleService } from './schedule.service.js';
   imports: [DatabaseModule, AuthModule],
   controllers: [ScheduleController],
   providers: [ScheduleService, ScheduleJob],
+  exports: [ScheduleService],
 })
 export class ScheduleModule {}
