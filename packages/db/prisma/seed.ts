@@ -329,7 +329,15 @@ export async function main(): Promise<void> {
   await settingIfMissing('rewards.cashbackPercent', 0);
   await settingIfMissing('rewards.referralPaisa', 0);
   await settingIfMissing('rewards.velocityPerDay', 3);
-  await templateUnapproved('wallet_low_balance');
+  await textSettingIfMissing('notify.quietStart', '21:00');
+  await textSettingIfMissing('notify.quietEnd', '08:00');
+  await templateUnapproved('wallet_low_balance', ['balance']);
+  await templateUnapproved('order_update', ['message']);
+  await templateUnapproved('delivery_update', ['message']);
+  await templateUnapproved('wallet_alert', ['message']);
+  await templateUnapproved('payment_alert', ['message']);
+  await templateUnapproved('reminder', ['message']);
+  await templateUnapproved('campaign_message', ['message']);
 }
 
 async function templateIfMissing(name: string): Promise<void> {
@@ -339,12 +347,19 @@ async function templateIfMissing(name: string): Promise<void> {
   }
 }
 
-async function templateUnapproved(name: string): Promise<void> {
+async function templateUnapproved(name: string, variables: string[]): Promise<void> {
   for (const language of ['EN', 'UR'] as const) {
     const row = await prisma.messageTemplate.findUnique({ where: { name_language: { name, language } } });
     if (!row) {
-      await prisma.messageTemplate.create({ data: { name, language, variables: ['balance'], approved: false } });
+      await prisma.messageTemplate.create({ data: { name, language, variables, approved: false } });
     }
+  }
+}
+
+async function textSettingIfMissing(key: string, value: string): Promise<void> {
+  const row = await prisma.setting.findUnique({ where: { key } });
+  if (!row) {
+    await prisma.setting.create({ data: { key, value } });
   }
 }
 

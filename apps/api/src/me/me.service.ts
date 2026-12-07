@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { PrismaClient } from '@zk/db';
 import { businessDateIso } from '@zk/shared';
@@ -14,6 +14,7 @@ import { ScheduleService } from '../schedule/schedule.service.js';
 import { slaDueAt } from '../support/handoff.js';
 import { TopUpService } from '../topups/topup.service.js';
 import { zoneForPoint, type ZoneShape } from '../whatsapp/zone.js';
+import { NotifyService } from '../notify/notify.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
 import { asDay, dayIso, isoDate, orderAmount, spanDays, statementCsv, validPin, validStars } from './rules.js';
 
@@ -136,6 +137,7 @@ export class MeService {
     @Inject(TopUpService) private readonly topups: TopUpService,
     @Inject(ScheduleService) private readonly schedules: ScheduleService,
     @Inject(STORAGE) private readonly storage: StorageProvider,
+    @Optional() @Inject(NotifyService) private readonly notify?: NotifyService,
   ) {}
 
   async home(header: string | undefined): Promise<{
@@ -479,6 +481,17 @@ export class MeService {
     return { stars: input.stars };
   }
 
+  private async tell(customerId: string, event: 'ORDER' | 'DELIVERY' | 'WALLET' | 'PAYMENT' | 'LOW_BALANCE' | 'REMINDER', detail?: string): Promise<void> {
+    if (!this.notify) {
+      return;
+    }
+    try {
+      await this.notify.sendEvent({ customerId, event, detail });
+    } catch (error) {
+      console.error(`Notify: ${error instanceof Error ? error.message : 'failed'}`);
+    }
+  }
+
   async placeOrder(
     header: string | undefined,
     body: unknown,
@@ -518,6 +531,7 @@ export class MeService {
       await this.prisma.order.update({ where: { id: order.id }, data: { status: 'CANCELLED' } });
       throw error;
     }
+    await this.tell(customerId, 'ORDER');
     return { id: order.id, total, status: 'CONFIRMED' };
   }
 

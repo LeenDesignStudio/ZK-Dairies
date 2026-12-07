@@ -4,11 +4,12 @@ import { DatabaseModule } from '../database.module.js';
 import { ProvidersModule } from '../providers/providers.module.js';
 import { RewardsModule } from '../rewards/rewards.module.js';
 import { WalletModule } from '../wallet/wallet.module.js';
+import { NotifyModule } from '../notify/notify.module.js';
 import { DispatchController } from './dispatch.controller.js';
 import { DispatchService } from './dispatch.service.js';
 
 @Module({
-  imports: [DatabaseModule, AuthModule, ProvidersModule, WalletModule, RewardsModule],
+  imports: [DatabaseModule, AuthModule, ProvidersModule, WalletModule, RewardsModule, NotifyModule],
   controllers: [DispatchController],
   providers: [DispatchService],
   exports: [DispatchService],

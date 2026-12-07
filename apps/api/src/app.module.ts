@@ -10,6 +10,7 @@ import { loadEnv } from './env.js';
 import { HealthModule } from './health/health.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { MeModule } from './me/me.module.js';
+import { NotifyModule } from './notify/notify.module.js';
 import { OpsModule } from './ops/ops.module.js';
 import { ProvidersModule } from './providers/providers.module.js';
 import { ReconciliationModule } from './reconciliation/reconciliation.module.js';
@@ -41,6 +42,7 @@ loadEnv();
     WalletModule,
     TopUpModule,
     RewardsModule,
+    NotifyModule,
     MeModule,
     RiderAuthModule,
     RunModule,

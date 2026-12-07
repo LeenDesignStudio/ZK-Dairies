@@ -1,9 +1,10 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { businessDateIso } from '@zk/shared';
 import { Prisma, PrismaClient } from '@zk/db';
 import { balanceDue } from '../customers/balance.js';
 import type { StorageProvider } from '../providers/types.js';
 import { STORAGE } from '../providers/tokens.js';
+import { NotifyService } from '../notify/notify.service.js';
 import { WhatsAppOutbound } from '../whatsapp/outbound.js';
 import { allocate, dueReminderOffsets, reminderDayList, statementDue, weekStart } from './payments.js';
 
@@ -42,6 +43,7 @@ export class PaymentsService {
     @Inject(PrismaClient) private readonly prisma: PrismaClient,
     @Inject(STORAGE) private readonly storage: StorageProvider,
     @Inject(WhatsAppOutbound) private readonly outbound: WhatsAppOutbound,
+    @Optional() @Inject(NotifyService) private readonly notify?: NotifyService,
   ) {}
 
   async summary(): Promise<MoneySummary> {
@@ -142,6 +144,13 @@ export class PaymentsService {
       }
       return created;
     });
+    if (this.notify) {
+      try {
+        await this.notify.sendEvent({ customerId: customer.id, event: 'PAYMENT' });
+      } catch (error) {
+        console.error(`Notify: ${error instanceof Error ? error.message : 'failed'}`);
+      }
+    }
     return { ids, balance: await this.balanceOf(customer.id) };
   }
 

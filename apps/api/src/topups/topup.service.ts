@@ -6,6 +6,7 @@ import type { StorageProvider } from '../providers/types.js';
 import { PAYMENTS, STORAGE } from '../providers/tokens.js';
 import { PaymentGatewaySet, type GatewayName, type Inquiry } from '../providers/payment-gateway.js';
 import { CustomerAuthService } from '../customer-auth/customer-auth.service.js';
+import { NotifyService } from '../notify/notify.service.js';
 import { RewardsService } from '../rewards/rewards.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
 
@@ -43,6 +44,7 @@ export class TopUpService {
     @Inject(STORAGE) private readonly storage: StorageProvider,
     @Inject(CustomerAuthService) private readonly customers: CustomerAuthService,
     @Optional() @Inject(RewardsService) private readonly rewards?: RewardsService,
+    @Optional() @Inject(NotifyService) private readonly notify?: NotifyService,
   ) {}
 
   async start(header: string | undefined, body: unknown): Promise<{ id: string; url: string; status: 'PENDING' }> {
@@ -229,6 +231,14 @@ export class TopUpService {
       idempotencyKey: `topup:${gatewayRef}`,
       createdBy,
     });
+    if (!this.notify) {
+      return;
+    }
+    try {
+      await this.notify.sendEvent({ customerId, event: 'WALLET' });
+    } catch (error) {
+      console.error(`Notify: ${error instanceof Error ? error.message : 'failed'}`);
+    }
   }
 
   private async walletOf(customerId: string): Promise<{ id: string }> {

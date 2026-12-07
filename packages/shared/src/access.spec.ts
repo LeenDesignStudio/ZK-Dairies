@@ -42,6 +42,7 @@ describe('staff access', () => {
       '/support',
       '/customers',
       '/segments',
+      '/campaigns',
       '/templates',
     ]);
     expect(navFor(['SUPER_ADMIN'])).toHaveLength(NAV_ITEMS.length);

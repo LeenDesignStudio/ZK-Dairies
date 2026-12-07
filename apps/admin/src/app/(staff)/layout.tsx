@@ -26,7 +26,7 @@ import type { ReactNode } from 'react';
 import { useLocale } from '@/lib/locale';
 import { useSession } from '@/lib/session';
 
-const mainOrder = ['/', '/dispatch', '/deliveries', '/map', '/riders', '/zones', '/customers', '/segments', '/support', '/billing', '/wallet', '/promotions', '/reconciliation', '/inventory', '/products', '/reports'] as const;
+const mainOrder = ['/', '/dispatch', '/deliveries', '/map', '/riders', '/zones', '/customers', '/segments', '/campaigns', '/support', '/billing', '/wallet', '/promotions', '/reconciliation', '/inventory', '/products', '/reports'] as const;
 const settingsOrder = ['/users', '/roles', '/templates', '/audit', '/design'] as const;
 
 const icons: Record<string, LucideIcon> = {
@@ -38,6 +38,7 @@ const icons: Record<string, LucideIcon> = {
   '/zones': MapPinned,
   '/customers': Users,
   '/segments': Users,
+  '/campaigns': Megaphone,
   '/support': Inbox,
   '/billing': Receipt,
   '/wallet': Wallet,
@@ -52,8 +53,6 @@ const icons: Record<string, LucideIcon> = {
   '/audit': Settings,
   '/design': Settings,
 };
-
-const later = [{ icon: Megaphone, key: 'admin.nav.campaigns' }] as const;
 
 function selected(pathname: string, href: string): boolean {
   if (href === '/') {
@@ -141,18 +140,6 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
               })}
             </div>
           ) : null}
-          <div className="mt-4 mb-2">
-            <p className="px-3 pb-1 text-[11px] font-medium tracking-wide text-white/40 uppercase">{t('admin.nav.phase2')}</p>
-            {later.map((item) => {
-              const Icon = item.icon;
-              return (
-                <p key={item.key} className="flex items-center gap-3 px-3 py-2 text-sm text-white/35">
-                  <Icon className="size-4" />
-                  {t(item.key)}
-                </p>
-              );
-            })}
-          </div>
         </nav>
         <div className="border-t border-white/10 p-4">
           <div className="flex items-center gap-3">

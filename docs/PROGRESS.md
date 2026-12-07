@@ -55,7 +55,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 
 - [x] Step 8.1: Rider app
 - [x] Step 8.2: Operations and admin console additions
-- [ ] Step 8.3: Notifications and engagement
+- [x] Step 8.3: Notifications and engagement
 
 ### Stage 4: Reports, security and quality assurance (Days 23–27)
 
@@ -270,9 +270,21 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - The live map lists each rider's last point as a map link, with delivered, failed, and still-out counts. A road time is not shown.
 - A rider can be added from a name and phone. The record shows devices, shifts, today's routes, today's cash, and reports. A pending device can be approved.
 - A customer profile adds the wallet ledger, orders, ratings, app devices, and the last app sign-in. The device list does not show the push token. The customer list can be exported.
-- A segment is a name plus a status, a language, or both, and it shows how many customers match. Sending to a segment is the next step. Campaigns stays in the Phase 2 list.
+- A segment is a name plus a status, a language, or both, and it shows how many customers match.
 - Each staff row can store a team and a branch.
 - `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+
+### Step 8.3
+- A notification picks one channel for each customer: push when a device is registered, otherwise SMS, otherwise WhatsApp when the customer opted in. If none of those is allowed, the send is stored as failed and nothing goes out.
+- Quiet hours are 21:00 to 08:00 Asia/Karachi unless those settings already exist. During that window the send waits. Opening campaigns, or sending scheduled, sends what is due once the window has passed.
+- Order, delivery, wallet, and payment events use the customer's language. A campaign message is the text staff type. It is not translated.
+- Staff can schedule a message to a segment, a win-back for paused or inactive customers, or a referral note. A referral note adds the customer's existing code. It does not create one. A message needs a segment. At most 500 customers.
+- WhatsApp uses an approved template. The new templates are seeded unapproved, so WhatsApp stays quiet until staff approve them on the templates screen. Push and SMS do not wait for that.
+- Every send is logged with its status.
+- Campaigns is in the sidebar for anyone who can read support. Creating and sending needs support write. The old Phase 2 placeholder is gone.
+- The existing low-balance alert and the weekly billing reminder still send on their own. They were not folded into this service.
+- `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+- The campaigns screen was checked in the browser. The quiet-hours line, Message, Win-back, and Referral, the segment list on a message, and Save staying off until a name and a message are filled were all there. Save stays blue. No campaign was saved, so no customer was messaged.
 
 ## Questions
 
@@ -393,5 +405,10 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - The zone sketch places corners inside a Lahore-sized box. It does not follow streets. There is still no maps SDK and no road time.
 - Team and branch are optional text. There is no fixed list of teams or branches.
 - The cash shown on a rider is today's reconciliation. It is not a salary.
-- A segment counts customers. It does not send a message. Campaigns stay for the next step.
+- Quiet hours default to 21:00–08:00 Asia/Karachi and are written only when those settings are missing. A send time typed without a zone is read as +05:00.
+- One channel is used: push when a device is registered, otherwise SMS, otherwise WhatsApp only when the customer opted in and that preference is on. When no channel is allowed, the row is stored as failed and nothing is sent.
+- WhatsApp uses an approved template. The new templates are seeded unapproved, so WhatsApp stays quiet until staff approve them. Push and SMS do not wait for that.
+- A campaign message is the text staff type. It is not translated. A referral note adds the customer's existing code when they have one. It does not create a code. Win-back is paused subscriptions or inactive customers, not a segment. A segment message needs a segment. At most 500 customers.
+- The existing low-balance alert on the wallet still sends push and WhatsApp on its own. The weekly billing reminder still uses its WhatsApp template. Those were not folded into this service, so a customer is not notified twice.
+- The grey Phase 2 campaigns item is now the campaigns screen for anyone who can read support. There is no Phase 2 placeholder left in the sidebar.
 - Weekly invoices still bill delivered milk.

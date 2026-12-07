@@ -1,10 +1,11 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { t } from '@zk/i18n';
 import { PrismaClient } from '@zk/db';
 import { businessDateIso } from '@zk/shared';
 import type { MapsProvider, StorageProvider, WhatsAppProvider } from '../providers/types.js';
 import { MAPS, STORAGE, WHATSAPP } from '../providers/tokens.js';
 import { loadOutByProduct } from '../inventory/balance.js';
+import { NotifyService } from '../notify/notify.service.js';
 import { RewardsService } from '../rewards/rewards.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
 import { manifestPdf } from './manifest-pdf.js';
@@ -87,6 +88,7 @@ export class DispatchService {
     @Inject(WHATSAPP) private readonly whatsapp: WhatsAppProvider,
     @Inject(WalletService) private readonly wallet: WalletService,
     @Inject(RewardsService) private readonly rewards: RewardsService,
+    @Optional() @Inject(NotifyService) private readonly notify?: NotifyService,
   ) {}
 
   async board(date: string, slot: SlotName): Promise<Board> {
@@ -252,7 +254,19 @@ export class DispatchService {
     if (delivered > 0) {
       await this.noteReward(stop.deliveryId, stop.delivery.subscription.customerId);
     }
+    await this.tell(stop.delivery.subscription.customerId, status);
     return { id: stop.id, status };
+  }
+
+  private async tell(customerId: string, detail: string): Promise<void> {
+    if (!this.notify) {
+      return;
+    }
+    try {
+      await this.notify.sendEvent({ customerId, event: 'DELIVERY', detail });
+    } catch (error) {
+      console.error(`Notify: ${error instanceof Error ? error.message : 'failed'}`);
+    }
   }
 
   private async noteReward(deliveryId: string, customerId: string): Promise<void> {

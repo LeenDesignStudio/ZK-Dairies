@@ -1115,8 +1115,10 @@ model Campaign {
   id            String         @id @default(cuid())
   name          String
   segmentId     String?
+  kind          String         @default("MESSAGE")
   status        CampaignStatus @default(DRAFT)
   body          String
+  sendAt        DateTime?
   createdAt     DateTime       @default(now())
   segment       Segment?       @relation(fields: [segmentId], references: [id])
   notifications Notification[]
@@ -1140,6 +1142,8 @@ model Notification {
   id         String             @id @default(cuid())
   customerId String?
   campaignId String?
+  channel    String?
+  event      String?
   title      String
   body       String
   status     NotificationStatus @default(QUEUED)
@@ -1148,6 +1152,7 @@ model Notification {
   campaign   Campaign?          @relation(fields: [campaignId], references: [id])
 
   @@index([customerId, createdAt])
+  @@index([status, createdAt])
 }
 
 model GatewaySettlement {
