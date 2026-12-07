@@ -836,6 +836,7 @@ model TopUp {
   status      TopUpStatus @default(PENDING)
   gatewayRef  String?     @unique
   rawCallback Json?
+  proofKey    String?
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
   wallet      Wallet      @relation(fields: [walletId], references: [id])

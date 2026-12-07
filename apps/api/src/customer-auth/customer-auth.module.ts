@@ -15,5 +15,6 @@ import { sixDigitCode } from './otp.js';
     { provide: NOW, useValue: () => new Date() },
     { provide: OTP_CODE, useValue: () => sixDigitCode((max) => randomInt(max)) },
   ],
+  exports: [CustomerAuthService],
 })
 export class CustomerAuthModule {}

@@ -53,6 +53,8 @@ describe('loadEnv', () => {
       MAPS_PROVIDER: 'fake',
       STORAGE_PROVIDER: 'fake',
       PUSH_PROVIDER: 'fake',
+      PAYMENTS_PROVIDER: 'fake',
+      PAYMENTS_RETURN_URL: 'http://localhost:8081/wallet',
     });
     expect(() => loadEnv({ ...valid, WHATSAPP_PROVIDER: 'twilio' })).toThrow(/WHATSAPP_PROVIDER/);
   });

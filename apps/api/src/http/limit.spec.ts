@@ -13,6 +13,7 @@ describe('request limits', () => {
     expect(limitGroup('GET', '/auth/customer')).toBeNull();
     expect(limitGroup('POST', '/webhooks/whatsapp')).toBe('webhook');
     expect(limitGroup('POST', '/webhooks/whatsapp/flows')).toBe('webhook');
+    expect(limitGroup('POST', '/webhooks/payments/jazzcash')).toBe('webhook');
     expect(limitGroup('POST', '/billing/payments')).toBeNull();
   });
 

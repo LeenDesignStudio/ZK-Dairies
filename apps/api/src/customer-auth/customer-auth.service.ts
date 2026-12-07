@@ -189,8 +189,12 @@ export class CustomerAuthService {
     };
   }
 
+  customerId(header: string | undefined): Promise<string> {
+    return this.requireCustomer(header);
+  }
+
   async profile(header: string | undefined): Promise<CustomerView> {
-    const customerId = await this.requireCustomer(header);
+    const customerId = await this.customerId(header);
     const customer = await this.prisma.customer.findUnique({
       where: { id: customerId },
       include: customerInclude,

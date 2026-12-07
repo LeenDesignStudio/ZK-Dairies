@@ -1,0 +1,206 @@
+import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma, PrismaClient } from '@zk/db';
+import { z } from 'zod';
+import { parseBody } from '../parse.js';
+import type { StorageProvider } from '../providers/types.js';
+import { PAYMENTS, STORAGE } from '../providers/tokens.js';
+import { PaymentGatewaySet, type GatewayName, type Inquiry } from '../providers/payment-gateway.js';
+import { CustomerAuthService } from '../customer-auth/customer-auth.service.js';
+import { WalletService } from '../wallet/wallet.service.js';
+
+const REVIEW_AFTER_MS = 30 * 60 * 1000;
+const EXPIRE_AFTER_MS = 24 * 60 * 60 * 1000;
+const PROOF_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+
+const gatewaySchema = z.enum(['jazzcash', 'easypaisa', 'card']);
+
+const startSchema = z.object({
+  gateway: gatewaySchema,
+  amount: z.number().int().positive().max(100_000_000),
+});
+
+const bankSchema = z.object({
+  amount: z.number().int().positive().max(100_000_000),
+  proofBase64: z.string().trim().min(1).max(3_000_000),
+  contentType: z.string().trim().min(1).max(100),
+});
+
+const callbackSchema = z.record(z.string(), z.string());
+
+const reviewSchema = z.object({
+  decision: z.enum(['confirm', 'reject']),
+});
+
+@Injectable()
+export class TopUpService {
+  constructor(
+    @Inject(PrismaClient) private readonly prisma: PrismaClient,
+    @Inject(WalletService) private readonly wallets: WalletService,
+    @Inject(PAYMENTS) private readonly payments: PaymentGatewaySet,
+    @Inject(STORAGE) private readonly storage: StorageProvider,
+    @Inject(CustomerAuthService) private readonly customers: CustomerAuthService,
+  ) {}
+
+  async start(header: string | undefined, body: unknown): Promise<{ id: string; url: string; status: 'PENDING' }> {
+    const input = parseBody(startSchema, body);
+    const wallet = await this.walletOf(await this.customers.customerId(header));
+    const row = await this.prisma.topUp.create({
+      data: { walletId: wallet.id, gateway: input.gateway, amount: input.amount, status: 'PENDING' },
+    });
+    const session = await this.payments.gateway(input.gateway).checkout({ topUpId: row.id, amount: input.amount });
+    return { id: row.id, url: session.url, status: 'PENDING' };
+  }
+
+  async startBank(header: string | undefined, body: unknown): Promise<{ id: string; status: 'PENDING' }> {
+    const input = parseBody(bankSchema, body);
+    if (!PROOF_TYPES.has(input.contentType)) {
+      throw new BadRequestException('Proof must be a JPEG, PNG, WebP, or PDF');
+    }
+    const bytes = Buffer.from(input.proofBase64, 'base64');
+    if (bytes.length === 0 || bytes.length > 2_000_000) {
+      throw new BadRequestException('Proof image is empty or too large');
+    }
+    const wallet = await this.walletOf(await this.customers.customerId(header));
+    const row = await this.prisma.topUp.create({
+      data: { walletId: wallet.id, gateway: 'bank', amount: input.amount, status: 'PENDING' },
+    });
+    const proofKey = `topups/${row.id}`;
+    await this.storage.put({ key: proofKey, body: new Uint8Array(bytes), contentType: input.contentType });
+    await this.prisma.topUp.update({ where: { id: row.id }, data: { proofKey } });
+    return { id: row.id, status: 'PENDING' };
+  }
+
+  async callback(gateway: string, body: unknown): Promise<{ status: string }> {
+    const name = gatewayName(gateway);
+    const payload = parseBody(callbackSchema, body);
+    const claim = this.payments.gateway(name).readCallback(payload);
+    if (!claim) {
+      throw new BadRequestException('Payment signature is not valid');
+    }
+    const topup = await this.prisma.topUp.findUnique({ where: { id: claim.topUpId } });
+    if (!topup || topup.gateway !== name) {
+      throw new NotFoundException('Top-up not found');
+    }
+    await this.prisma.topUp.update({ where: { id: topup.id }, data: { rawCallback: payload as Prisma.InputJsonValue } });
+    return this.settle(topup.id);
+  }
+
+  async review(id: string, decision: unknown, actorId: string): Promise<{ status: string }> {
+    const choice = parseBody(reviewSchema, decision).decision;
+    const topup = await this.prisma.topUp.findUnique({ where: { id }, include: { wallet: true } });
+    if (!topup) {
+      throw new NotFoundException('Top-up not found');
+    }
+    if (topup.gateway !== 'bank') {
+      throw new BadRequestException('This top-up is waiting on the gateway');
+    }
+    if (topup.status === 'CONFIRMED') {
+      return { status: 'CONFIRMED' };
+    }
+    if (topup.status !== 'PENDING') {
+      throw new BadRequestException('This top-up is already closed');
+    }
+    if (!topup.proofKey) {
+      throw new BadRequestException('This top-up has no proof');
+    }
+    if (choice === 'reject') {
+      await this.prisma.topUp.update({ where: { id }, data: { status: 'FAILED' } });
+      return { status: 'FAILED' };
+    }
+    const gatewayRef = `bank:${topup.id}`;
+    await this.credit(topup.wallet.customerId, topup.amount, gatewayRef, actorId);
+    await this.prisma.topUp.update({ where: { id }, data: { status: 'CONFIRMED', gatewayRef } });
+    return { status: 'CONFIRMED' };
+  }
+
+  async reconcile(now = new Date()): Promise<{ confirmed: number; expired: number }> {
+    const due = await this.prisma.topUp.findMany({
+      where: {
+        status: 'PENDING',
+        gateway: { in: ['jazzcash', 'easypaisa', 'card'] },
+        createdAt: { lt: new Date(now.getTime() - REVIEW_AFTER_MS) },
+      },
+    });
+    let confirmed = 0;
+    let expired = 0;
+    for (const row of due) {
+      try {
+        const result = await this.settle(row.id);
+        if (result.status === 'CONFIRMED') {
+          confirmed += 1;
+          continue;
+        }
+        if (result.status === 'PENDING' && now.getTime() - row.createdAt.getTime() >= EXPIRE_AFTER_MS) {
+          const closed = await this.prisma.topUp.updateMany({
+            where: { id: row.id, status: 'PENDING' },
+            data: { status: 'EXPIRED' },
+          });
+          expired += closed.count;
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'failed';
+        console.error(`Top-up review: ${message}`);
+      }
+    }
+    return { confirmed, expired };
+  }
+
+  private async settle(id: string): Promise<{ status: string }> {
+    const topup = await this.prisma.topUp.findUnique({ where: { id }, include: { wallet: true } });
+    if (!topup) {
+      throw new NotFoundException('Top-up not found');
+    }
+    if (topup.status === 'CONFIRMED') {
+      return { status: 'CONFIRMED' };
+    }
+    if (topup.status !== 'PENDING' || !gatewaySchema.safeParse(topup.gateway).success) {
+      return { status: topup.status };
+    }
+    const name = gatewaySchema.parse(topup.gateway);
+    let inquiry: Inquiry;
+    try {
+      inquiry = await this.payments.gateway(name).inquire({ topUpId: topup.id, amount: topup.amount });
+    } catch {
+      throw new BadRequestException('Payment could not be confirmed');
+    }
+    if (inquiry.failed) {
+      await this.prisma.topUp.update({ where: { id }, data: { status: 'FAILED' } });
+      return { status: 'FAILED' };
+    }
+    if (!inquiry.paid || inquiry.amount !== topup.amount || inquiry.gatewayRef.trim().length === 0) {
+      return { status: 'PENDING' };
+    }
+    const owner = await this.prisma.topUp.findUnique({ where: { gatewayRef: inquiry.gatewayRef } });
+    if (owner && owner.id !== topup.id) {
+      return { status: 'PENDING' };
+    }
+    await this.credit(topup.wallet.customerId, topup.amount, inquiry.gatewayRef);
+    await this.prisma.topUp.update({ where: { id }, data: { status: 'CONFIRMED', gatewayRef: inquiry.gatewayRef } });
+    return { status: 'CONFIRMED' };
+  }
+
+  private async credit(customerId: string, amount: number, gatewayRef: string, createdBy?: string): Promise<void> {
+    await this.wallets.credit({
+      customerId,
+      amount,
+      idempotencyKey: `topup:${gatewayRef}`,
+      createdBy,
+    });
+  }
+
+  private async walletOf(customerId: string): Promise<{ id: string }> {
+    const wallet = await this.prisma.wallet.findUnique({ where: { customerId } });
+    if (!wallet) {
+      throw new NotFoundException('Wallet not found');
+    }
+    return wallet;
+  }
+}
+
+function gatewayName(value: string): GatewayName {
+  const parsed = gatewaySchema.safeParse(value);
+  if (!parsed.success) {
+    throw new NotFoundException('Gateway not found');
+  }
+  return parsed.data;
+}

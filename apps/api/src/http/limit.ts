@@ -15,7 +15,7 @@ export function limitGroup(method: string, path: string): 'auth' | 'webhook' | n
   if (method === 'POST' && AUTH_POSTS.has(path)) {
     return 'auth';
   }
-  if (path === '/webhooks/whatsapp' || path === '/webhooks/whatsapp/flows') {
+  if (path === '/webhooks/whatsapp' || path === '/webhooks/whatsapp/flows' || path.startsWith('/webhooks/payments')) {
     return 'webhook';
   }
   return null;

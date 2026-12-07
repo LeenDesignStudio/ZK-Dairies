@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { loadEnv } from '../env.js';
 import { createProviders } from './factory.js';
-import { MAPS, PUSH, SMS, STORAGE, WHATSAPP } from './tokens.js';
+import { MAPS, PAYMENTS, PUSH, SMS, STORAGE, WHATSAPP } from './tokens.js';
 
 const providers = createProviders(loadEnv());
 
@@ -12,7 +12,8 @@ const providers = createProviders(loadEnv());
     { provide: MAPS, useValue: providers.maps },
     { provide: STORAGE, useValue: providers.storage },
     { provide: PUSH, useValue: providers.push },
+    { provide: PAYMENTS, useValue: providers.payments },
   ],
-  exports: [WHATSAPP, SMS, MAPS, STORAGE, PUSH],
+  exports: [WHATSAPP, SMS, MAPS, STORAGE, PUSH, PAYMENTS],
 })
 export class ProvidersModule {}

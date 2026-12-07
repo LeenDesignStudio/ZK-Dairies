@@ -3,3 +3,4 @@ export const SMS = Symbol('SMS');
 export const MAPS = Symbol('MAPS');
 export const STORAGE = Symbol('STORAGE');
 export const PUSH = Symbol('PUSH');
+export const PAYMENTS = Symbol('PAYMENTS');

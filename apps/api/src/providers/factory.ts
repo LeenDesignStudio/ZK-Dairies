@@ -7,6 +7,7 @@ import {
   FakeWhatsAppProvider,
 } from './fake.js';
 import { MetaWhatsAppProvider } from './meta-whatsapp.js';
+import { createPaymentGateways, type PaymentGatewaySet } from './payment-gateway.js';
 import { GatewayPushProvider, GatewaySmsProvider, GoogleMapsProvider, S3StorageProvider } from './real.js';
 import type { MapsProvider, PushProvider, SmsProvider, StorageProvider, WhatsAppProvider } from './types.js';
 
@@ -16,10 +17,32 @@ export type ProviderSet = {
   maps: MapsProvider;
   storage: StorageProvider;
   push: PushProvider;
+  payments: PaymentGatewaySet;
 };
 
 export function createProviders(
-  env: Pick<Env, 'WHATSAPP_PROVIDER' | 'SMS_PROVIDER' | 'MAPS_PROVIDER' | 'STORAGE_PROVIDER' | 'PUSH_PROVIDER'> &
+  env: Pick<
+    Env,
+    | 'WHATSAPP_PROVIDER'
+    | 'SMS_PROVIDER'
+    | 'MAPS_PROVIDER'
+    | 'STORAGE_PROVIDER'
+    | 'PUSH_PROVIDER'
+    | 'PAYMENTS_PROVIDER'
+    | 'PAYMENTS_RETURN_URL'
+    | 'JAZZCASH_MERCHANT_ID'
+    | 'JAZZCASH_INTEGRITY_SALT'
+    | 'JAZZCASH_CHECKOUT_URL'
+    | 'JAZZCASH_INQUIRY_URL'
+    | 'EASYPAISA_STORE_ID'
+    | 'EASYPAISA_HASH_KEY'
+    | 'EASYPAISA_CHECKOUT_URL'
+    | 'EASYPAISA_INQUIRY_URL'
+    | 'CARD_MERCHANT_ID'
+    | 'CARD_INTEGRITY_SALT'
+    | 'CARD_CHECKOUT_URL'
+    | 'CARD_INQUIRY_URL'
+  > &
     Partial<Pick<Env, 'WHATSAPP_ACCESS_TOKEN' | 'WHATSAPP_PHONE_NUMBER_ID' | 'WHATSAPP_GRAPH_VERSION'>>,
 ): ProviderSet {
   const whatsapp =
@@ -34,8 +57,9 @@ export function createProviders(
   const maps = env.MAPS_PROVIDER === 'google' ? new GoogleMapsProvider() : new FakeMapsProvider();
   const storage = env.STORAGE_PROVIDER === 's3' ? new S3StorageProvider() : new FakeStorageProvider();
   const push = env.PUSH_PROVIDER === 'gateway' ? new GatewayPushProvider() : new FakePushProvider();
+  const payments = createPaymentGateways(env);
   console.info(
-    `Providers: whatsapp=${whatsapp.name} sms=${sms.name} maps=${maps.name} storage=${storage.name} push=${push.name}`,
+    `Providers: whatsapp=${whatsapp.name} sms=${sms.name} maps=${maps.name} storage=${storage.name} push=${push.name} payments=${env.PAYMENTS_PROVIDER}`,
   );
-  return { whatsapp, sms, maps, storage, push };
+  return { whatsapp, sms, maps, storage, push, payments };
 }

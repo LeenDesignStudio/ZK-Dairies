@@ -9,6 +9,8 @@ const fakeEnv = {
   MAPS_PROVIDER: 'fake' as const,
   STORAGE_PROVIDER: 'fake' as const,
   PUSH_PROVIDER: 'fake' as const,
+  PAYMENTS_PROVIDER: 'fake' as const,
+  PAYMENTS_RETURN_URL: 'http://localhost:8081/wallet',
 };
 
 describe('providers', () => {
@@ -43,6 +45,8 @@ describe('providers', () => {
       MAPS_PROVIDER: 'google',
       STORAGE_PROVIDER: 's3',
       PUSH_PROVIDER: 'gateway',
+      PAYMENTS_PROVIDER: 'live',
+      PAYMENTS_RETURN_URL: 'http://localhost:8081/wallet',
     });
     await expect(providers.whatsapp.sendText({ to: '+92300', body: 'hi' })).rejects.toThrow(
       'not configured',
@@ -50,6 +54,9 @@ describe('providers', () => {
     await expect(providers.sms.send({ to: '+92300', body: 'hi' })).rejects.toThrow('not configured');
     await expect(providers.maps.geocode('Lahore')).rejects.toThrow('not configured');
     await expect(providers.push.send({ token: 'device', title: 'Low', body: 'Top up' })).rejects.toThrow(
+      'not configured',
+    );
+    await expect(providers.payments.gateway('jazzcash').checkout({ topUpId: 'top_1', amount: 100 })).rejects.toThrow(
       'not configured',
     );
     const previous = {

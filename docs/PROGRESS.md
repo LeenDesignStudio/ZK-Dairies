@@ -47,7 +47,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 ### Stage 2: Customer app, wallet and payments (Days 6–15)
 
 - [x] Step 7.1: Wallet engine
-- [ ] Step 7.2: Payment gateways
+- [x] Step 7.2: Payment gateways
 - [ ] Step 7.3: Promotions, referrals and loyalty
 - [ ] Step 7.4: Customer app screens
 
@@ -230,6 +230,13 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - A subscription pauses after the grace period once the balance is at zero, or at the credit limit for pay-later. A later top-up resumes it only when the wallet itself paused it. The nightly schedule reviews this, and so does each balance change.
 - `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 
+### Step 7.2
+- JazzCash, Easypaisa, and the card gateway open a hosted checkout. Card numbers are not accepted or stored. A top-up stays pending until the callback signature matches and the gateway's own status check says it was paid. The wallet is credited once for that gateway reference. A second callback does not credit it again.
+- A callback with a bad signature is rejected and not stored. If the status check disagrees with the amount, the wallet is not credited.
+- Pending gateway top-ups are checked again after 30 minutes. One that is still unpaid after 24 hours expires.
+- A bank transfer is a pending top-up with a proof file. Billing staff accept it, and the wallet is credited once. Rejecting it does not credit the wallet.
+- Live merchant salts are empty. The local provider is the fake checkout. `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -238,7 +245,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - A locked staff account stays locked for 15 minutes. Refresh tokens last 7 days. The plan did not set those durations.
 - The super admin role always keeps the full permission matrix, so the roles screen cannot remove its access.
 - Local seed staff sign in with `zk-seed-password`. That password is for the seeded database only.
-- Step 1.4's prompt asks for WhatsApp, SMS, maps, and storage. Payment and push adapters are named in the plan's architecture section and are left for the steps that use them.
+- Step 1.4's prompt asks for WhatsApp, SMS, maps, and storage. The push adapter was added for low-balance alerts. The payment adapters were added for hosted checkout.
 - The design demo filters, sorts, and pages 25 sample rows in the browser. The table component itself only renders the page it is given.
 - There is no Meta test number on this machine. The done-when checks used a signed webhook and the fake WhatsApp provider. A live Cloud API send still needs `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, and `WHATSAPP_VERIFY_TOKEN`.
 - The plan does not set the outbound rate limit or retry count. This step uses 20 messages per second and 5 attempts with exponential backoff.
@@ -325,6 +332,9 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - A short delivery is charged for the planned quantity and then credited for the gap. The delivery quantity becomes the amount that arrived. Missed and failed deliveries are credited only if a delivery charge is already posted.
 - A customer with no minimum of their own uses the highest minimum among their address zones. A delivery uses that delivery's zone.
 - No push gateway is configured. The fake provider records the alert. WhatsApp uses the template `wallet_low_balance`, which the seed leaves unapproved.
-- Auto top-up sends a reminder only. Charging a gateway is Step 7.2. The customer order screen is Step 7.4. Confirming an order is on the wallet service.
+- Auto top-up sends a reminder only. A customer starts a top-up on the API. The customer app screen for that is Step 7.4. Confirming an order is on the wallet service.
+- The card gateway vendor is not named. Its adapter is hosted checkout with the same integrity hash until the client names the bank. Sandbox merchant salts are not in the repo. Live mode stays unconfigured without them.
+- A payment callback is checked again after 30 minutes and expires after 24 hours if it is still unpaid. The plan did not set those times. The return URL is the local customer app until that host is chosen.
+- A callback with a bad signature is rejected and not stored, so it cannot overwrite a valid one. The paid flag on the callback is not enough; the status inquiry has to agree.
 - Weekly invoices still bill delivered milk. A prepaid wallet deduction can bill that milk again until billing is changed to skip it.
 - A rating is from 1 to 5. A device token belongs to a customer or a rider.
