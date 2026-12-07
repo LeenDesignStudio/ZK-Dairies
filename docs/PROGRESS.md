@@ -60,7 +60,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 ### Stage 4: Reports, security and quality assurance (Days 23–27)
 
 - [x] Step 9.1: Reporting and analytics
-- [ ] Step 9.2: Security, privacy and reliability
+- [x] Step 9.2: Security, privacy and reliability
 - [ ] Step 9.3: Quality assurance
 
 ### Stage 5: UAT, app store submission and go-live (Days 28–30)
@@ -297,6 +297,18 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
 - The reports screen was checked in the browser. Wallet balances, subscribers, demand, and credits and refunds all loaded. Demand showed the scheduled quantity by zone and slot. Download PDF stayed on the page without an error.
 
+### Step 9.2
+- Phone numbers, addresses, and payment references are sealed in the database with a key from the environment. The API still reads and writes the plain values. Rows saved before this step are sealed the next time the API starts.
+- A customer can ask for a copy of their data as well as deletion. Staff with users read see both requests and open sessions on Security. Approving or rejecting, and revoking a session or a rider device, needs users write. An operations manager can view and cannot approve.
+- Approving a deletion marks the customer inactive, replaces the phone and address, removes family contacts, cancels subscriptions, and revokes their sessions. The ledger, invoices, and deliveries already on the book stay.
+- Approving an export downloads a JSON file for that staff member. It is not emailed and not stored again.
+- A third confirmed top-up in one hour, and a refund asked within 7 days of a promo, are recorded for review. The payment and the refund request still stand. A promo is not credited when another customer on the same device already used that code.
+- Wallet search matches a full phone number. A fragment of a phone does not match, because the stored value is sealed.
+- Audit logs drop phone, address text, and payment references. Staff routes still require a permission. Customer and rider routes still use the signed-in account.
+- CI scans the tree for private keys and live secrets. The existing backup restore is unchanged. The runbook now has the disaster-recovery steps.
+- `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed.
+- The security screen was checked in the browser while signed in as Super Admin. Security is in the settings list. Data requests showed nothing waiting. Two staff sessions were listed, each with Revoke. Customer phones on the customers page still showed as normal numbers. The primary button stayed blue.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -377,7 +389,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - The printed rider manifest is still the printout from dispatch. Zones and products now have their own screens. The zone drawing is a sketch, not a street map.
 - The plan does not set the wait between codes or the send cap. A new code waits 60 seconds. Each phone and each address can ask for 5 codes in 15 minutes, in addition to the 20 sign-in requests a minute.
 - A phone that is not an active customer is told it is not registered, and no code is sent. A local number of 11 digits starting with 0 is read as a Pakistan number. A new account is opened from the app. It does not set a PIN.
-- Delete account creates a pending data request and does not remove the customer. Approving that request is Step 9.2. A second request returns the same pending row.
+- Delete account creates a pending data request and does not remove the customer. A second request returns the same pending row. Approval is on the security screen.
 - Customer access tokens are marked for the customer app, so they cannot open the staff dashboard. Existing staff tokens are unchanged. The refresh token comes back in the response so the app can store it. The dashboard still uses its cookie.
 - The code is not included in the API response. It is hashed with the refresh secret. The fake SMS provider keeps the text for tests. No live SMS gateway is configured.
 - Sign-in and deletion need the code, the customer session, and the data request tables. The rest of the Phase 2 tables are Step 6.2.
@@ -427,4 +439,11 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Demand excludes a skipped stop. Morning is on time before 12:00 Asia/Karachi and evening before 21:00, on the delivery date. At 12:00 or 21:00 the stop is late. A delivered stop with no time is completed and not on time. Failed and missed stops stay out of that rate.
 - Product sales count issued and paid invoices and confirmed or fulfilled orders. A credit note is not subtracted. Collections are confirmed payments by method. Outstanding balances stay the aging report.
 - A PDF uses a standard font, so text outside Latin-1 becomes a question mark in that file. Excel and CSV keep the original text.
+- `FIELD_ENCRYPTION_KEY` is required in production. Local and tests use a built-in key when the variable is empty. The same phone always seals to the same value, so sign-in still finds it. A later key change does not re-seal old rows, so they will not open.
+- Wallet search matches a full phone number. A fragment of a phone does not match.
+- Approving deletion marks the customer inactive, replaces the phone and address, removes family contacts, cancels subscriptions, and revokes sessions. The ledger, invoices, and deliveries already on the book stay. The export file is downloaded by staff when they approve. It is not emailed and not stored again.
+- A third confirmed top-up in one hour, and a refund asked within 7 days of a promo, are recorded for review. The payment and the refund request still stand. A promo is not credited when another customer on the same device already used that code.
+- Nested `phone` and `text` keys inside stored JSON are sealed and opened again when the API reads them. Other keys in a WhatsApp flow payload stay as the customer typed them.
+- The plan does not set a recovery-time target. Backups are daily, so the recovery point is the last successful day. Staging and production are reached only through nginx on TLS. The API port is not published on the host. The field-encryption key has to be restored with the other secrets.
+- `pnpm audit --audit-level high` reports a pre-existing high advisory in `effect` (pulled in by Prisma): GHSA-7589-6fvf-x4pw, patched in 3.22.1. This step does not upgrade Prisma. CI runs the secret scan and does not fail the build on that advisory.
 - Weekly invoices still bill delivered milk.

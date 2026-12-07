@@ -9,6 +9,7 @@ describe('request limits', () => {
     expect(limitGroup('POST', '/auth/otp/verify')).toBe('auth');
     expect(limitGroup('POST', '/auth/otp/refresh')).toBe('auth');
     expect(limitGroup('POST', '/auth/customer/deletion')).toBe('auth');
+    expect(limitGroup('POST', '/auth/customer/export')).toBe('auth');
     expect(limitGroup('POST', '/auth/onboard')).toBe('auth');
     expect(limitGroup('POST', '/auth/rider/otp')).toBe('auth');
     expect(limitGroup('POST', '/auth/rider/otp/verify')).toBe('auth');

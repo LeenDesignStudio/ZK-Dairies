@@ -8,6 +8,7 @@ import { PaymentGatewaySet, type GatewayName, type Inquiry } from '../providers/
 import { CustomerAuthService } from '../customer-auth/customer-auth.service.js';
 import { NotifyService } from '../notify/notify.service.js';
 import { RewardsService } from '../rewards/rewards.service.js';
+import { topUpReview } from '../privacy/rules.js';
 import { WalletService } from '../wallet/wallet.service.js';
 
 const REVIEW_AFTER_MS = 30 * 60 * 1000;
@@ -231,6 +232,7 @@ export class TopUpService {
       idempotencyKey: `topup:${gatewayRef}`,
       createdBy,
     });
+    await this.noteVelocity(customerId);
     if (!this.notify) {
       return;
     }
@@ -238,6 +240,33 @@ export class TopUpService {
       await this.notify.sendEvent({ customerId, event: 'WALLET' });
     } catch (error) {
       console.error(`Notify: ${error instanceof Error ? error.message : 'failed'}`);
+    }
+  }
+
+  private async noteVelocity(customerId: string): Promise<void> {
+    try {
+      const since = new Date(Date.now() - 60 * 60 * 1000);
+      const count = await this.prisma.topUp.count({
+        where: { wallet: { customerId }, status: 'CONFIRMED', updatedAt: { gte: since } },
+      });
+      const reason = topUpReview(count);
+      if (!reason) {
+        return;
+      }
+      const hour = new Date().toISOString().slice(0, 13);
+      await this.prisma.rewardReview.create({
+        data: {
+          customerId,
+          kind: 'TOPUP',
+          amount: 0,
+          reason,
+          refType: 'Customer',
+          refId: customerId,
+          idempotencyKey: `topup-velocity:${customerId}:${hour}`,
+        },
+      });
+    } catch (error) {
+      console.error(`Top-up review: ${error instanceof Error ? error.message : 'failed'}`);
     }
   }
 

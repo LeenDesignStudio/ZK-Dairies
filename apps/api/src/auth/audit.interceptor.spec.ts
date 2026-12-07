@@ -28,7 +28,7 @@ describe('AuditInterceptor', () => {
     const create = vi.fn().mockResolvedValue({});
     const interceptor = new AuditInterceptor({ auditLog: { create } } as unknown as PrismaClient);
     const next: CallHandler = {
-      handle: () => of({ id: 'user_2', name: 'A', password: 'hidden', accessToken: 'token' }),
+      handle: () => of({ id: 'user_2', name: 'A', password: 'hidden', accessToken: 'token', phone: '+923001110001' }),
     };
 
     await lastValueFrom(interceptor.intercept(context(request('POST')), next));

@@ -205,16 +205,24 @@ export class CustomerAuthService {
     return toView(customer);
   }
 
-  async requestDeletion(header: string | undefined): Promise<{ id: string; status: 'PENDING' }> {
+  requestDeletion(header: string | undefined): Promise<{ id: string; status: 'PENDING' }> {
+    return this.requestData(header, 'DELETION');
+  }
+
+  requestExport(header: string | undefined): Promise<{ id: string; status: 'PENDING' }> {
+    return this.requestData(header, 'EXPORT');
+  }
+
+  private async requestData(header: string | undefined, kind: 'DELETION' | 'EXPORT'): Promise<{ id: string; status: 'PENDING' }> {
     const customerId = await this.requireCustomer(header);
     const existing = await this.prisma.dataRequest.findFirst({
-      where: { customerId, kind: 'DELETION', status: 'PENDING' },
+      where: { customerId, kind, status: 'PENDING' },
     });
     if (existing) {
       return { id: existing.id, status: 'PENDING' };
     }
     const created = await this.prisma.dataRequest.create({
-      data: { id: randomUUID(), customerId, kind: 'DELETION', status: 'PENDING' },
+      data: { id: randomUUID(), customerId, kind, status: 'PENDING' },
     });
     return { id: created.id, status: 'PENDING' };
   }

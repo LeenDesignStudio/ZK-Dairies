@@ -48,9 +48,15 @@ docker compose -p zk-staging -f infra/compose.yml --env-file infra/env/staging.e
 
 `--apply` loads `db.sql` with `psql` and stops on the first error. Restore a copy of production onto staging before trusting a backup you have not applied before.
 
+## Disaster recovery
+
+A lost server is rebuilt from the latest offsite backup folder (`db.sql`, `files/`, `SHA256SUMS`) using the restore steps above. Then open `/health`, then the dashboard. Backups are daily, so the recovery point is the last successful day. The plan does not set a recovery-time target.
+
+Production traffic enters only through nginx on TLS. The API port is not published on the host. Restore `FIELD_ENCRYPTION_KEY` with the other secrets. Without that key, sealed phone numbers, addresses, and payment references will not open.
+
 ## Rotate secrets
 
-1. Generate a new database password, JWT access secret, and JWT refresh secret. Each JWT secret must be at least 32 characters.
+1. Generate a new database password, JWT access secret, and JWT refresh secret. Each secret must be at least 32 characters. Keep the current field encryption key. A new key does not re-seal rows already stored, and those rows will not open.
 2. Put them in the stack env file. Change the Postgres password in the running database to the same value before recreating the API container.
 3. Restart that stack with `sh infra/deploy.sh staging` (or production). Existing sign-in sessions stop working, so staff sign in again.
 4. To rotate the MinIO password, update `MINIO_ROOT_PASSWORD` and the MinIO service together, then restart the stack.

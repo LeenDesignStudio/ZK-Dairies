@@ -4,6 +4,7 @@ import { PrismaClient } from '@zk/db';
 import { z } from 'zod';
 import { parseBody } from '../parse.js';
 import { CustomerAuthService } from '../customer-auth/customer-auth.service.js';
+import { promoBlocked } from '../privacy/rules.js';
 import { WalletService } from '../wallet/wallet.service.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -317,6 +318,9 @@ export class RewardsService {
       return;
     }
     const existing = await this.prisma.promoRedemption.findFirst({ where: { topUpId } });
+    if (promoBlocked(await this.promoOnSharedDevice(promo.id, customerId))) {
+      return;
+    }
     const credit = promoCredit(promo.kind, promo.amount, amount);
     if (!existing) {
       const problem = await this.problem(promo, customerId, walletId, amount, false);
@@ -574,6 +578,29 @@ export class RewardsService {
       }
     }
     return null;
+  }
+
+  private async promoOnSharedDevice(promoId: string, customerId: string): Promise<boolean> {
+    const mine = await this.prisma.deviceToken.findMany({
+      where: { customerId },
+      select: { deviceId: true },
+    });
+    const ids = mine.flatMap((row) => (row.deviceId ? [row.deviceId] : []));
+    if (ids.length === 0) {
+      return false;
+    }
+    const holders = await this.prisma.deviceToken.findMany({
+      where: { deviceId: { in: ids } },
+      select: { customerId: true },
+    });
+    const otherIds = [...new Set(holders.flatMap((row) => (row.customerId && row.customerId !== customerId ? [row.customerId] : [])))];
+    if (otherIds.length === 0) {
+      return false;
+    }
+    const redeemed = await this.prisma.promoRedemption.findFirst({
+      where: { promoId, customerId: { in: otherIds } },
+    });
+    return redeemed !== null;
   }
 
   private async promoByCode(code: string): Promise<PromoRow> {

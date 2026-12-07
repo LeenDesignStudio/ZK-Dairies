@@ -84,9 +84,22 @@ const envSchema = z.object({
   S3_ACCESS_KEY: z.string().min(1).optional(),
   S3_SECRET_KEY: z.string().min(1).optional(),
   S3_BUCKET: z.string().min(1).optional(),
+  FIELD_ENCRYPTION_KEY: z.preprocess(emptyAsUndefined, z.string().min(32).optional()),
 });
 
 export type Env = z.infer<typeof envSchema>;
+
+export const DEV_FIELD_KEY = 'dev-field-key-not-for-production-000000';
+
+export function fieldKey(env: Env): string {
+  if (env.FIELD_ENCRYPTION_KEY) {
+    return env.FIELD_ENCRYPTION_KEY;
+  }
+  if (env.NODE_ENV === 'production') {
+    throw new Error('Invalid environment:\nFIELD_ENCRYPTION_KEY: required in production');
+  }
+  return DEV_FIELD_KEY;
+}
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   const parsed = envSchema.safeParse(source);

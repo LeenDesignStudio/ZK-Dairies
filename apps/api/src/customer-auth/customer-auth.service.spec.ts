@@ -364,8 +364,10 @@ describe('CustomerAuthService', () => {
     const header = `Bearer ${signed.accessToken}`;
     const first = await ctx.service.requestDeletion(header);
     const second = await ctx.service.requestDeletion(header);
+    const exported = await ctx.service.requestExport(header);
     expect(first.status).toBe('PENDING');
     expect(second).toEqual(first);
+    expect(exported.id).not.toBe(first.id);
     await expect(ctx.service.profile(header)).resolves.toMatchObject({ name: 'Sana' });
   });
 });

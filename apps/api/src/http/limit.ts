@@ -9,6 +9,7 @@ const AUTH_POSTS = new Set([
   '/auth/otp/verify',
   '/auth/otp/refresh',
   '/auth/customer/deletion',
+  '/auth/customer/export',
   '/auth/onboard',
   '/auth/rider/otp',
   '/auth/rider/otp/verify',

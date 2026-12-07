@@ -54,6 +54,12 @@ export class CustomerAuthController {
   deleteAccount(@Headers('authorization') header?: string): Promise<{ id: string; status: 'PENDING' }> {
     return this.auth.requestDeletion(header);
   }
+
+  @Public()
+  @Post('customer/export')
+  exportAccount(@Headers('authorization') header?: string): Promise<{ id: string; status: 'PENDING' }> {
+    return this.auth.requestExport(header);
+  }
 }
 
 function clientIp(req: RequestIp): string {

@@ -68,6 +68,7 @@ export const NAV_ITEMS = [
   { href: '/campaigns', key: 'admin.nav.campaigns', permission: 'support.read' },
   { href: '/templates', key: 'admin.nav.templates', permission: 'support.read' },
   { href: '/users', key: 'admin.nav.users', permission: 'users.read' },
+  { href: '/security', key: 'admin.nav.security', permission: 'users.read' },
   { href: '/roles', key: 'admin.nav.roles', permission: 'roles.read' },
   { href: '/audit', key: 'admin.nav.audit', permission: 'audit.read' },
 ] as const satisfies readonly { href: string; key: string; permission: Permission }[];

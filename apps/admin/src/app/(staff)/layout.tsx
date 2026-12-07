@@ -14,6 +14,7 @@ import {
   Receipt,
   Scale,
   Settings,
+  Shield,
   Tag,
   Truck,
   Users,
@@ -27,7 +28,7 @@ import { useLocale } from '@/lib/locale';
 import { useSession } from '@/lib/session';
 
 const mainOrder = ['/', '/dispatch', '/deliveries', '/map', '/riders', '/zones', '/customers', '/segments', '/campaigns', '/support', '/billing', '/wallet', '/promotions', '/reconciliation', '/inventory', '/products', '/reports'] as const;
-const settingsOrder = ['/users', '/roles', '/templates', '/audit', '/design'] as const;
+const settingsOrder = ['/users', '/security', '/roles', '/templates', '/audit', '/design'] as const;
 
 const icons: Record<string, LucideIcon> = {
   '/': House,
@@ -48,6 +49,7 @@ const icons: Record<string, LucideIcon> = {
   '/products': Package,
   '/reports': BarChart3,
   '/users': Settings,
+  '/security': Shield,
   '/roles': Settings,
   '/templates': Settings,
   '/audit': Settings,
@@ -125,6 +127,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
             <div className="mt-4">
               <p className="px-3 pb-1 text-[11px] font-medium tracking-wide text-white/40 uppercase">{t('admin.nav.settings')}</p>
               {settings.map((item) => {
+                const Icon = icons[item.href] ?? Settings;
                 const label = item.key in messages.en ? t(item.key as MessageKey) : item.key;
                 const on = selected(pathname, item.href);
                 return (
@@ -133,7 +136,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
                     href={item.href}
                     className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${on ? 'bg-white/15 font-medium' : 'text-white/75 hover:bg-white/10'}`}
                   >
-                    <Settings className="size-4" />
+                    <Icon className="size-4" />
                     {label}
                   </Link>
                 );

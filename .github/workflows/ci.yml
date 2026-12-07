@@ -18,6 +18,7 @@ jobs:
           node-version: 22.23.5
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: node infra/scripts/secret-scan.mjs
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test

@@ -1,6 +1,6 @@
 import { Inject, Injectable, Module, type OnModuleDestroy } from '@nestjs/common';
 import { createPrismaClient, PrismaClient } from '@zk/db';
-import { loadEnv } from './env.js';
+import { fieldKey, loadEnv } from './env.js';
 
 @Injectable()
 class DisconnectPrisma implements OnModuleDestroy {
@@ -15,7 +15,10 @@ class DisconnectPrisma implements OnModuleDestroy {
   providers: [
     {
       provide: PrismaClient,
-      useFactory: () => createPrismaClient(loadEnv().DATABASE_URL),
+      useFactory: () => {
+        const env = loadEnv();
+        return createPrismaClient(env.DATABASE_URL, fieldKey(env));
+      },
     },
     DisconnectPrisma,
   ],

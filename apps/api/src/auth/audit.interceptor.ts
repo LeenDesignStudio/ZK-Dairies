@@ -18,6 +18,10 @@ const HIDDEN = new Set([
   'url',
   'refreshToken',
   'code',
+  'phone',
+  'reference',
+  'gatewayRef',
+  'addressText',
 ]);
 
 export type WriteRequest = {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { loadEnv } from './env.js';
+import { DEV_FIELD_KEY, fieldKey, loadEnv } from './env.js';
 
 const valid = {
   NODE_ENV: 'test',
@@ -57,5 +57,14 @@ describe('loadEnv', () => {
       PAYMENTS_RETURN_URL: 'http://localhost:8081/wallet',
     });
     expect(() => loadEnv({ ...valid, WHATSAPP_PROVIDER: 'twilio' })).toThrow(/WHATSAPP_PROVIDER/);
+  });
+
+  it('requires the field key in production and uses the dev key otherwise', () => {
+    expect(fieldKey(loadEnv(valid))).toBe(DEV_FIELD_KEY);
+    expect(fieldKey(loadEnv({ ...valid, FIELD_ENCRYPTION_KEY: '' }))).toBe(DEV_FIELD_KEY);
+    const key = 'production-field-key-0123456789abcdef';
+    expect(fieldKey(loadEnv({ ...valid, NODE_ENV: 'production', FIELD_ENCRYPTION_KEY: key }))).toBe(key);
+    expect(() => loadEnv({ ...valid, NODE_ENV: 'production', FIELD_ENCRYPTION_KEY: 'short' })).toThrow(/FIELD_ENCRYPTION_KEY/);
+    expect(() => fieldKey(loadEnv({ ...valid, NODE_ENV: 'production' }))).toThrow(/FIELD_ENCRYPTION_KEY/);
   });
 });

@@ -13,6 +13,7 @@ import { InventoryService } from '../inventory/inventory.service.js';
 import { stockOnHand, type StockKind } from '../inventory/balance.js';
 import { asDay } from '../me/rules.js';
 import { parseBody } from '../parse.js';
+import { refundReview } from '../privacy/rules.js';
 import { WalletService } from '../wallet/wallet.service.js';
 import { canDecide, matchSettlement, parseSettlement, polygonFromPoints } from './rules.js';
 
@@ -84,7 +85,7 @@ export class OpsService {
   async searchWallets(query: string): Promise<{ id: string; customerId: string; name: string; phone: string; balance: number; status: string }[]> {
     const q = query.trim();
     const wallets = await this.prisma.wallet.findMany({
-      where: q.length === 0 ? {} : { customer: { OR: [{ name: { contains: q, mode: 'insensitive' } }, { phone: { contains: q } }] } },
+      where: q.length === 0 ? {} : { customer: { OR: [{ name: { contains: q, mode: 'insensitive' } }, { phone: q }] } },
       include: { customer: true },
       orderBy: { updatedAt: 'desc' },
       take: 30,
@@ -182,6 +183,7 @@ export class OpsService {
         refunds: { create: { walletId, amount: input.amount, reason: input.reason, dispute } },
       },
     });
+    await this.noteRefundPromo(walletId, row.id);
     return { id: row.id, status: row.status };
   }
 
@@ -507,6 +509,36 @@ export class OpsService {
         throw new ConflictException('That segment name is already used');
       }
       throw error;
+    }
+  }
+
+  private async noteRefundPromo(walletId: string, approvalId: string): Promise<void> {
+    try {
+      const wallet = await this.prisma.wallet.findUnique({ where: { id: walletId }, select: { customerId: true } });
+      if (!wallet) {
+        return;
+      }
+      const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      const promo = await this.prisma.promoRedemption.findFirst({
+        where: { customerId: wallet.customerId, createdAt: { gte: since } },
+      });
+      const reason = refundReview(promo !== null);
+      if (!reason) {
+        return;
+      }
+      await this.prisma.rewardReview.create({
+        data: {
+          customerId: wallet.customerId,
+          kind: 'REFUND',
+          amount: 0,
+          reason,
+          refType: 'Approval',
+          refId: approvalId,
+          idempotencyKey: `refund-promo:${approvalId}`,
+        },
+      });
+    } catch (error) {
+      console.error(`Refund review: ${error instanceof Error ? error.message : 'failed'}`);
     }
   }
 
