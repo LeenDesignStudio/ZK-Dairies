@@ -38,7 +38,12 @@ describe('rider sign-in', () => {
         count: async () => 0,
       },
       riderDevice: {
-        upsert: async () => ({ id: 'dev_1', approved }),
+        upsert: async (input: { update?: { approved?: boolean } }) => {
+          if (input.update?.approved === true) {
+            approved = true;
+          }
+          return { id: 'dev_1', approved };
+        },
         findUnique: async () => ({ id: 'dev_1', approved }),
         update: async () => {
           approved = true;
@@ -63,5 +68,19 @@ describe('rider sign-in', () => {
     const session = await auth.verify('03001110001', '123456', 'device-1234');
     expect(session.status).toBe('ACTIVE');
     expect(sessions).toHaveLength(1);
+  });
+
+  it('approves the review device and signs that rider in', async () => {
+    process.env.REVIEWER_RIDER_PHONE = '03001110001';
+    process.env.REVIEWER_RIDER_CODE = '246810';
+    try {
+      const auth = service();
+      const session = await auth.verify('03001110001', '246810', 'review-device');
+      expect(session.status).toBe('ACTIVE');
+      expect(sessions).toHaveLength(1);
+    } finally {
+      delete process.env.REVIEWER_RIDER_PHONE;
+      delete process.env.REVIEWER_RIDER_CODE;
+    }
   });
 });

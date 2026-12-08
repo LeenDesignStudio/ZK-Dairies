@@ -1,10 +1,10 @@
 :root {
-  --zk-purple: #9333ea;
-  --zk-grey-900: #171717;
-  --zk-grey-600: #525252;
-  --zk-grey-400: #a3a3a3;
-  --zk-grey-200: #e5e5e5;
-  --zk-grey-100: #f5f5f5;
-  --zk-grey-50: #fafafa;
+  --zk-green: #00803a;
+  --zk-green-dark: #0a4026;
+  --zk-green-soft: #eaf5ee;
+  --zk-text: #0e2218;
+  --zk-text-secondary: #4a5a52;
+  --zk-border: #e2e9e5;
+  --zk-page: #f6f8f7;
   --zk-white: #ffffff;
 }

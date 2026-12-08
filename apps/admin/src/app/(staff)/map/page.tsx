@@ -30,17 +30,17 @@ export default function LiveMapPage() {
     <Stack>
       <PageHeader title={t('admin.ops.live')} lead={t('admin.ops.mapLead')} />
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      {riders.length === 0 ? <p className="text-sm text-[#64748B]">{t('admin.ops.empty')}</p> : null}
+      {riders.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.ops.empty')}</p> : null}
       <div className="grid gap-3 md:grid-cols-2">
         {riders.map((rider) => (
           <Panel key={rider.id} title={rider.name}>
             <p className="text-sm">{t('admin.ops.delivered')} {rider.delivered} · {t('admin.ops.failed')} {rider.failed} · {t('admin.ops.open')} {rider.open}</p>
             {rider.lat && rider.lng ? (
-              <a className="mt-2 inline-block text-sm text-[#2F6FED] underline-offset-4 hover:underline" href={`https://maps.google.com/?q=${rider.lat},${rider.lng}`} target="_blank" rel="noreferrer">
+              <a className="mt-2 inline-block text-sm text-[#00803A] underline-offset-4 hover:underline" href={`https://maps.google.com/?q=${rider.lat},${rider.lng}`} target="_blank" rel="noreferrer">
                 {rider.lat}, {rider.lng}
               </a>
             ) : (
-              <p className="mt-2 text-sm text-[#64748B]">{t('admin.ops.empty')}</p>
+              <p className="mt-2 text-sm text-[#4A5A52]">{t('admin.ops.empty')}</p>
             )}
           </Panel>
         ))}

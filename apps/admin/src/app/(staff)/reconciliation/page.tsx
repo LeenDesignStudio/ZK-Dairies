@@ -27,7 +27,7 @@ type Day = {
   riders: RiderRow[];
 };
 
-const inputClass = 'mt-1 h-10 w-full rounded-xl border border-[#E4E7EE] bg-white px-3 text-sm';
+const inputClass = 'mt-1 h-10 w-full rounded-xl border border-[#E2E9E5] bg-white px-3 text-sm';
 
 export default function ReconciliationPage() {
   const { call, session } = useSession();
@@ -98,7 +98,7 @@ export default function ReconciliationPage() {
   return (
     <Stack>
       <PageHeader title={t('admin.reconciliation.title')}>
-        <label className="text-sm text-[#64748B]">
+        <label className="text-sm text-[#4A5A52]">
           {t('admin.reconciliation.date')}
           <input className={inputClass} type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
         </label>

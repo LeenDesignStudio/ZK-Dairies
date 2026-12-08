@@ -47,7 +47,7 @@ export default function InvoicesScreen() {
       {cached ? <Body>{t(locale, 'app.cached')}</Body> : null}
       {rows.length === 0 ? <Body>{t(locale, 'app.empty')}</Body> : null}
       {rows.map((row) => (
-        <Text key={row.id} style={{ fontSize: 18, color: '#0F1B2D', marginBottom: 12 }}>
+        <Text key={row.id} style={{ fontSize: 18, color: '#0E2218', marginBottom: 12 }}>
           {`${row.from} – ${row.to} · ${formatPaisa(row.total, locale)} · ${statusLabel(locale, row.status)} · ${row.kind}`}
         </Text>
       ))}

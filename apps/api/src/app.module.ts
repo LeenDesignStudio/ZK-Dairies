@@ -7,6 +7,7 @@ import { DispatchModule } from './dispatch/dispatch.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CustomerAuthModule } from './customer-auth/customer-auth.module.js';
 import { loadEnv } from './env.js';
+import { HandoverModule } from './handover/handover.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InventoryModule } from './inventory/inventory.module.js';
 import { MeModule } from './me/me.module.js';
@@ -58,6 +59,7 @@ loadEnv();
     ReconciliationModule,
     ReportsModule,
     PrivacyModule,
+    HandoverModule,
   ],
 })
 export class AppModule {}

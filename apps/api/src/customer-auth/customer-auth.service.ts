@@ -8,6 +8,7 @@ import { NOW } from '../auth/now.js';
 import { ACCESS_TTL_SECONDS, REFRESH_TTL_MS } from '../auth/policy.js';
 import { SMS } from '../providers/tokens.js';
 import type { SmsProvider } from '../providers/types.js';
+import { reviewerLogin, reviewerMatches, type ReviewerLogin } from '../handover/reviewer.js';
 import {
   OTP_SEND_WINDOW_MS,
   OTP_TTL_MS,
@@ -52,6 +53,7 @@ export const OTP_CODE = Symbol('OTP_CODE');
 export class CustomerAuthService {
   private readonly accessKey: Uint8Array;
   private readonly refreshSecret: string;
+  private readonly reviewer: ReviewerLogin | null;
   private readonly probes = new Map<string, number[]>();
 
   constructor(
@@ -63,6 +65,7 @@ export class CustomerAuthService {
     const env = loadEnv();
     this.accessKey = new TextEncoder().encode(env.JWT_ACCESS_SECRET);
     this.refreshSecret = env.JWT_REFRESH_SECRET;
+    this.reviewer = reviewerLogin(env.REVIEWER_CUSTOMER_PHONE, env.REVIEWER_CUSTOMER_CODE, 'REVIEWER_CUSTOMER');
   }
 
   async requestCode(rawPhone: string, ip: string): Promise<{ sent: true }> {
@@ -105,6 +108,13 @@ export class CustomerAuthService {
     const phone = customerPhone(rawPhone);
     if (phone === null || !/^\d{6}$/.test(code)) {
       throw new UnauthorizedException('The code is not valid');
+    }
+    if (reviewerMatches(this.reviewer, phone, code)) {
+      const customer = await this.prisma.customer.findUnique({ where: { phone }, include: customerInclude });
+      if (!customer || customer.status !== 'ACTIVE') {
+        throw new NotFoundException('This phone is not registered');
+      }
+      return this.issue(customer);
     }
     const challenge = await this.prisma.otpChallenge.findFirst({
       where: { phone, consumedAt: null },

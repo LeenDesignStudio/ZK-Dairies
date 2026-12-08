@@ -36,7 +36,7 @@ export default function PhoneScreen() {
   return (
     <Page locale={locale}>
       <Pressable accessibilityRole="button" onPress={toggle} style={{ marginBottom: 24 }}>
-        <Text style={{ fontSize: 18, color: '#9333EA' }}>{locale === 'en' ? t(locale, 'app.language') : t(locale, 'app.languageEn')}</Text>
+        <Text style={{ fontSize: 18, color: '#00803A' }}>{locale === 'en' ? t(locale, 'app.language') : t(locale, 'app.languageEn')}</Text>
       </Pressable>
       <Title>{t(locale, 'rider.title')}</Title>
       <Body>{t(locale, 'rider.lead')}</Body>

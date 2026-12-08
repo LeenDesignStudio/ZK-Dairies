@@ -28,7 +28,15 @@ Optional columns: `language` (`EN` or `UR`), `label`, `instructions`, `whatsapp`
 
 Click Check file first. Each problem is listed with its row number. Nothing is saved. Click Import to save the rows that passed. Rows with a problem are left out. A phone that is already a customer is reported and is not replaced.
 
+Download books saves a JSON file of customers, subscriptions, deliveries, invoices, payments, and wallets. Amounts are in paisa. Passwords and sign-in tokens are not in the file. Only a super admin can download it.
+
 [Screenshot placeholder: customer import]
+
+## Zones
+
+Open Zones. Use Active to turn a zone on or off. Leave a zone off until that area starts taking orders. Turn zones on one at a time when you go live.
+
+[Screenshot placeholder: zones]
 
 ## Reports
 

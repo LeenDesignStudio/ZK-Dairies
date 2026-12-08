@@ -92,13 +92,13 @@ export default function SecurityPage() {
       <PageHeader title={t('admin.nav.security')} lead={t('admin.security.lead')} />
       {error ? <p className="text-sm text-[#DC2626]">{error}</p> : null}
       <Panel title={t('admin.security.requests')}>
-        {requests.length === 0 ? <p className="text-sm text-[#64748B]">{t('admin.security.empty')}</p> : null}
-        <ul className="divide-y divide-[#E6E8EF]">
+        {requests.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.security.empty')}</p> : null}
+        <ul className="divide-y divide-[#E2E9E5]">
           {requests.map((row) => (
             <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div>
-                <p className="font-medium text-[#0F1B2D]">{row.customer}</p>
-                <p className="text-sm text-[#64748B]">
+                <p className="font-medium text-[#0E2218]">{row.customer}</p>
+                <p className="text-sm text-[#4A5A52]">
                   {kindLabel(t, row.kind)} · {row.status}
                 </p>
               </div>
@@ -117,13 +117,13 @@ export default function SecurityPage() {
         </ul>
       </Panel>
       <Panel title={t('admin.security.sessions')}>
-        {sessions.length === 0 ? <p className="text-sm text-[#64748B]">{t('admin.security.empty')}</p> : null}
-        <ul className="divide-y divide-[#E6E8EF]">
+        {sessions.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.security.empty')}</p> : null}
+        <ul className="divide-y divide-[#E2E9E5]">
           {sessions.map((row) => (
             <li key={`${row.kind}-${row.id}`} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div>
-                <p className="font-medium text-[#0F1B2D]">{row.who}</p>
-                <p className="text-sm text-[#64748B]">{kindLabel(t, row.kind)}</p>
+                <p className="font-medium text-[#0E2218]">{row.who}</p>
+                <p className="text-sm text-[#4A5A52]">{kindLabel(t, row.kind)}</p>
               </div>
               {canWrite ? (
                 <Button type="button" variant="outline" onClick={() => void revoke(row)}>

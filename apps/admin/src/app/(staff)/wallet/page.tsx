@@ -9,7 +9,7 @@ import { rupeesToPaisa } from '@/lib/money';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
 
-const box = 'h-10 w-full rounded-xl border border-[#E4E7EE] bg-white px-3 text-sm';
+const box = 'h-10 w-full rounded-xl border border-[#E2E9E5] bg-white px-3 text-sm';
 
 type WalletRow = { id: string; name: string; phone: string; balance: number; status: string };
 type Wallet = WalletRow & {
@@ -102,7 +102,7 @@ export default function WalletPage() {
             <StatCard label={wallet.phone} value={wallet.status} />
           </div>
           <Panel title={t('admin.ops.walletLedger')}>
-            {wallet.entries.length === 0 ? <p className="text-sm text-[#64748B]">{t('admin.ops.empty')}</p> : null}
+            {wallet.entries.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.ops.empty')}</p> : null}
             {wallet.entries.map((entry) => (
               <p key={entry.id} className="text-sm">{entry.at.slice(0, 16).replace('T', ' ')} · {entry.type} · {money(entry.amount)}</p>
             ))}
@@ -124,7 +124,7 @@ export default function WalletPage() {
             </Panel>
           ) : null}
           <Panel title={t('admin.ops.approve')}>
-            {wallet.approvals.length === 0 ? <p className="text-sm text-[#64748B]">{t('admin.ops.empty')}</p> : null}
+            {wallet.approvals.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.ops.empty')}</p> : null}
             {wallet.approvals.map((approval) => (
               <div key={approval.id} className="mb-2 flex flex-wrap items-center gap-2 text-sm">
                 <span>{approval.kind} · {approval.status} · {approval.amount === null ? '' : money(approval.amount)} · {approval.reason}</span>
@@ -141,7 +141,7 @@ export default function WalletPage() {
       ) : null}
       {canWrite ? (
         <Panel title={t('admin.ops.settlement')}>
-          <textarea className="min-h-28 w-full rounded-xl border border-[#E4E7EE] p-3 text-sm" value={csv} onChange={(event) => setCsv(event.target.value)} />
+          <textarea className="min-h-28 w-full rounded-xl border border-[#E2E9E5] p-3 text-sm" value={csv} onChange={(event) => setCsv(event.target.value)} />
           <Button className="mt-2" onClick={() => void settle()}>{t('admin.ops.settlement')}</Button>
           {hits.map((hit) => (
             <p key={`${hit.ref}-${hit.flag}`} className="mt-2 text-sm">{hit.ref} · {hit.flag} · {hit.fileAmount ?? ''} · {hit.recordedAmount ?? ''}</p>

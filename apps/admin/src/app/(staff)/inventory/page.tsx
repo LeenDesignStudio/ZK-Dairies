@@ -76,14 +76,14 @@ export default function InventoryPage() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title={t('admin.inventory.title')} lead={t('admin.inventory.subtitle')}>
-        <label className="flex items-center gap-2 text-sm text-[#64748B]">
+        <label className="flex items-center gap-2 text-sm text-[#4A5A52]">
           {t('admin.inventory.date')}
-          <input className="h-10 rounded-xl border border-[#E4E7EE] bg-white px-3" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+          <input className="h-10 rounded-xl border border-[#E2E9E5] bg-white px-3" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
         </label>
       </PageHeader>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {board ? (
-        <p className="text-sm text-[#64748B]">
+        <p className="text-sm text-[#4A5A52]">
           {t('admin.inventory.range')} {board.range.min}–{board.range.max}°C
         </p>
       ) : null}

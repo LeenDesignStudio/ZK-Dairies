@@ -84,7 +84,7 @@ export default function SubscriptionsScreen() {
       {cached ? <Body>{t(locale, 'app.cached')}</Body> : null}
       {plans.length === 0 ? <Body>{t(locale, 'app.empty')}</Body> : null}
       {plans.map((plan) => (
-        <Text key={plan.id} style={{ fontSize: 18, color: '#0F1B2D', marginBottom: 8 }}>
+        <Text key={plan.id} style={{ fontSize: 18, color: '#0E2218', marginBottom: 8 }}>
           {`${plan.product} ${plan.unit} · ${plan.qty} · ${plan.slot === 'EVENING' ? t(locale, 'app.evening') : t(locale, 'app.morning')} · ${plan.address} · ${statusLabel(locale, plan.status)}`}
         </Text>
       ))}

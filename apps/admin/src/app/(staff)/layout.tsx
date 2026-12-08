@@ -101,10 +101,10 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen bg-[#F4F6FB]">
-      <aside className="sticky top-0 flex h-screen w-64 shrink-0 flex-col bg-[#0F1B2D] text-white">
+    <div className="flex min-h-screen bg-[#F6F8F7]">
+      <aside className="sticky top-0 flex h-screen w-64 shrink-0 flex-col bg-[#0A4026] text-white">
         <div className="flex items-center gap-2 px-5 py-5">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-[#2F6FED] text-xs font-bold">ZK</span>
+          <span className="flex size-8 items-center justify-center rounded-lg bg-[#00803A] text-xs font-bold">ZK</span>
           <span className="text-sm font-semibold tracking-tight">ZK Premier</span>
         </div>
         <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3">
@@ -116,7 +116,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${on ? 'bg-white/15 font-medium' : 'text-white/75 hover:bg-white/10'}`}
+                className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${on ? 'bg-[#00803A] font-medium text-white' : 'text-white/75 hover:bg-white/10'}`}
               >
                 <Icon className="size-4" />
                 {label}
@@ -134,7 +134,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${on ? 'bg-white/15 font-medium' : 'text-white/75 hover:bg-white/10'}`}
+                    className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${on ? 'bg-[#00803A] font-medium text-white' : 'text-white/75 hover:bg-white/10'}`}
                   >
                     <Icon className="size-4" />
                     {label}

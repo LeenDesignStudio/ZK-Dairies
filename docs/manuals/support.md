@@ -26,4 +26,6 @@ To open a ticket yourself, use New ticket. Choose the customer, write the subjec
 
 Open Customers to look up a household, the subscription, the balance, and open tickets. Search by name or phone.
 
+A customer can also write from the customer app. That chat and its ticket show in the same inbox.
+
 [Screenshot placeholder: customers]

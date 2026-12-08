@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { appVariant, bundleId } from '../bundle.js';
-import { purple, type as typeScale } from './tokens.js';
+import { brand, type as typeScale } from './tokens.js';
 
 describe('mobile kit', () => {
-  it('uses the brand purple and a large body size', () => {
-    expect(purple).toBe('#9333EA');
+  it('uses the brand green and a large body size', () => {
+    expect(brand).toBe('#00803A');
     expect(typeScale.body).toBeGreaterThanOrEqual(18);
     expect(typeScale.title).toBeGreaterThan(typeScale.body);
   });

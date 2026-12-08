@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
 
-const box = 'h-10 w-full rounded-xl border border-[#E4E7EE] bg-white px-3 text-sm';
+const box = 'h-10 w-full rounded-xl border border-[#E2E9E5] bg-white px-3 text-sm';
 
 type Rider = { id: string; name: string; phone: string; active: boolean; zones: string[] };
 type Detail = {
@@ -114,7 +114,7 @@ export default function RidersPage() {
             ))}
           </Panel>
           <Panel title={t('admin.ops.shift')}>
-            {detail.shifts.length === 0 ? <p className="text-sm text-[#64748B]">{t('admin.ops.empty')}</p> : null}
+            {detail.shifts.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.ops.empty')}</p> : null}
             {detail.shifts.map((shift) => (
               <p key={shift.id} className="text-sm">{shift.startedAt.slice(0, 16).replace('T', ' ')} – {shift.endedAt ? shift.endedAt.slice(11, 16) : t('admin.ops.open')}</p>
             ))}
@@ -126,11 +126,11 @@ export default function RidersPage() {
             {detail.payout ? (
               <p className="text-sm">{money(detail.payout.expected)} · {money(detail.payout.collected)} · {money(detail.payout.handed)} · {money(detail.payout.variance)}</p>
             ) : (
-              <p className="text-sm text-[#64748B]">{t('admin.ops.empty')}</p>
+              <p className="text-sm text-[#4A5A52]">{t('admin.ops.empty')}</p>
             )}
           </Panel>
           <Panel title={t('admin.ops.report')}>
-            {detail.reports.length === 0 ? <p className="text-sm text-[#64748B]">{t('admin.ops.empty')}</p> : null}
+            {detail.reports.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.ops.empty')}</p> : null}
             {detail.reports.map((report) => (
               <p key={report.id} className="text-sm">{report.kind} · {report.body}</p>
             ))}

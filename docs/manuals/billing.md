@@ -25,3 +25,7 @@ Open Reconciliation and pick the date. The page shows the cash expected from eac
 To close a day, choose the rider, enter the cash handed over, and click Close day. If the figures match, no note is needed. If they differ, enter a reason and a note. A closed day cannot be closed again.
 
 [Screenshot placeholder: reconciliation]
+
+## Wallet
+
+Customers can also pay from the wallet in the customer app. Open Wallet to see a balance, the ledger, and a top-up that is waiting for a check. Weekly invoices still bill delivered milk. The wallet charge is separate until you are told otherwise.

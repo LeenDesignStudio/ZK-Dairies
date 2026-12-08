@@ -60,7 +60,7 @@ export default function HomeScreen() {
       <Body>{t(locale, 'app.today')}</Body>
       {home && home.today.length === 0 ? <Body>{t(locale, 'app.noDelivery')}</Body> : null}
       {home?.today.map((stop) => (
-        <Text key={stop.id} style={{ fontSize: 20, color: '#0F1B2D', marginBottom: 12 }}>
+        <Text key={stop.id} style={{ fontSize: 20, color: '#0E2218', marginBottom: 12 }}>
           {`${stop.product} ${stop.unit} · ${stop.qty} · ${stop.slot === 'EVENING' ? t(locale, 'app.evening') : t(locale, 'app.morning')} · ${statusLabel(locale, stop.status)}`}
         </Text>
       ))}

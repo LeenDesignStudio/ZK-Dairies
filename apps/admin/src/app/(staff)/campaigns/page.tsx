@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
 
-const box = 'h-10 w-full rounded-xl border border-[#E4E7EE] bg-white px-3 text-sm';
+const box = 'h-10 w-full rounded-xl border border-[#E2E9E5] bg-white px-3 text-sm';
 
 type Campaign = {
   id: string;
@@ -84,7 +84,7 @@ export default function CampaignsPage() {
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {rows.map((row) => (
         <Panel key={row.id} title={row.name}>
-          <p className="text-sm text-[#64748B]">
+          <p className="text-sm text-[#4A5A52]">
             {row.kind} · {row.status}
             {row.segment ? ` · ${row.segment}` : ''}
           </p>
@@ -93,7 +93,7 @@ export default function CampaignsPage() {
           </p>
         </Panel>
       ))}
-      {rows.length === 0 ? <p className="text-sm text-[#64748B]">{t('admin.ops.empty')}</p> : null}
+      {rows.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.ops.empty')}</p> : null}
       {canWrite ? (
         <div className="grid max-w-md gap-2">
           <input className={box} value={name} onChange={(event) => setName(event.target.value)} placeholder={t('admin.nav.campaigns')} />

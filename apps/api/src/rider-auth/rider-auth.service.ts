@@ -6,6 +6,7 @@ import { SignJWT, jwtVerify } from 'jose';
 import { ACCESS_TTL_SECONDS, REFRESH_TTL_MS } from '../auth/policy.js';
 import { NOW } from '../auth/now.js';
 import { loadEnv } from '../env.js';
+import { reviewerLogin, reviewerMatches, type ReviewerLogin } from '../handover/reviewer.js';
 import {
   OTP_SEND_WINDOW_MS,
   OTP_TTL_MS,
@@ -37,6 +38,7 @@ export type RiderVerifyResult = RiderSessionResult | { status: 'PENDING' };
 export class RiderAuthService {
   private readonly accessKey: Uint8Array;
   private readonly refreshSecret: string;
+  private readonly reviewer: ReviewerLogin | null;
   private readonly probes = new Map<string, number[]>();
 
   constructor(
@@ -48,6 +50,7 @@ export class RiderAuthService {
     const env = loadEnv();
     this.accessKey = new TextEncoder().encode(env.JWT_ACCESS_SECRET);
     this.refreshSecret = env.JWT_REFRESH_SECRET;
+    this.reviewer = reviewerLogin(env.REVIEWER_RIDER_PHONE, env.REVIEWER_RIDER_CODE, 'REVIEWER_RIDER');
   }
 
   async requestCode(rawPhone: string, ip: string): Promise<{ sent: true }> {
@@ -86,6 +89,18 @@ export class RiderAuthService {
     const phone = customerPhone(rawPhone);
     if (phone === null || !/^\d{6}$/.test(code) || !validDevice(deviceId)) {
       throw new UnauthorizedException('The code is not valid');
+    }
+    if (reviewerMatches(this.reviewer, phone, code)) {
+      const rider = await this.prisma.rider.findUnique({ where: { phone } });
+      if (!rider || !rider.active) {
+        throw new NotFoundException('This phone is not registered');
+      }
+      await this.prisma.riderDevice.upsert({
+        where: { riderId_deviceId: { riderId: rider.id, deviceId } },
+        create: { riderId: rider.id, deviceId, approved: true },
+        update: { approved: true },
+      });
+      return this.issue(rider);
     }
     const challenge = await this.prisma.otpChallenge.findFirst({
       where: { phone, consumedAt: null },

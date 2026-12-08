@@ -136,17 +136,17 @@ export default function DispatchPage() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title={t('admin.section.dispatch')} lead={when ? `${when} · ${t('admin.dispatch.subtitle')}` : t('admin.dispatch.subtitle')}>
-        <label className="flex items-center gap-2 text-sm text-[#64748B]">
+        <label className="flex items-center gap-2 text-sm text-[#4A5A52]">
           {t('admin.dispatch.date')}
-          <input className="h-10 rounded-xl border border-[#E4E7EE] bg-white px-3" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
+          <input className="h-10 rounded-xl border border-[#E2E9E5] bg-white px-3" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
         </label>
-        <div className="flex rounded-xl border border-[#E4E7EE] bg-white p-1">
+        <div className="flex rounded-xl border border-[#E2E9E5] bg-white p-1">
           {(['MORNING', 'EVENING'] as const).map((value) => (
             <button
               key={value}
               type="button"
               onClick={() => setSlot(value)}
-              className={`rounded-lg px-3 py-1.5 text-sm ${slot === value ? 'bg-[#2F6FED] text-white' : 'text-[#334155]'}`}
+              className={`rounded-lg px-3 py-1.5 text-sm ${slot === value ? 'bg-[#00803A] text-white' : 'text-[#4A5A52]'}`}
             >
               {t(value === 'MORNING' ? 'admin.deliveries.morning' : 'admin.deliveries.evening')}
             </button>
@@ -202,7 +202,7 @@ export default function DispatchPage() {
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-semibold">{t('admin.dispatch.routes')}</h2>
           {board?.routes.map((route) => (
-            <article key={route.id} className="rounded-2xl border border-[#E6E8EF] bg-white p-4">
+            <article key={route.id} className="rounded-2xl border border-[#E2E9E5] bg-white p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-medium">
                   {route.riderName} · {route.totalQty} {t('admin.dispatch.pouches')}
@@ -259,7 +259,7 @@ function DropColumn({
   return (
     <section
       aria-label={title}
-      className="min-h-32 rounded-2xl border border-[#E6E8EF] bg-white p-3"
+      className="min-h-32 rounded-2xl border border-[#E2E9E5] bg-white p-3"
       onDragOver={(event) => event.preventDefault()}
       onDrop={onDrop}
     >
@@ -274,7 +274,7 @@ function DropColumn({
               event.dataTransfer.setData('text/plain', card.id);
               event.dataTransfer.effectAllowed = 'move';
             }}
-            className="rounded-xl border border-[#E6E8EF] bg-[#F8FAFC] px-3 py-2 text-sm"
+            className="rounded-xl border border-[#E2E9E5] bg-[#F6F8F7] px-3 py-2 text-sm"
           >
             <p className="font-medium">{card.customer}</p>
             <p className="text-muted-foreground">{card.address}</p>

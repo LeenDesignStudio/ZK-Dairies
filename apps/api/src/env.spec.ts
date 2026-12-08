@@ -67,4 +67,9 @@ describe('loadEnv', () => {
     expect(() => loadEnv({ ...valid, NODE_ENV: 'production', FIELD_ENCRYPTION_KEY: 'short' })).toThrow(/FIELD_ENCRYPTION_KEY/);
     expect(() => fieldKey(loadEnv({ ...valid, NODE_ENV: 'production' }))).toThrow(/FIELD_ENCRYPTION_KEY/);
   });
+
+  it('requires both a phone and a code for a review sign-in', () => {
+    expect(() => loadEnv({ ...valid, REVIEWER_CUSTOMER_PHONE: '+923001110001' })).toThrow(/REVIEWER_CUSTOMER/);
+    expect(loadEnv({ ...valid, REVIEWER_RIDER_PHONE: '03009990001', REVIEWER_RIDER_CODE: '135790' }).REVIEWER_RIDER_CODE).toBe('135790');
+  });
 });

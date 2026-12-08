@@ -1,14 +1,14 @@
 import { direction, type Locale } from '@zk/i18n';
 import type { ReactNode } from 'react';
 import { Pressable, Text, TextInput, View, type TextInputProps } from 'react-native';
-import { purple, type as typeScale } from './tokens';
+import { brand, ink, line, muted, page, type as typeScale } from './tokens';
 
-export { purple, type as typeScale } from './tokens';
+export { brand, dark, ink, line, muted, page, soft, type as typeScale } from './tokens';
 
 export function Screen({ locale, children }: { locale: Locale; children: ReactNode }) {
   const rtl = direction(locale) === 'rtl';
   return (
-    <View style={{ flex: 1, backgroundColor: '#F4F6FB', padding: 24, direction: rtl ? 'rtl' : 'ltr' }}>
+    <View style={{ flex: 1, backgroundColor: page, padding: 24, direction: rtl ? 'rtl' : 'ltr' }}>
       {children}
     </View>
   );
@@ -16,14 +16,14 @@ export function Screen({ locale, children }: { locale: Locale; children: ReactNo
 
 export function Title({ children }: { children: string }) {
   return (
-    <Text style={{ fontSize: typeScale.title, fontWeight: '700', color: '#0F1B2D', marginBottom: 8 }}>
+    <Text style={{ fontSize: typeScale.title, fontWeight: '700', color: ink, marginBottom: 8 }}>
       {children}
     </Text>
   );
 }
 
 export function Body({ children }: { children: string }) {
-  return <Text style={{ fontSize: typeScale.body, lineHeight: 28, color: '#334155', marginBottom: 16 }}>{children}</Text>;
+  return <Text style={{ fontSize: typeScale.body, lineHeight: 28, color: muted, marginBottom: 16 }}>{children}</Text>;
 }
 
 export function Field({
@@ -41,7 +41,7 @@ export function Field({
 }) {
   return (
     <View style={{ marginBottom: 16 }}>
-      <Text style={{ fontSize: typeScale.label, color: '#0F1B2D', marginBottom: 8 }}>{label}</Text>
+      <Text style={{ fontSize: typeScale.label, color: ink, marginBottom: 8 }}>{label}</Text>
       <TextInput
         value={value}
         onChangeText={onChangeText}
@@ -52,10 +52,10 @@ export function Field({
         accessibilityLabel={label}
         style={{
           fontSize: 22,
-          color: '#0F1B2D',
+          color: ink,
           backgroundColor: '#FFFFFF',
           borderWidth: 1,
-          borderColor: '#E6E8EF',
+          borderColor: line,
           borderRadius: 16,
           paddingHorizontal: 16,
           paddingVertical: 14,
@@ -76,7 +76,7 @@ export function Button({
   disabled?: boolean;
   tone?: 'danger';
 }) {
-  const background = tone === 'danger' ? '#DC2626' : purple;
+  const background = tone === 'danger' ? '#DC2626' : brand;
   return (
     <Pressable
       accessibilityRole="button"

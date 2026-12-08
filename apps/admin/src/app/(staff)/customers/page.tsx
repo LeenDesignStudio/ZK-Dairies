@@ -174,7 +174,31 @@ export default function CustomersPage() {
           <div className="flex gap-2">
             <Button type="submit" disabled={pending}>{t('admin.customers.importCheck')}</Button>
             <Button type="button" variant="outline" disabled={pending} onClick={() => void onImport(false)}>{t('admin.customers.importApply')}</Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pending}
+              onClick={() => {
+                void (async () => {
+                  const response = await call('/handover/export');
+                  const body: unknown = await response.json().catch(() => null);
+                  if (!response.ok || typeof body !== 'object' || body === null || !('money' in body)) {
+                    setError(messageFrom(locale, body));
+                    return;
+                  }
+                  const url = URL.createObjectURL(new Blob([JSON.stringify(body, null, 2)], { type: 'application/json' }));
+                  const link = document.createElement('a');
+                  link.href = url;
+                  link.download = 'zk-books.json';
+                  link.click();
+                  URL.revokeObjectURL(url);
+                })();
+              }}
+            >
+              {t('admin.customers.handover')}
+            </Button>
           </div>
+          <p className="text-sm text-muted-foreground">{t('admin.customers.handoverHint')}</p>
           {report ? (
             <div className="text-sm">
               <p>

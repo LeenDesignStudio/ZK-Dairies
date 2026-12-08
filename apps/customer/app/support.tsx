@@ -69,12 +69,12 @@ export default function SupportScreen() {
       <Body>{t(locale, 'app.ticketLead')}</Body>
       {cached ? <Body>{t(locale, 'app.cached')}</Body> : null}
       {chat?.tickets.map((ticket) => (
-        <Text key={ticket.id} style={{ fontSize: 18, color: '#0F1B2D', marginBottom: 8 }}>
+        <Text key={ticket.id} style={{ fontSize: 18, color: '#0E2218', marginBottom: 8 }}>
           {`${ticket.subject} · ${statusLabel(locale, ticket.status)}`}
         </Text>
       ))}
       {chat?.messages.map((message) => (
-        <Text key={message.id} style={{ fontSize: 18, color: '#0F1B2D', marginBottom: 8 }}>
+        <Text key={message.id} style={{ fontSize: 18, color: '#0E2218', marginBottom: 8 }}>
           {message.body}
         </Text>
       ))}

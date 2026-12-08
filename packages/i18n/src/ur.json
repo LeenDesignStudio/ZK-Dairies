@@ -420,6 +420,8 @@
   "admin.customers.importCreated": "درآمد شدہ",
   "admin.customers.importRow": "قطار",
   "admin.customers.importMessage": "نتیجہ",
+  "admin.customers.handover": "ریکارڈ ڈاؤن لوڈ",
+  "admin.customers.handoverHint": "گاہک، سبسکرپشن، ڈیلیوری، بل، ادائیگی اور والٹ کی JSON فائل۔ پاس ورڈ اور سائن ان ٹوکن شامل نہیں۔ رقم پیسے میں ہے۔",
   "admin.login.lead": "اپنا دفتری ای میل استعمال کریں۔ نئے اسٹاف کو ایڈمن کی دعوت ملتی ہے۔",
   "admin.login.keep": "مجھے سائن ان رکھیں",
   "admin.login.forgot": "پاس ورڈ بھول گئے؟",

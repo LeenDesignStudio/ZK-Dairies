@@ -130,7 +130,7 @@ export default function DeliveriesPage() {
               key={day.date}
               type="button"
               onClick={() => setDate(day.date)}
-              className={`min-w-28 rounded-2xl border px-3 py-2 text-start ${selected ? 'border-[#2F6FED] bg-[#EEF4FF]' : 'border-[#E6E8EF] bg-white'}`}
+              className={`min-w-28 rounded-2xl border px-3 py-2 text-start ${selected ? 'border-[#00803A] bg-[#EAF5EE]' : 'border-[#E2E9E5] bg-white'}`}
             >
               <span className="block text-xs text-muted-foreground">
                 {parts.weekday} {parts.dayNum}

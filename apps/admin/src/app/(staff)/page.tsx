@@ -133,11 +133,11 @@ export default function HomePage() {
     <div className="mx-auto max-w-6xl">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight text-[#0F1B2D]">{greeting}, {first}</h1>
-          <p className="mt-1 text-sm text-[#64748B]">{dateLabel} · {run}</p>
+          <h1 className="text-3xl font-semibold tracking-tight text-[#0E2218]">{greeting}, {first}</h1>
+          <p className="mt-1 text-sm text-[#4A5A52]">{dateLabel} · {run}</p>
         </div>
         {canDispatch ? (
-          <Link href="/dispatch" className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#2F6FED] px-4 text-sm font-medium text-white">
+          <Link href="/dispatch" className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#00803A] px-4 text-sm font-medium text-white">
             <Truck className="size-4" aria-hidden="true" />
             {t('admin.home.openDispatch')}
           </Link>
@@ -152,11 +152,11 @@ export default function HomePage() {
         <Stat label={t('admin.home.tickets')} value={String(today.openTickets)} />
       </div>
       <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
-        <section className="rounded-2xl border border-[#E6E8EF] bg-white p-5">
+        <section className="rounded-2xl border border-[#E2E9E5] bg-white p-5">
           <h2 className="text-base font-semibold">{t('admin.home.byZone')} · {t('admin.home.morningSlot')}</h2>
-          {morning.length === 0 ? <p className="mt-4 text-sm text-[#64748B]">{t('admin.home.empty')}</p> : (
+          {morning.length === 0 ? <p className="mt-4 text-sm text-[#4A5A52]">{t('admin.home.empty')}</p> : (
             <table className="mt-4 w-full text-sm">
-              <thead className="text-start text-[#64748B]">
+              <thead className="text-start text-[#4A5A52]">
                 <tr>
                   <th className="py-2 pe-3 font-medium">{t('admin.customers.zone')}</th>
                   <th className="py-2 pe-3 font-medium">{t('admin.home.riders')}</th>
@@ -176,7 +176,7 @@ export default function HomePage() {
                       <td className="py-3 pe-3">{zone.pouches}</td>
                       <td className="py-3 pe-3">
                         <span className="block h-2 w-28 overflow-hidden rounded-full bg-[#E8EDF5]">
-                          <span className={`block h-full rounded-full ${clear ? 'bg-[#2F6FED]' : 'bg-[#D97706]'}`} style={{ width: `${share}%` }} />
+                          <span className={`block h-full rounded-full ${clear ? 'bg-[#00803A]' : 'bg-[#D97706]'}`} style={{ width: `${share}%` }} />
                         </span>
                       </td>
                       <td className="py-3">
@@ -190,9 +190,9 @@ export default function HomePage() {
               </tbody>
             </table>
           )}
-          {evening.length > 0 ? <p className="mt-4 text-sm text-[#64748B]">{t('admin.home.eveningSlot')}: {evening.map((zone) => `${zone.zone} ${zone.delivered}`).join(' · ')}</p> : null}
+          {evening.length > 0 ? <p className="mt-4 text-sm text-[#4A5A52]">{t('admin.home.eveningSlot')}: {evening.map((zone) => `${zone.zone} ${zone.delivered}`).join(' · ')}</p> : null}
         </section>
-        <section className="rounded-2xl border border-[#E6E8EF] bg-white p-5">
+        <section className="rounded-2xl border border-[#E2E9E5] bg-white p-5">
           <h2 className="text-base font-semibold">{t('admin.home.attention')}</h2>
           <ul className="mt-4 space-y-3 text-sm">
             <li className="flex items-center justify-between gap-3">
@@ -210,10 +210,10 @@ export default function HomePage() {
           </ul>
         </section>
       </div>
-      <section className="mt-4 rounded-2xl border border-[#E6E8EF] bg-white p-5">
+      <section className="mt-4 rounded-2xl border border-[#E2E9E5] bg-white p-5">
         <h2 className="text-base font-semibold">{t('admin.home.latest')}</h2>
         <table className="mt-4 w-full text-sm">
-          <thead className="text-start text-[#64748B]">
+          <thead className="text-start text-[#4A5A52]">
             <tr>
               <th className="py-2 pe-3 font-medium">{t('admin.home.time')}</th>
               <th className="py-2 pe-3 font-medium">{t('admin.home.customer')}</th>
@@ -223,7 +223,7 @@ export default function HomePage() {
           </thead>
           <tbody>
             <tr>
-              <td className="py-3 text-[#64748B]" colSpan={4}>{t('admin.home.empty')}</td>
+              <td className="py-3 text-[#4A5A52]" colSpan={4}>{t('admin.home.empty')}</td>
             </tr>
           </tbody>
         </table>
@@ -234,10 +234,10 @@ export default function HomePage() {
 
 function Stat({ label, value, detail, valueClass }: { label: string; value: string; detail?: string; valueClass?: string }) {
   return (
-    <article className="rounded-2xl border border-[#E6E8EF] bg-white p-4">
-      <p className="text-sm text-[#64748B]">{label}</p>
-      <p className={`mt-2 text-3xl font-semibold tracking-tight ${valueClass ?? 'text-[#0F1B2D]'}`}>{value}</p>
-      {detail ? <p className="mt-1 text-xs text-[#64748B]">{detail}</p> : null}
+    <article className="rounded-2xl border border-[#E2E9E5] bg-white p-4">
+      <p className="text-sm text-[#4A5A52]">{label}</p>
+      <p className={`mt-2 text-3xl font-semibold tracking-tight ${valueClass ?? 'text-[#0E2218]'}`}>{value}</p>
+      {detail ? <p className="mt-1 text-xs text-[#4A5A52]">{detail}</p> : null}
     </article>
   );
 }

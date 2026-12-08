@@ -78,7 +78,7 @@ export default function AddressesScreen() {
       {rows.map((row) => (
         <Text
           key={row.id}
-          style={{ fontSize: 18, color: '#0F1B2D', marginBottom: 12 }}
+          style={{ fontSize: 18, color: '#0E2218', marginBottom: 12 }}
           onPress={() => void Linking.openURL(`https://maps.google.com/?q=${row.lat},${row.lng}`)}
         >
           {`${row.label} · ${row.text} · ${row.zone}${row.instructions.length > 0 ? ` · ${row.instructions}` : ''}`}

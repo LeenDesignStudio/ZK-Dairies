@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
 
-const box = 'h-10 w-full rounded-xl border border-[#E4E7EE] bg-white px-3 text-sm';
+const box = 'h-10 w-full rounded-xl border border-[#E2E9E5] bg-white px-3 text-sm';
 
 type Segment = { id: string; name: string; customers: number; rule: unknown };
 
@@ -63,7 +63,7 @@ export default function SegmentsPage() {
           <p className="text-sm">{segment.customers}</p>
         </Panel>
       ))}
-      {segments.length === 0 ? <p className="text-sm text-[#64748B]">{t('admin.ops.empty')}</p> : null}
+      {segments.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.ops.empty')}</p> : null}
       {canWrite ? (
         <div className="grid max-w-md gap-2">
           <input className={box} value={name} onChange={(event) => setName(event.target.value)} placeholder={t('admin.ops.segment')} />

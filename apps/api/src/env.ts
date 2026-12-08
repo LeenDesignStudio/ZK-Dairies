@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { reviewerLogin } from './handover/reviewer.js';
 import { parseOrigins } from './http/origins.js';
 
 const postgresUrl = z.string().refine((value) => {
@@ -85,6 +86,10 @@ const envSchema = z.object({
   S3_SECRET_KEY: z.string().min(1).optional(),
   S3_BUCKET: z.string().min(1).optional(),
   FIELD_ENCRYPTION_KEY: z.preprocess(emptyAsUndefined, z.string().min(32).optional()),
+  REVIEWER_CUSTOMER_PHONE: optionalText,
+  REVIEWER_CUSTOMER_CODE: optionalText,
+  REVIEWER_RIDER_PHONE: optionalText,
+  REVIEWER_RIDER_CODE: optionalText,
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -109,5 +114,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
       .join('\n');
     throw new Error(`Invalid environment:\n${message}`);
   }
+  reviewerLogin(parsed.data.REVIEWER_CUSTOMER_PHONE, parsed.data.REVIEWER_CUSTOMER_CODE, 'REVIEWER_CUSTOMER');
+  reviewerLogin(parsed.data.REVIEWER_RIDER_PHONE, parsed.data.REVIEWER_RIDER_CODE, 'REVIEWER_RIDER');
   return parsed.data;
 }

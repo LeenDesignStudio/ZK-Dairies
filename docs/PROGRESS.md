@@ -65,7 +65,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 
 ### Stage 5: UAT, app store submission and go-live (Days 28–30)
 
-- [ ] Step 10.1: Release
+- [x] Step 10.1: Release
 
 ## What was built
 
@@ -316,6 +316,14 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Text fields on the phone apps expose their label to the test runner. The words on screen are unchanged.
 - `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed. The new load and flow checks passed.
 
+### Step 10.1
+- `docs/API.md` and `docs/openapi.json` are generated from the controller routes. Money amounts in that document are integer paisa. An open gate means the staff sign-in check is not applied. Customer, rider, and webhook routes still check their own token or signature.
+- Download books, on Customers, saves a JSON file for a super admin. It includes customers, addresses, subscriptions, riders, deliveries, invoices, payments, wallets, the ledger, and top-ups. Passwords, PINs, sign-in tokens, and raw payment callbacks are left out.
+- Manuals for admin, dispatcher, billing, and support now cover the apps, zones, and the download. `docs/manuals/customer.md` and `docs/manuals/rider.md` are the app guides. Store listing text, the privacy page, the support page, data-safety answers, Apple privacy labels, the location explanation, and the demo accounts are in `docs/store/`.
+- A review server can set a phone and a 6-digit code for one customer and one rider. That code signs in only that number. The rider code also approves the reviewer's device. The code is not stored in the app or in the repo.
+- `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed on Node 22.23. The default Node on this machine is 22.11, and loading argon2 there stops the auth and customer-app test workers.
+- The customers screen was checked in the browser while signed in as Super Admin. The sidebar and the Check file button are green. Download books is on that page, and the phones still show as normal numbers. The export came back with 30 customers, amounts marked as paisa, and no password or token fields. Reports opened on the same green sidebar.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -457,3 +465,9 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - k6 is not installed. The 30-minute run of 5,000 customers and 100 riders was not executed. A full run needs staging. This machine's database is in memory and cannot carry that load. The plan did not set a response-time target. The script marks the run failed when more than 1% of calls fail, or when 95% take longer than 800ms.
 - No handset was available. The device matrix in `docs/UAT_PHASE2.md` is blank. The client has not signed that checklist. JazzCash, Easypaisa, and card sandbox accounts are still not configured, so the top-up flow uses the fake gateway.
 - Weekly invoices still bill delivered milk.
+- Apple Developer and Google Play accounts are not created. They have to be in the client's name. Apple needs a D-U-N-S number, which the client requests. The apps have not been submitted. Store review time is outside this build.
+- The privacy and support pages are drafts in `docs/store/`. They need the client's public site, support phone, and email before the store forms can use those URLs.
+- Screenshots for the store are listed and not captured. No phone was available.
+- The review code is set only on the review server, in `REVIEWER_CUSTOMER_PHONE`, `REVIEWER_CUSTOMER_CODE`, `REVIEWER_RIDER_PHONE`, and `REVIEWER_RIDER_CODE`. Both values are required, or the sign-in stays off. Remove them after the review. The demo customer is +923001110001 and the demo rider is +923009990001.
+- The Phase 2 go-live date is not set. That date is the start of the Phase 2 monthly plan, and it is recorded when the client confirms it. Zones stay off until that area goes live. Turn a zone on from Zones.
+- On Node 22.11, argon2 crashes, so `pnpm test` fails in the auth and customer-app test workers. Node 22.23 runs the full suite.

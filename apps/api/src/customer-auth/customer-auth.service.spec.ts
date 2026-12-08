@@ -370,4 +370,19 @@ describe('CustomerAuthService', () => {
     expect(exported.id).not.toBe(first.id);
     await expect(ctx.service.profile(header)).resolves.toMatchObject({ name: 'Sana' });
   });
+
+  it('signs the review phone in with the review code and does not send a text', async () => {
+    process.env.REVIEWER_CUSTOMER_PHONE = '+923001110001';
+    process.env.REVIEWER_CUSTOMER_CODE = '246810';
+    try {
+      ctx = setup();
+      const session = await ctx.service.verify('03001110001', '246810');
+      expect(session.customer.name).toBe('Sana');
+      expect(ctx.sms.sent).toHaveLength(0);
+      await expect(ctx.service.verify('+923001110002', '246810')).rejects.toThrow(/not valid/);
+    } finally {
+      delete process.env.REVIEWER_CUSTOMER_PHONE;
+      delete process.env.REVIEWER_CUSTOMER_CODE;
+    }
+  });
 });

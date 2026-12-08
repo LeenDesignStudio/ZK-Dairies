@@ -23,3 +23,7 @@ Open Deliveries to see the week. Search by customer or address. A holiday remove
 Open Inventory to record milk received, loaded onto a route, returned, or wasted. Enter the temperature when you record a reading. A reading outside 0 to 4 is flagged. The on-hand quantity changes with each movement.
 
 [Screenshot placeholder: inventory]
+
+## Rider phones
+
+Riders use the rider app. A new phone stays waiting until you approve it. Open Riders, find the rider, and approve the device. After that, the rider can start a shift and mark stops from the phone. You can still mark stops from Dispatch.

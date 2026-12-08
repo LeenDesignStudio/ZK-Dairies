@@ -420,6 +420,8 @@
   "admin.customers.importCreated": "Imported",
   "admin.customers.importRow": "Row",
   "admin.customers.importMessage": "Result",
+  "admin.customers.handover": "Download books",
+  "admin.customers.handoverHint": "JSON of customers, subscriptions, deliveries, invoices, payments, and wallets. Passwords and sign-in tokens are left out. Amounts are in paisa.",
   "admin.login.lead": "Use your work email. New staff get an invite from an admin.",
   "admin.login.keep": "Keep me signed in",
   "admin.login.forgot": "Forgot password?",

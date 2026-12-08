@@ -9,7 +9,7 @@ import { rupeesToPaisa } from '@/lib/money';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
 
-const box = 'h-10 w-full rounded-xl border border-[#E4E7EE] bg-white px-3 text-sm';
+const box = 'h-10 w-full rounded-xl border border-[#E2E9E5] bg-white px-3 text-sm';
 
 type Product = { id: string; name: string; unit: string; price: number; active: boolean; addon: boolean; onHand: number };
 

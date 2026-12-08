@@ -129,7 +129,7 @@ export default function ProfileScreen() {
       <Button label={t(locale, 'app.save')} onPress={savePin} />
       <Title>{t(locale, 'app.family')}</Title>
       {family.map((person) => (
-        <Text key={person.id} style={{ fontSize: 18, color: '#0F1B2D', marginBottom: 8 }}>
+        <Text key={person.id} style={{ fontSize: 18, color: '#0E2218', marginBottom: 8 }}>
           {`${person.name} · ${person.phone}`}
         </Text>
       ))}

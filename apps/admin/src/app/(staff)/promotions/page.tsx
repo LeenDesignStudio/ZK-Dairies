@@ -9,7 +9,7 @@ import { rupeesToPaisa } from '@/lib/money';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
 
-const box = 'h-10 w-full rounded-xl border border-[#E4E7EE] bg-white px-3 text-sm';
+const box = 'h-10 w-full rounded-xl border border-[#E2E9E5] bg-white px-3 text-sm';
 
 type Promo = { id: string; code: string; kind: 'PERCENT' | 'FIXED'; amount: number; active: boolean };
 type Rule = { id: string; name: string; everyN: number; creditAmount: number; active: boolean };
@@ -127,7 +127,7 @@ export default function PromotionsPage() {
         ) : null}
       </Panel>
       <Panel title={t('admin.ops.review')}>
-        {reviews.length === 0 ? <p className="text-sm text-[#64748B]">{t('admin.ops.empty')}</p> : null}
+        {reviews.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.ops.empty')}</p> : null}
         {reviews.map((review) => (
           <div key={review.id} className="mb-2 flex flex-wrap items-center gap-2 text-sm">
             <span>{review.kind} · {money(review.amount)} · {review.reason} · {review.status}</span>

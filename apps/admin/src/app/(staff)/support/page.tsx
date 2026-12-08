@@ -47,7 +47,7 @@ type Thread = {
   messages: { id: string; direction: string; body: string; at: string }[];
 };
 
-const inputClass = 'mt-1 h-10 w-full rounded-xl border border-[#E4E7EE] bg-white px-3 text-sm';
+const inputClass = 'mt-1 h-10 w-full rounded-xl border border-[#E2E9E5] bg-white px-3 text-sm';
 
 export default function SupportPage() {
   return (
