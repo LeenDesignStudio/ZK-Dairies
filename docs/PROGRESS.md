@@ -323,6 +323,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - A review server can set a phone and a 6-digit code for one customer and one rider. That code signs in only that number. The rider code also approves the reviewer's device. The code is not stored in the app or in the repo.
 - `pnpm lint`, `pnpm typecheck`, and `pnpm test` passed on Node 22.23. The default Node on this machine is 22.11, and loading argon2 there stops the auth and customer-app test workers.
 - The customers screen was checked in the browser while signed in as Super Admin. The sidebar and the Check file button are green. Download books is on that page, and the phones still show as normal numbers. The export came back with 30 customers, amounts marked as paisa, and no password or token fields. Reports opened on the same green sidebar.
+- Store screenshots for the customer app (English and Urdu) and the rider app (English) are in `docs/store/screenshots/`. They come from the browser preview. Local `ADMIN_ORIGIN` includes the customer and rider web ports so those previews can call the API.
 
 ## Questions
 
@@ -467,7 +468,7 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Weekly invoices still bill delivered milk.
 - Apple Developer and Google Play accounts are not created. They have to be in the client's name. Apple needs a D-U-N-S number, which the client requests. The apps have not been submitted. Store review time is outside this build.
 - The privacy and support pages are drafts in `docs/store/`. They need the client's public site, support phone, and email before the store forms can use those URLs.
-- Screenshots for the store are listed and not captured. No phone was available.
+- Store screenshots are in `docs/store/screenshots/`. They were taken from the customer and rider apps in the browser, in English, and the customer screens also in Urdu. No physical phone was available, so they are not device captures and they have not been uploaded to the stores.
 - The review code is set only on the review server, in `REVIEWER_CUSTOMER_PHONE`, `REVIEWER_CUSTOMER_CODE`, `REVIEWER_RIDER_PHONE`, and `REVIEWER_RIDER_CODE`. Both values are required, or the sign-in stays off. Remove them after the review. The demo customer is +923001110001 and the demo rider is +923009990001.
 - The Phase 2 go-live date is not set. That date is the start of the Phase 2 monthly plan, and it is recorded when the client confirms it. Zones stay off until that area goes live. Turn a zone on from Zones.
 - On Node 22.11, argon2 crashes, so `pnpm test` fails in the auth and customer-app test workers. Node 22.23 runs the full suite.

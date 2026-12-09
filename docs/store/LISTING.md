@@ -25,17 +25,14 @@ Full description (Urdu):
 
 ZK Premier روزانہ دودھ آپ کے دروازے تک لاتا ہے۔ آج کی ڈیلیوری، والٹ بیلنس، اور اگلی تاریخ دیکھیں۔ مقدار یا صبح و شام کا وقت بدلیں، ایک دن چھوڑیں، یا غیر حاضری پر روک دیں۔ منتخب تاریخ کے لیے اضافی پیک آرڈر کریں۔ JazzCash، Easypaisa، کارڈ، یا بینک رسید سے والٹ میں رقم ڈالیں۔ ڈیلیوری کے دن رائیڈر کو دیکھیں، ثبوت کھولیں، اور درجہ دیں۔ ایپ میں سپورٹ کو لکھیں۔ انگریزی اور اردو کے درمیان بدل لیں۔
 
-Screenshots to capture (phone, English and Urdu):
+Screenshots (English and Urdu), taken in the browser preview. A physical phone was not available, so these are not store-sized device captures yet.
 
-1. Sign-in
-2. Home, with today's delivery and the balance
-3. Subscription
-4. Wallet
-5. Calendar
-6. Support
-
-[Screenshot placeholder: customer home]
-[Screenshot placeholder: customer wallet]
+1. Sign-in: `screenshots/customer-en-signin.png`, `screenshots/customer-ur-signin.png`
+2. Home, with today's delivery and the balance: `screenshots/customer-en-home.png`, `screenshots/customer-ur-home.png`
+3. Subscription: `screenshots/customer-en-subscription.png`, `screenshots/customer-ur-subscription.png`
+4. Wallet: `screenshots/customer-en-wallet.png`, `screenshots/customer-ur-wallet.png`
+5. Calendar: `screenshots/customer-en-calendar.png`, `screenshots/customer-ur-calendar.png`
+6. Support: `screenshots/customer-en-support.png`, `screenshots/customer-ur-support.png`
 
 ## Rider app
 
@@ -53,16 +50,13 @@ Full description (Urdu):
 
 ZK Premier رائیڈرز کے لیے۔ آج کے اسٹاپ ترتیب سے دیکھیں، نکلنے سے پہلے لوڈ کی تصدیق کریں، اور ہر پتے کا نقشہ کھولیں۔ تصویر، دستخط، یا گاہک کا کوڈ درج کریں۔ جو اسٹاپ مکمل نہ ہو اسے وجہ کے ساتھ درج کریں اور دوبارہ کوشش کریں۔ نقد وصول کریں اور گاہک کے والٹ میں نقد شامل کریں۔ کنکشن کے بغیر بھی ایپ کام کرتی ہے اور کنکشن آنے پر اپ ڈیٹ بھیجتی ہے۔ مقام صرف شفٹ کے دوران استعمال ہوتا ہے۔
 
-Screenshots to capture:
+Screenshots, taken in the browser preview in English:
 
-1. Location explanation, before the permission
-2. Today's route
-3. Stop detail
-4. Cash
-5. Handover
-
-[Screenshot placeholder: rider route]
-[Screenshot placeholder: location disclosure]
+1. Location explanation, before the permission: `screenshots/rider-en-location.png`
+2. Today's route: `screenshots/rider-en-route.png`
+3. Stop detail: `screenshots/rider-en-stop.png`
+4. Cash: `screenshots/rider-en-cash.png`
+5. Handover: `screenshots/rider-en-handover.png`
 
 ## Play Data safety
 
