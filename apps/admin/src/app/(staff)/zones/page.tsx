@@ -1,5 +1,6 @@
 'use client';
 
+import { Map as MapIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { panel } from '@/components/screen';
 import { StreetMap } from '@/components/street-map';
@@ -119,24 +120,31 @@ export default function ZonesPage() {
       ) : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
-        <section className={panel}>
-          <h2 className="mb-3 text-base font-semibold text-[#0E2218]">{t('admin.ops.zones')}</h2>
-          <div className="relative">
+        <section className="flex flex-col gap-3 rounded-[14px] border border-[#E2E9E5] bg-white p-[18px]">
+          <h2 className="text-base font-bold text-[#0E2218]">{t('admin.ops.zones')}</h2>
+          <StreetMap
+            className="h-[440px] w-full"
+            center={LAHORE}
+            zones={shapes}
+            draft={placing ? { label: name.trim() ? `${t('admin.ops.drawing')}: ${name.trim()}` : '', points } : null}
+            onPick={placing ? (point) => setPoints((current) => [...current, { lat: Number(point.lat.toFixed(6)), lng: Number(point.lng.toFixed(6)) }]) : undefined}
+          >
             {canWrite ? (
-              <div className="absolute start-3 top-3 z-10 flex gap-2">
-                <Button
+              <div className="absolute start-4 top-4 z-10 flex gap-2">
+                <button
                   type="button"
-                  variant={drawing ? 'default' : 'outline'}
+                  className="flex h-9 items-center gap-2 rounded-lg bg-[#0E2218] px-3.5 text-[13px] font-bold text-white disabled:opacity-50"
                   onClick={() => {
                     clearCorners();
                     setDrawing(true);
                   }}
                 >
+                  <MapIcon className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
                   {t('admin.ops.drawZone')}
-                </Button>
-                <Button
+                </button>
+                <button
                   type="button"
-                  variant="outline"
+                  className="flex h-9 items-center rounded-lg border border-[#CCD6D0] bg-white px-3.5 text-[13px] font-bold text-[#0E2218] disabled:opacity-50"
                   disabled={selected === null}
                   onClick={() => {
                     const zone = zones.find((row) => row.id === selected);
@@ -147,21 +155,11 @@ export default function ZonesPage() {
                   }}
                 >
                   {t('admin.ops.editShape')}
-                </Button>
+                </button>
               </div>
             ) : null}
-            <StreetMap
-              call={call}
-              center={points[0] ?? shapes[0]?.points[0] ?? LAHORE}
-              points={placing ? points : []}
-              shapes={shapes}
-              onPick={placing ? (point) => setPoints((current) => [...current, { lat: Number(point.lat.toFixed(6)), lng: Number(point.lng.toFixed(6)) }]) : undefined}
-            />
-            {drawing && name.trim().length > 0 ? (
-              <p className="pointer-events-none absolute end-3 top-3 rounded-lg bg-[#FFF6E8] px-3 py-1 text-sm text-[#C56A1A]">{t('admin.ops.drawing')}: {name}</p>
-            ) : null}
-          </div>
-          <div className="mt-3 flex items-center justify-between gap-3 text-sm text-[#4A5A52]">
+          </StreetMap>
+          <div className="flex items-center justify-between gap-3 text-sm text-[#4A5A52]">
             <span>{t('admin.ops.points')} {points.length}</span>
             {canWrite ? <Button type="button" variant="outline" disabled={!placing && points.length === 0} onClick={clearCorners}>{t('admin.ops.clearCorners')}</Button> : null}
           </div>

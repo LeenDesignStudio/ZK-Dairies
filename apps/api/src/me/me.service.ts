@@ -7,8 +7,8 @@ import { PASSWORDS, type Passwords } from '../auth/passwords.js';
 import { customerPhone } from '../customer-auth/otp.js';
 import { CustomerAuthService } from '../customer-auth/customer-auth.service.js';
 import { parseBody } from '../parse.js';
-import { MAPS, STORAGE } from '../providers/tokens.js';
-import type { MapsProvider, StorageProvider } from '../providers/types.js';
+import { MAPS, MASK, STORAGE } from '../providers/tokens.js';
+import type { MapsProvider, MaskProvider, StorageProvider } from '../providers/types.js';
 import { addIsoDays } from '../schedule/plan.js';
 import { ScheduleService } from '../schedule/schedule.service.js';
 import { slaDueAt } from '../support/handoff.js';
@@ -139,6 +139,7 @@ export class MeService {
     @Inject(STORAGE) private readonly storage: StorageProvider,
     @Optional() @Inject(NotifyService) private readonly notify?: NotifyService,
     @Optional() @Inject(MAPS) private readonly maps?: MapsProvider,
+    @Optional() @Inject(MASK) private readonly mask?: MaskProvider,
   ) {}
 
   async home(header: string | undefined): Promise<{
@@ -413,6 +414,9 @@ export class MeService {
     proof: { type: string; url: string | null } | null;
     rating: { stars: number; comment: string } | null;
     rider: { name: string; seenAt: string; lat: string; lng: string; etaSeconds: number | null } | null;
+    home: { lat: string; lng: string };
+    stopsAway: number | null;
+    loadedAt: string | null;
   }> {
     const customerId = await this.customers.customerId(header);
     const row = await this.prisma.delivery.findFirst({
@@ -422,11 +426,20 @@ export class MeService {
         rating: true,
         rider: true,
         subscription: { include: { product: true, address: true } },
+        stop: true,
+        route: { include: { loadOut: { select: { confirmedAt: true } } } },
       },
     });
     if (!row) {
       throw new NotFoundException('Not found');
     }
+    // Stops on the same route before this one that the rider has not finished yet.
+    const stopsAway =
+      row.status === 'OUT' && row.stop && row.routeId
+        ? await this.prisma.routeStop.count({
+            where: { routeId: row.routeId, position: { lt: row.stop.position }, delivery: { status: { in: ['OUT', 'SCHEDULED'] } } },
+          })
+        : null;
     const live = dayIso(row.date) === businessDateIso(new Date()) && (row.status === 'OUT' || row.status === 'DELIVERED');
     const ping =
       live && row.riderId
@@ -468,7 +481,31 @@ export class MeService {
       proof: row.proof ? { type: row.proof.type, url } : null,
       rating: row.rating ? { stars: row.rating.stars, comment: row.rating.comment ?? '' } : null,
       rider: row.rider && ping ? { name: row.rider.name, seenAt: ping.recordedAt.toISOString(), lat: ping.lat.toString(), lng: ping.lng.toString(), etaSeconds } : null,
+      home: { lat: row.subscription.address.lat.toString(), lng: row.subscription.address.lng.toString() },
+      stopsAway,
+      loadedAt: row.route?.loadOut?.confirmedAt.toISOString() ?? null,
     };
+  }
+
+  /** A masked number the customer can dial to reach today's rider. Neither side sees the other's real number. */
+  async callRider(header: string | undefined, id: string): Promise<{ number: string }> {
+    const customerId = await this.customers.customerId(header);
+    const row = await this.prisma.delivery.findFirst({
+      where: { id, subscription: { customerId } },
+      include: { rider: true, subscription: { include: { customer: true } } },
+    });
+    if (!row || !row.rider || row.status !== 'OUT' || dayIso(row.date) !== businessDateIso(new Date())) {
+      throw new NotFoundException('Not found');
+    }
+    if (!this.mask) {
+      throw new BadRequestException('Calling is not available');
+    }
+    const own = row.subscription.customer.phone;
+    const masked = await this.mask.mask({ from: own, to: row.rider.phone });
+    if (masked.number === own || masked.number === row.rider.phone) {
+      throw new BadRequestException('That number is not masked');
+    }
+    return { number: masked.number };
   }
 
   async mapTile(header: string | undefined, z: number, x: number, y: number): Promise<{ body: Uint8Array; contentType: string }> {

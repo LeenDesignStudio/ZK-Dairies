@@ -64,6 +64,7 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | PATCH | /me/addresses/:id | Open gate |
 | GET | /me/deliveries | Open gate |
 | GET | /me/deliveries/:id | Open gate |
+| POST | /me/deliveries/:id/call | Open gate |
 | POST | /me/deliveries/:id/rating | Open gate |
 | GET | /me/family | Open gate |
 | POST | /me/family | Open gate |

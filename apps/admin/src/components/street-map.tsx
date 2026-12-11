@@ -1,164 +1,272 @@
 'use client';
 
-import { pointFromTile, tileOf } from '@zk/shared';
-import { useEffect, useRef, useState } from 'react';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import type { GeoJSONSource, Map as MapLibreMap, Marker as MapLibreMarker, StyleSpecification } from 'maplibre-gl';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { streetStyle } from '@zk/shared';
 
-const ZOOM = 13;
-const TILE = 256;
+const START_ZOOM = 13;
 
-type Point = { lat: number; lng: number };
-type Marker = { id: string; lat: number; lng: number; label: string };
-type Shape = { id: string; name: string; points: Point[] };
+export type MapPoint = { lat: number; lng: number };
+export type RiderTone = 'onTime' | 'late' | 'offline';
+export type MapRider = { id: string; lat: number; lng: number; initials: string; tone: RiderTone; title: string };
+export type MapZone = { id: string; name: string; points: MapPoint[]; tone?: 'zone' | 'late' };
 
-export function StreetMap({
-  call,
-  center,
-  points = [],
-  markers = [],
-  shapes = [],
-  onPick,
-}: {
-  call: (path: string, init?: RequestInit) => Promise<Response>;
-  center: Point;
-  points?: Point[];
-  markers?: Marker[];
-  shapes?: Shape[];
-  onPick?: (point: Point) => void;
-}) {
-  const board = useRef<HTMLButtonElement>(null);
-  const [origin, setOrigin] = useState(center);
-  const [urls, setUrls] = useState<Record<string, string>>({});
-  const [credit, setCredit] = useState('');
-  const [boardWidth, setBoardWidth] = useState(TILE * 3);
-  const tile = tileOf(origin.lat, origin.lng, ZOOM);
-  const startX = Math.floor(tile.x) - 1;
-  const startY = Math.floor(tile.y) - 1;
+/** Colours from the design: zone green, late amber, offline grey. */
+export const TONE = {
+  onTime: '#15803D',
+  late: '#B45309',
+  offline: '#66766E',
+} as const;
 
-  useEffect(() => {
-    let active = true;
-    const created: string[] = [];
-    void (async () => {
-      const info = await call('/ops/map');
-      const body: unknown = await info.json().catch(() => null);
-      if (active && typeof body === 'object' && body !== null && 'attribution' in body && typeof body.attribution === 'string') {
-        setCredit(body.attribution);
-      }
-      const next: Record<string, string> = {};
-      for (let row = 0; row < 3; row += 1) {
-        for (let col = 0; col < 3; col += 1) {
-          const response = await call(`/ops/map-tiles/${ZOOM}/${startX + col}/${startY + row}`);
-          if (!response.ok) {
-            continue;
+const ZONE = { fill: 'rgba(0,128,58,0.10)', line: '#00803A', text: '#0A4026' };
+const DRAFT = { fill: 'rgba(245,158,11,0.12)', line: '#B45309', text: '#78350F' };
+
+type Geometry =
+  | { type: 'Point'; coordinates: number[] }
+  | { type: 'LineString'; coordinates: number[][] }
+  | { type: 'Polygon'; coordinates: number[][][] };
+type Feature = { type: 'Feature'; properties: { tone: string }; geometry: Geometry };
+
+function inside(point: MapPoint, ring: MapPoint[]): boolean {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+    const a = ring[i] as MapPoint;
+    const b = ring[j] as MapPoint;
+    if (a.lat > point.lat !== b.lat > point.lat && point.lng < ((b.lng - a.lng) * (point.lat - a.lat)) / (b.lat - a.lat) + a.lng) {
+      hit = !hit;
+    }
+  }
+  return hit;
+}
+
+function edgeDistance(point: MapPoint, ring: MapPoint[]): number {
+  let best = Infinity;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+    const a = ring[j] as MapPoint;
+    const b = ring[i] as MapPoint;
+    const dx = b.lng - a.lng;
+    const dy = b.lat - a.lat;
+    const t = Math.max(0, Math.min(1, ((point.lng - a.lng) * dx + (point.lat - a.lat) * dy) / (dx * dx + dy * dy || 1)));
+    best = Math.min(best, Math.hypot(point.lng - (a.lng + t * dx), point.lat - (a.lat + t * dy)));
+  }
+  return best;
+}
+
+/** A spot well inside the shape for its name. Real outlines are irregular, so a corner of the box can fall outside. */
+function labelPoint(points: MapPoint[]): MapPoint {
+  const south = Math.min(...points.map((point) => point.lat));
+  const north = Math.max(...points.map((point) => point.lat));
+  const west = Math.min(...points.map((point) => point.lng));
+  const east = Math.max(...points.map((point) => point.lng));
+  let best: { point: MapPoint; distance: number } | null = null;
+  const steps = 24;
+  if (points.length >= 3) {
+    for (let row = 1; row < steps; row += 1) {
+      for (let col = 1; col < steps; col += 1) {
+        const point = { lat: south + ((north - south) * row) / steps, lng: west + ((east - west) * col) / steps };
+        if (inside(point, points)) {
+          const distance = edgeDistance(point, points);
+          if (!best || distance > best.distance) {
+            best = { point, distance };
           }
-          const blob = await response.blob();
-          const url = URL.createObjectURL(blob);
-          created.push(url);
-          next[`${col}-${row}`] = url;
         }
       }
-      if (active) {
-        setUrls(next);
+    }
+  }
+  return best?.point ?? { lat: (south + north) / 2, lng: (west + east) / 2 };
+}
+
+function ring(points: MapPoint[]): number[][] {
+  const coords = points.map((point) => [point.lng, point.lat]);
+  return [...coords, coords[0] as number[]];
+}
+
+/**
+ * A live vector street map in the design's style. Drag to pan, scroll or pinch to zoom.
+ * Overlays passed as children (buttons, legend) sit on top of the map.
+ */
+export function StreetMap({
+  center,
+  zones = [],
+  draft,
+  riders = [],
+  onPick,
+  className = '',
+  fitKey = '',
+  children,
+}: {
+  center: MapPoint;
+  zones?: MapZone[];
+  draft?: { label: string; points: MapPoint[] } | null;
+  riders?: MapRider[];
+  onPick?: (point: MapPoint) => void;
+  className?: string;
+  /** Change it to zoom to the shown zones and riders again, for example after a filter. */
+  fitKey?: string;
+  children?: ReactNode;
+}) {
+  const host = useRef<HTMLDivElement>(null);
+  const [map, setMap] = useState<{ lib: typeof import('maplibre-gl'); map: MapLibreMap } | null>(null);
+  const pickRef = useRef(onPick);
+  const startRef = useRef(center);
+  // What the view was last fitted to, and whether the user has since moved the map themselves.
+  const fittedTo = useRef('');
+  const userMoved = useRef(false);
+  const pins = useRef<MapLibreMarker[]>([]);
+  pickRef.current = onPick;
+
+  useEffect(() => {
+    fittedTo.current = '';
+    userMoved.current = false;
+  }, [fitKey]);
+
+  // Build the map once. MapLibre needs the browser, so it loads here rather than at import time.
+  useEffect(() => {
+    let active = true;
+    let built: MapLibreMap | null = null;
+    void (async () => {
+      const lib = await import('maplibre-gl');
+      // MapLibre's background worker, copied into public/ by scripts/copy-map-worker.mjs.
+      lib.setWorkerUrl('/maplibre-gl-worker.mjs');
+      if (!active || !host.current) {
+        return;
       }
+      const instance = new lib.Map({
+        container: host.current,
+        style: streetStyle as unknown as StyleSpecification,
+        center: [startRef.current.lng, startRef.current.lat],
+        zoom: START_ZOOM,
+        minZoom: 5,
+        maxZoom: 19,
+        dragRotate: false,
+        pitchWithRotate: false,
+        attributionControl: { compact: true },
+      });
+      instance.touchZoomRotate.disableRotation();
+      built = instance;
+      instance.on('click', (event) => pickRef.current?.({ lat: event.lngLat.lat, lng: event.lngLat.lng }));
+      const moved = (event: { originalEvent?: unknown }) => {
+        if (event.originalEvent) {
+          userMoved.current = true;
+        }
+      };
+      instance.on('dragstart', moved);
+      instance.on('zoomstart', moved);
+      instance.on('load', () => {
+        if (!active) {
+          return;
+        }
+        // Keep the map credit folded into its small (i) button, as the design shows no text there.
+        instance.getContainer().querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
+        instance.addSource('zones', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+        instance.addSource('draft', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+        const fill = ['match', ['get', 'tone'], 'late', DRAFT.fill, 'draft', DRAFT.fill, ZONE.fill] as never;
+        const line = ['match', ['get', 'tone'], 'late', DRAFT.line, 'draft', DRAFT.line, ZONE.line] as never;
+        instance.addLayer({ id: 'zone-fill', type: 'fill', source: 'zones', paint: { 'fill-color': fill } });
+        instance.addLayer({ id: 'zone-line', type: 'line', source: 'zones', paint: { 'line-color': line, 'line-width': 1 } });
+        instance.addLayer({ id: 'draft-fill', type: 'fill', source: 'draft', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': DRAFT.fill } });
+        instance.addLayer({ id: 'draft-line', type: 'line', source: 'draft', filter: ['!=', ['geometry-type'], 'Point'], paint: { 'line-color': DRAFT.line, 'line-width': 1 } });
+        instance.addLayer({
+          id: 'draft-corner',
+          type: 'circle',
+          source: 'draft',
+          filter: ['==', ['geometry-type'], 'Point'],
+          paint: { 'circle-radius': 5, 'circle-color': '#FFFFFF', 'circle-stroke-color': DRAFT.line, 'circle-stroke-width': 2 },
+        });
+        setMap({ lib, map: instance });
+      });
     })();
     return () => {
       active = false;
-      for (const url of created) {
-        URL.revokeObjectURL(url);
-      }
+      built?.remove();
     };
-  }, [call, startX, startY]);
-
-  useEffect(() => {
-    setOrigin({ lat: center.lat, lng: center.lng });
-  }, [center.lat, center.lng]);
-
-  useEffect(() => {
-    const node = board.current;
-    if (!node) {
-      return;
-    }
-    const measure = () => setBoardWidth(node.clientWidth);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
   }, []);
 
-  const scale = boardWidth / (TILE * 3);
+  // Follow the requested center without changing the zoom the user picked.
+  useEffect(() => {
+    map?.map.easeTo({ center: [center.lng, center.lat] });
+  }, [map, center.lat, center.lng]);
 
-  function place(point: Point): { left: number; top: number } {
-    const at = tileOf(point.lat, point.lng, ZOOM);
-    return { left: (at.x - startX) * TILE, top: (at.y - startY) * TILE };
-  }
+  useEffect(() => {
+    const node = map?.map.getCanvas();
+    if (node) {
+      node.style.cursor = onPick ? 'crosshair' : '';
+    }
+  }, [map, onPick]);
+
+  // Zones, the zone being drawn, labels and rider pins.
+  useEffect(() => {
+    if (!map) {
+      return;
+    }
+    const { lib, map: instance } = map;
+    const shown = zones.filter((zone) => zone.points.length >= 3);
+    const zoneFeatures: Feature[] = shown.map((zone) => ({
+      type: 'Feature',
+      properties: { tone: zone.tone ?? 'zone' },
+      geometry: { type: 'Polygon', coordinates: [ring(zone.points)] },
+    }));
+    (instance.getSource('zones') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: zoneFeatures });
+
+    const draftPoints = draft?.points ?? [];
+    const draftFeatures: Feature[] = draftPoints.map((point) => ({
+      type: 'Feature',
+      properties: { tone: 'draft' },
+      geometry: { type: 'Point', coordinates: [point.lng, point.lat] },
+    }));
+    if (draftPoints.length >= 3) {
+      draftFeatures.push({ type: 'Feature', properties: { tone: 'draft' }, geometry: { type: 'Polygon', coordinates: [ring(draftPoints)] } });
+    } else if (draftPoints.length === 2) {
+      draftFeatures.push({ type: 'Feature', properties: { tone: 'draft' }, geometry: { type: 'LineString', coordinates: draftPoints.map((point) => [point.lng, point.lat]) } });
+    }
+    (instance.getSource('draft') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: draftFeatures });
+
+    for (const pin of pins.current) {
+      pin.remove();
+    }
+    pins.current = [];
+
+    const label = (points: MapPoint[], text: string, color: string) => {
+      const at = labelPoint(points);
+      const element = document.createElement('p');
+      element.className = 'pointer-events-none whitespace-nowrap text-xs font-bold [text-shadow:0_0_3px_#fff,0_0_3px_#fff]';
+      element.style.color = color;
+      element.textContent = text;
+      pins.current.push(new lib.Marker({ element, anchor: 'center' }).setLngLat([at.lng, at.lat]).addTo(instance));
+    };
+    for (const zone of shown) {
+      label(zone.points, zone.name, zone.tone === 'late' ? DRAFT.text : ZONE.text);
+    }
+    if (draft && draftPoints.length > 0 && draft.label) {
+      label(draftPoints, draft.label, DRAFT.text);
+    }
+
+    for (const rider of riders) {
+      const element = document.createElement('div');
+      element.className = 'flex size-[30px] items-center justify-center rounded-full border-[3px] border-white text-[10px] font-bold text-white shadow-[0_1px_3px_rgba(14,34,24,0.25)]';
+      element.style.backgroundColor = TONE[rider.tone];
+      element.textContent = rider.initials;
+      element.title = rider.title;
+      pins.current.push(new lib.Marker({ element, anchor: 'center' }).setLngLat([rider.lng, rider.lat]).addTo(instance));
+    }
+
+    // Zoom so every zone and rider is on screen, again whenever a zone or rider appears, until the user moves the map.
+    const fitFor = [...shown.map((zone) => zone.id), ...riders.map((rider) => rider.id)].join(',');
+    if (!userMoved.current && draftPoints.length === 0 && fitFor !== '' && fitFor !== fittedTo.current) {
+      fittedTo.current = fitFor;
+      const bounds = new lib.LngLatBounds();
+      for (const point of [...shown.flatMap((zone) => zone.points), ...riders]) {
+        bounds.extend([point.lng, point.lat]);
+      }
+      instance.fitBounds(bounds, { padding: 48, maxZoom: 15 });
+    }
+  }, [map, zones, draft, riders, fitKey]);
 
   return (
-    <div className="grid gap-2">
-      <button
-        ref={board}
-        type="button"
-        className="relative aspect-square w-full max-w-[768px] overflow-hidden rounded-2xl border border-[#E2E9E5] bg-[#EAF5EE] text-start"
-        onClick={(event) => {
-          if (!onPick) {
-            return;
-          }
-          const rect = event.currentTarget.getBoundingClientRect();
-          const scaleX = rect.width / (TILE * 3);
-          const scaleY = rect.height / (TILE * 3);
-          const px = (event.clientX - rect.left) / scaleX;
-          const py = (event.clientY - rect.top) / scaleY;
-          onPick(pointFromTile(startX + px / TILE, startY + py / TILE, ZOOM));
-        }}
-      >
-        <div className="absolute left-0 top-0 origin-top-left" style={{ width: TILE * 3, height: TILE * 3, transform: `scale(${scale})` }}>
-          {[0, 1, 2].map((row) =>
-            [0, 1, 2].map((col) => {
-              const url = urls[`${col}-${row}`];
-              return url ? (
-                // The tile is a map image, not a content picture.
-                <img key={`${col}-${row}`} alt="" className="absolute size-[256px] max-w-none" style={{ left: col * TILE, top: row * TILE }} src={url} />
-              ) : null;
-            }),
-          )}
-          <svg className="pointer-events-none absolute inset-0" width={TILE * 3} height={TILE * 3} aria-hidden="true">
-            {shapes.map((shape) => {
-              const placed = shape.points.map((point) => place(point));
-              if (placed.length < 3) {
-                return null;
-              }
-              const left = placed.reduce((sum, point) => sum + point.left, 0) / placed.length;
-              const top = placed.reduce((sum, point) => sum + point.top, 0) / placed.length;
-              return (
-                <g key={shape.id}>
-                  <polygon points={placed.map((point) => `${point.left},${point.top}`).join(' ')} fill="rgba(0,128,58,0.28)" stroke="#00803A" strokeWidth="2" />
-                  <text x={left} y={top} textAnchor="middle" fill="#0E2218" fontSize="14" fontWeight="600">{shape.name}</text>
-                </g>
-              );
-            })}
-            {points.length > 1 ? (
-              <polyline points={points.map((point) => { const at = place(point); return `${at.left},${at.top}`; }).join(' ')} fill="none" stroke="#C56A1A" strokeWidth="2" />
-            ) : null}
-          </svg>
-          {points.map((point, index) => {
-            const at = place(point);
-            return <span key={`${point.lat}-${point.lng}-${index}`} className="absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#00803A]" style={{ left: at.left, top: at.top }} />;
-          })}
-          {markers.map((marker) => {
-            const at = place(marker);
-            return (
-              <span key={marker.id} className="absolute -translate-x-1/2 -translate-y-full rounded-md bg-[#0A4026] px-2 py-1 text-xs text-white" style={{ left: at.left, top: at.top }}>
-                {marker.label}
-              </span>
-            );
-          })}
-        </div>
-      </button>
-      <div className="flex gap-2">
-        <button type="button" className="rounded-lg border border-[#E2E9E5] bg-white px-3 py-1 text-sm" onClick={() => setOrigin((current) => ({ ...current, lat: current.lat + 0.01 }))}>N</button>
-        <button type="button" className="rounded-lg border border-[#E2E9E5] bg-white px-3 py-1 text-sm" onClick={() => setOrigin((current) => ({ ...current, lat: current.lat - 0.01 }))}>S</button>
-        <button type="button" className="rounded-lg border border-[#E2E9E5] bg-white px-3 py-1 text-sm" onClick={() => setOrigin((current) => ({ ...current, lng: current.lng - 0.01 }))}>W</button>
-        <button type="button" className="rounded-lg border border-[#E2E9E5] bg-white px-3 py-1 text-sm" onClick={() => setOrigin((current) => ({ ...current, lng: current.lng + 0.01 }))}>E</button>
-      </div>
-      <p className="text-xs text-[#4A5A52]">{credit}</p>
+    <div className={`relative isolate overflow-hidden rounded-[14px] bg-[#E6EEEA] ${className}`}>
+      <div ref={host} className="h-full w-full" />
+      {children}
     </div>
   );
 }

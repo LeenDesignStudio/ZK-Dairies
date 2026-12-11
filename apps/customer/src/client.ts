@@ -22,6 +22,9 @@ export type StopDetail = Stop & {
   proof: { type: string; url: string | null } | null;
   rating: { stars: number; comment: string } | null;
   rider: { name: string; seenAt: string; lat: string; lng: string; etaSeconds: number | null } | null;
+  home: { lat: string; lng: string } | null;
+  stopsAway: number | null;
+  loadedAt: string | null;
 };
 export type Bill = { id: string; from: string; to: string; total: number; status: string; kind: string };
 export type Chat = {
@@ -199,7 +202,16 @@ export async function loadStop(token: string, id: string): Promise<StopDetail> {
     rider: rider
       ? { name: str(rider, 'name'), seenAt: str(rider, 'seenAt'), lat: str(rider, 'lat'), lng: str(rider, 'lng'), etaSeconds: typeof rider.etaSeconds === 'number' ? rider.etaSeconds : null }
       : null,
+    home: typeof row.home === 'object' && row.home !== null ? { lat: str(record(row.home), 'lat'), lng: str(record(row.home), 'lng') } : null,
+    stopsAway: typeof row.stopsAway === 'number' ? row.stopsAway : null,
+    loadedAt: typeof row.loadedAt === 'string' ? row.loadedAt : null,
   };
+}
+
+/** A masked number for today's rider. */
+export async function callRider(token: string, id: string): Promise<string> {
+  const row = record(await request(`/me/deliveries/${id}/call`, { method: 'POST', token }));
+  return str(row, 'number');
 }
 
 export function rateStop(token: string, id: string, stars: number, comment: string): Promise<unknown> {

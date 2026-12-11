@@ -143,6 +143,12 @@ export class MeController {
   }
 
   @Public()
+  @Post('deliveries/:id/call')
+  callRider(@Headers('authorization') header: string | undefined, @Param('id') id: string) {
+    return this.me.callRider(header, id);
+  }
+
+  @Public()
   @Post('deliveries/:id/rating')
   rate(@Headers('authorization') header: string | undefined, @Param('id') id: string, @Body() body: unknown) {
     return this.me.rate(header, id, body);

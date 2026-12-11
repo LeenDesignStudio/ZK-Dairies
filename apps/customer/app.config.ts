@@ -12,7 +12,11 @@ const config: ExpoConfig = {
   orientation: 'portrait',
   userInterfaceStyle: 'light',
   ios: { bundleIdentifier: id, supportsTablet: true },
-  android: { package: id },
+  android: {
+    package: id,
+    // Google Maps on Android needs a key in release builds. Expo Go supplies its own.
+    ...(process.env.GOOGLE_MAPS_ANDROID_KEY ? { config: { googleMaps: { apiKey: process.env.GOOGLE_MAPS_ANDROID_KEY } } } : {}),
+  },
   web: { bundler: 'metro', output: 'single' },
   plugins: ['expo-router'],
   experiments: { typedRoutes: false },

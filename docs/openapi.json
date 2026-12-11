@@ -546,6 +546,13 @@
         "security": []
       }
     },
+    "/me/deliveries/{id}/call": {
+      "post": {
+        "summary": "POST /me/deliveries/:id/call",
+        "description": "Open gate",
+        "security": []
+      }
+    },
     "/me/deliveries/{id}/rating": {
       "post": {
         "summary": "POST /me/deliveries/:id/rating",

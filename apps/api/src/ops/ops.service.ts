@@ -421,6 +421,8 @@ export class OpsService {
       include: {
         locations: { orderBy: { recordedAt: 'desc' }, take: 1 },
         deliveries: { where: { date: today }, select: { status: true } },
+        zones: { select: { id: true, name: true }, orderBy: { name: 'asc' } },
+        cashCollections: { where: { date: today }, select: { amount: true } },
       },
       orderBy: { name: 'asc' },
     });
@@ -429,6 +431,8 @@ export class OpsService {
       return {
         id: rider.id,
         name: rider.name,
+        zones: rider.zones,
+        cashPaisa: rider.cashCollections.reduce((sum, row) => sum + row.amount, 0),
         lat: point ? point.lat.toString() : null,
         lng: point ? point.lng.toString() : null,
         at: point ? point.recordedAt.toISOString() : null,
