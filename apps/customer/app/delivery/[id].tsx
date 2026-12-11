@@ -1,8 +1,10 @@
 import { t } from '@zk/i18n';
 import { Body, Button, Field, Title } from '@zk/mobile-ui';
+import { LIVE_REFRESH_MS, tileOf } from '@zk/shared';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking } from 'react-native';
+import { Image, Linking, View } from 'react-native';
+import { apiBase } from '../../src/api';
 import { authed, loadStop, rateStop, type StopDetail } from '../../src/client';
 import { Page } from '../../src/frame';
 import { Back, fault, useToken } from '../../src/gate';
@@ -24,19 +26,24 @@ export default function DeliveryScreen() {
       return;
     }
     let active = true;
-    void authed((access) => loadStop(access, id))
-      .then((next) => {
-        if (active) {
-          setStop(next);
-        }
-      })
-      .catch((caught: unknown) => {
-        if (active) {
-          setError(fault(caught));
-        }
-      });
+    const load = () => {
+      void authed((access) => loadStop(access, id))
+        .then((next) => {
+          if (active) {
+            setStop(next);
+          }
+        })
+        .catch((caught: unknown) => {
+          if (active) {
+            setError(fault(caught));
+          }
+        });
+    };
+    load();
+    const timer = setInterval(load, LIVE_REFRESH_MS);
     return () => {
       active = false;
+      clearInterval(timer);
     };
   }, [token, id]);
 
@@ -61,10 +68,13 @@ export default function DeliveryScreen() {
       ) : null}
       <Body>{t(locale, 'app.rider')}</Body>
       {stop?.rider ? (
-        <Button
-          label={`${stop.rider.name} · ${stop.rider.seenAt}`}
-          onPress={() => void Linking.openURL(`https://maps.google.com/?q=${stop.rider?.lat},${stop.rider?.lng}`)}
-        />
+        <>
+          <Body>{`${stop.rider.name} · ${stop.rider.seenAt}`}</Body>
+          {stop.rider.etaSeconds !== null && stop.rider.etaSeconds > 0 ? (
+            <Body>{`${t(locale, 'app.eta')} ${Math.max(1, Math.round(stop.rider.etaSeconds / 60))} ${t(locale, 'app.minutes')}`}</Body>
+          ) : null}
+          <RiderTiles token={token} lat={stop.rider.lat} lng={stop.rider.lng} />
+        </>
       ) : (
         <Body>{t(locale, 'app.noRider')}</Body>
       )}
@@ -78,5 +88,53 @@ export default function DeliveryScreen() {
       <Button label={t(locale, 'app.rate')} onPress={rate} />
       <Back locale={locale} />
     </Page>
+  );
+}
+
+function RiderTiles({ token, lat, lng }: { token: string | null; lat: string; lng: string }) {
+  const [urls, setUrls] = useState<string[]>([]);
+  const pointLat = Number(lat);
+  const pointLng = Number(lng);
+  useEffect(() => {
+    if (!token || !Number.isFinite(pointLat) || !Number.isFinite(pointLng)) {
+      return;
+    }
+    let active = true;
+    const tile = tileOf(pointLat, pointLng, 15);
+    const x = Math.floor(tile.x);
+    const y = Math.floor(tile.y);
+    void (async () => {
+      const next: string[] = [];
+      for (const row of [y, y + 1]) {
+        for (const col of [x, x + 1]) {
+          const response = await fetch(`${apiBase()}/me/map-tiles/15/${col}/${row}`, { headers: { Authorization: `Bearer ${token}` } });
+          if (!response.ok) {
+            continue;
+          }
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          let binary = '';
+          for (const byte of bytes) {
+            binary += String.fromCharCode(byte);
+          }
+          next.push(`data:image/png;base64,${btoa(binary)}`);
+        }
+      }
+      if (active) {
+        setUrls(next);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [token, pointLat, pointLng]);
+  if (urls.length === 0) {
+    return null;
+  }
+  return (
+    <View style={{ width: 256, height: 256, marginBottom: 16 }}>
+      {urls.map((url, index) => (
+        <Image key={url.slice(0, 40)} source={{ uri: url }} style={{ position: 'absolute', width: 128, height: 128, left: (index % 2) * 128, top: Math.floor(index / 2) * 128 }} />
+      ))}
+    </View>
   );
 }

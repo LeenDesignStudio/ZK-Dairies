@@ -30,6 +30,7 @@ const paymentSchema = z.object({
   riderId: z.string().trim().min(1).optional(),
   date: dateField.optional(),
   reference: z.string().trim().max(200).optional(),
+  invoiceId: z.string().trim().min(1).optional(),
   proofBase64: z.string().trim().min(1).max(3_000_000).optional(),
   contentType: z.string().trim().max(100).optional(),
 });
@@ -46,6 +47,19 @@ export class BillingController {
   async list() {
     const [board, money] = await Promise.all([this.billing.list(), this.payments.summary()]);
     return { ...board, ...money };
+  }
+
+  @Post('mode')
+  @RequirePermission('billing.write')
+  mode(@Body() body: unknown) {
+    const input = parseBody(
+      z.object({
+        customerId: z.string().trim().min(1),
+        mode: z.enum(['INVOICE', 'WALLET']),
+      }),
+      body,
+    );
+    return this.billing.setMode(input.customerId, input.mode);
   }
 
   @Post('run')

@@ -207,6 +207,17 @@
         ]
       }
     },
+    "/billing/mode": {
+      "post": {
+        "summary": "POST /billing/mode",
+        "description": "Staff sign-in, billing.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/billing/payments": {
       "post": {
         "summary": "POST /billing/payments",
@@ -568,6 +579,13 @@
         "security": []
       }
     },
+    "/me/map-tiles/{z}/{x}/{y}": {
+      "get": {
+        "summary": "GET /me/map-tiles/:z/:x/:y",
+        "description": "Open gate",
+        "security": []
+      }
+    },
     "/me/notify": {
       "patch": {
         "summary": "PATCH /me/notify",
@@ -776,6 +794,50 @@
         ]
       }
     },
+    "/ops/map": {
+      "get": {
+        "summary": "GET /ops/map",
+        "description": "Staff sign-in, deliveries.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/map-tiles/{z}/{x}/{y}": {
+      "get": {
+        "summary": "GET /ops/map-tiles/:z/:x/:y",
+        "description": "Staff sign-in, deliveries.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/payouts": {
+      "post": {
+        "summary": "POST /ops/payouts",
+        "description": "Staff sign-in, deliveries.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/payouts/{id}/paid": {
+      "post": {
+        "summary": "POST /ops/payouts/:id/paid",
+        "description": "Staff sign-in, billing.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/ops/products": {
       "get": {
         "summary": "GET /ops/products",
@@ -853,6 +915,17 @@
       "get": {
         "summary": "GET /ops/riders/:id",
         "description": "Staff sign-in, deliveries.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/riders/{id}/rate": {
+      "post": {
+        "summary": "POST /ops/riders/:id/rate",
+        "description": "Staff sign-in, deliveries.write",
         "security": [
           {
             "bearer": []

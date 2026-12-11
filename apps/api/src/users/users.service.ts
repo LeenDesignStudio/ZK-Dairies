@@ -14,21 +14,28 @@ export type PublicUser = {
   email: string;
   name: string;
   active: boolean;
+  totpEnabled: boolean;
+  lastActive: string | null;
   roles: StaffRole[];
   team: string | null;
   branch: string | null;
 };
 
-const includeRoles = { roles: { include: { role: true } } } as const;
+const includeRoles = {
+  roles: { include: { role: true } },
+  refreshTokens: { select: { createdAt: true }, orderBy: { createdAt: 'desc' as const }, take: 1 },
+} as const;
 
 type UserRow = {
   id: string;
   email: string;
   name: string;
   active: boolean;
+  totpEnabled: boolean;
   team: string | null;
   branch: string | null;
   roles: { role: { code: string } }[];
+  refreshTokens: { createdAt: Date }[];
 };
 
 @Injectable()
@@ -114,6 +121,8 @@ function toPublic(user: UserRow): PublicUser {
     email: user.email,
     name: user.name,
     active: user.active,
+    totpEnabled: user.totpEnabled,
+    lastActive: user.refreshTokens[0]?.createdAt.toISOString() ?? null,
     roles: user.roles.map((row) => row.role.code).filter(isStaffRole),
     team: user.team,
     branch: user.branch,

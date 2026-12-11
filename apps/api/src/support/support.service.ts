@@ -14,6 +14,7 @@ export type WaitingRow = {
   lastBody: string;
   lastAt: string | null;
   windowOpen: boolean;
+  handoff: string;
 };
 
 export type TicketRow = {
@@ -33,6 +34,7 @@ export type TicketRow = {
 
 export type Inbox = {
   waiting: WaitingRow[];
+  chats: WaitingRow[];
   tickets: TicketRow[];
   templates: { name: string; language: string }[];
   agents: { id: string; name: string }[];
@@ -89,17 +91,17 @@ export class SupportService {
 
   async inbox(now = new Date()): Promise<Inbox> {
     const conversations = await this.prisma.conversation.findMany({
-      where: { handoffState: 'HUMAN' },
       include: {
         customer: true,
         messages: { orderBy: { createdAt: 'desc' }, take: 1 },
       },
       orderBy: { updatedAt: 'desc' },
+      take: 80,
     });
-    const waiting: WaitingRow[] = [];
+    const chats: WaitingRow[] = [];
     for (const conversation of conversations) {
       const latest = conversation.messages[0];
-      waiting.push({
+      chats.push({
         id: conversation.id,
         customerId: conversation.customerId,
         name: conversation.customer.name,
@@ -107,6 +109,7 @@ export class SupportService {
         lastBody: latest?.body ?? '',
         lastAt: latest ? latest.createdAt.toISOString() : null,
         windowOpen: await this.windowOpen(conversation.id, now),
+        handoff: conversation.handoffState,
       });
     }
     const tickets = await this.prisma.ticket.findMany({
@@ -129,7 +132,8 @@ export class SupportService {
       take: 200,
     });
     return {
-      waiting,
+      waiting: chats.filter((chat) => chat.handoff === 'HUMAN'),
+      chats,
       tickets: tickets.map((ticket) => ({
         id: ticket.id,
         customerId: ticket.customerId,

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, Headers, Inject, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Headers, Inject, Param, Patch, Post, Query, StreamableFile } from '@nestjs/common';
 import { Public } from '../auth/metadata.js';
 import { MeService } from './me.service.js';
 
@@ -122,6 +122,18 @@ export class MeController {
   @Get('deliveries')
   deliveries(@Headers('authorization') header: string | undefined, @Query('from') from?: string, @Query('to') to?: string) {
     return this.me.deliveries(header, from, to);
+  }
+
+  @Public()
+  @Get('map-tiles/:z/:x/:y')
+  async mapTile(
+    @Headers('authorization') header: string | undefined,
+    @Param('z') z: string,
+    @Param('x') x: string,
+    @Param('y') y: string,
+  ): Promise<StreamableFile> {
+    const tile = await this.me.mapTile(header, Number(z), Number(x), Number(y));
+    return new StreamableFile(Buffer.from(tile.body), { type: tile.contentType });
   }
 
   @Public()

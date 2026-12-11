@@ -57,6 +57,15 @@ function dateOnly(value: Date): string {
   return value.toISOString().slice(0, 10);
 }
 
+function inclusiveDays(from: string, to: string): number {
+  const start = Date.parse(`${from}T00:00:00Z`);
+  const end = Date.parse(`${to}T00:00:00Z`);
+  if (Number.isNaN(start) || Number.isNaN(end) || end < start) {
+    return 0;
+  }
+  return Math.round((end - start) / 86_400_000) + 1;
+}
+
 
 @Controller('customers')
 export class CustomersController {
@@ -187,7 +196,7 @@ export class CustomersController {
       include: {
         addresses: { include: { zone: true } },
         subscriptions: {
-          include: { product: true, changes: { orderBy: { createdAt: 'desc' } }, deliveries: true },
+          include: { product: true, changes: { orderBy: { createdAt: 'desc' } }, deliveries: true, pauses: { orderBy: { fromDate: 'desc' } } },
           orderBy: { updatedAt: 'desc' },
         },
         invoices: { orderBy: { createdAt: 'desc' } },
@@ -213,10 +222,12 @@ export class CustomersController {
     }
     const conversation = customer.conversations[0];
     const inbound = conversation?.messages.filter((message) => message.direction === 'INBOUND').at(-1);
-    const deliveries = customer.subscriptions
-      .flatMap((subscription) => subscription.deliveries)
-      .sort((left, right) => dateOnly(right.date).localeCompare(dateOnly(left.date)))
-      .slice(0, 40);
+    const allDeliveries = customer.subscriptions.flatMap((subscription) => subscription.deliveries);
+    const deliveries = [...allDeliveries].sort((left, right) => dateOnly(right.date).localeCompare(dateOnly(left.date))).slice(0, 40);
+    const pausedDays = customer.subscriptions.reduce(
+      (sum, subscription) => sum + subscription.pauses.reduce((days, pause) => days + inclusiveDays(dateOnly(pause.fromDate), dateOnly(pause.toDate)), 0),
+      0,
+    );
     return {
       id: customer.id,
       name: customer.name,
@@ -230,6 +241,13 @@ export class CustomersController {
       handoff: conversation?.handoffState ?? 'BOT',
       windowOpen: serviceWindowOpen(inbound?.createdAt ?? null, now),
       conversationId: conversation?.id ?? null,
+      whatsapp: customer.whatsappOptIn,
+      since: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(customer.createdAt),
+      counts: {
+        delivered: allDeliveries.filter((delivery) => delivery.status === 'DELIVERED').length,
+        missed: allDeliveries.filter((delivery) => delivery.status === 'MISSED').length,
+        pausedDays,
+      },
       addresses: customer.addresses.map((address) => ({
         id: address.id,
         label: address.label,
@@ -244,6 +262,7 @@ export class CustomersController {
         slot: subscription.slot,
         status: subscription.status,
         startDate: dateOnly(subscription.startDate),
+        pauses: subscription.pauses.map((pause) => ({ from: dateOnly(pause.fromDate), to: dateOnly(pause.toDate) })),
         changes: subscription.changes.map((change) => ({
           id: change.id,
           qtyPerDay: change.qtyPerDay,
@@ -272,6 +291,8 @@ export class CustomersController {
         amount: payment.amount,
         method: payment.method,
         status: payment.status,
+        invoiceId: payment.invoiceId,
+        proof: payment.proofFileId !== null,
         at: payment.createdAt.toISOString(),
       })),
       tickets: customer.tickets.map((ticket) => ({
@@ -283,6 +304,7 @@ export class CustomersController {
         assignee: ticket.assignee?.name ?? '',
         slaDueAt: ticket.slaDueAt ? ticket.slaDueAt.toISOString() : null,
         overdue: slaOverdue(ticket.slaDueAt, now),
+        at: ticket.createdAt.toISOString(),
         notes: ticket.messages.map((message) => ({
           id: message.id,
           body: message.body,
@@ -348,6 +370,9 @@ type Profile = {
   handoff: string;
   windowOpen: boolean;
   conversationId: string | null;
+  whatsapp: boolean;
+  since: string;
+  counts: { delivered: number; missed: number; pausedDays: number };
   addresses: { id: string; label: string; text: string; zone: string; instructions: string }[];
   subscriptions: {
     id: string;
@@ -356,11 +381,12 @@ type Profile = {
     slot: string;
     status: string;
     startDate: string;
+    pauses: { from: string; to: string }[];
     changes: { id: string; qtyPerDay: number; slot: string; status: string; source: string; at: string }[];
   }[];
   deliveries: { id: string; date: string; slot: string; qty: number; status: string }[];
   invoices: { id: string; periodStart: string; periodEnd: string; total: number; status: string }[];
-  payments: { id: string; amount: number; method: string; status: string; at: string }[];
+  payments: { id: string; amount: number; method: string; status: string; invoiceId: string | null; proof: boolean; at: string }[];
   tickets: {
     id: string;
     subject: string;
@@ -370,6 +396,7 @@ type Profile = {
     assignee: string;
     slaDueAt: string | null;
     overdue: boolean;
+    at: string;
     notes: { id: string; body: string; author: string; at: string; internal: boolean }[];
   }[];
   messages: { id: string; direction: string; body: string; at: string }[];

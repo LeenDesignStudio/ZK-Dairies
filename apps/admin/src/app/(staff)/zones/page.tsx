@@ -1,16 +1,41 @@
 'use client';
 
-import { Stack } from '@zk/ui';
 import { useEffect, useState } from 'react';
-import { PageHeader, Panel } from '@/components/screen';
+import { panel } from '@/components/screen';
+import { StreetMap } from '@/components/street-map';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
 
 const box = 'h-10 w-full rounded-xl border border-[#E2E9E5] bg-white px-3 text-sm';
 
-type Zone = { id: string; name: string; active: boolean; slots: string[]; minBalance: number };
+type Zone = { id: string; name: string; active: boolean; slots: string[]; minBalance: number; polygon: unknown; riders: number; customers: number };
 type Point = { lat: number; lng: number };
+
+const LAHORE = { lat: 31.5204, lng: 74.3587 };
+
+function cornersFrom(polygon: unknown): Point[] {
+  if (typeof polygon !== 'object' || polygon === null || !('coordinates' in polygon)) {
+    return [];
+  }
+  const coordinates = polygon.coordinates;
+  if (!Array.isArray(coordinates) || !Array.isArray(coordinates[0])) {
+    return [];
+  }
+  const points: Point[] = [];
+  for (const pair of coordinates[0]) {
+    if (!Array.isArray(pair) || typeof pair[0] !== 'number' || typeof pair[1] !== 'number') {
+      continue;
+    }
+    points.push({ lng: pair[0], lat: pair[1] });
+  }
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (first && last && points.length > 1 && first.lat === last.lat && first.lng === last.lng) {
+    points.pop();
+  }
+  return points;
+}
 
 export default function ZonesPage() {
   const { call, session } = useSession();
@@ -21,6 +46,9 @@ export default function ZonesPage() {
   const [morning, setMorning] = useState(true);
   const [evening, setEvening] = useState(true);
   const [points, setPoints] = useState<Point[]>([]);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [drawing, setDrawing] = useState(false);
   const [error, setError] = useState('');
 
   async function load(): Promise<void> {
@@ -38,16 +66,33 @@ export default function ZonesPage() {
     void load();
   }, []);
 
+  function beginEdit(zone: Zone): void {
+    setEditing(zone.id);
+    setName(zone.name);
+    setPoints(cornersFrom(zone.polygon));
+    setMorning(zone.slots.includes('MORNING'));
+    setEvening(zone.slots.includes('EVENING'));
+  }
+
+  function clearCorners(): void {
+    setEditing(null);
+    setDrawing(false);
+    setName('');
+    setPoints([]);
+  }
+
   async function save(): Promise<void> {
     const slots = [...(morning ? ['MORNING'] : []), ...(evening ? ['EVENING'] : [])];
-    const response = await call('/ops/zones', { method: 'POST', body: JSON.stringify({ name, slots, points }) });
+    const path = editing ? `/ops/zones/${editing}` : '/ops/zones';
+    const method = editing ? 'PATCH' : 'POST';
+    const payload = editing ? { slots, points } : { name, slots, points };
+    const response = await call(path, { method, body: JSON.stringify(payload) });
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok) {
       setError(messageFrom(locale, body));
       return;
     }
-    setName('');
-    setPoints([]);
+    clearCorners();
     await load();
   }
 
@@ -60,43 +105,128 @@ export default function ZonesPage() {
     await load();
   }
 
+  const shapes = zones
+    .filter((zone) => zone.id !== editing)
+    .map((zone) => ({ id: zone.id, name: zone.name, points: cornersFrom(zone.polygon) }))
+    .filter((zone) => zone.points.length >= 3);
+  const placing = drawing || editing !== null;
+  const canSave = (editing !== null || name.trim().length > 0) && points.length >= 3 && (morning || evening);
+
   return (
-    <Stack>
-      <PageHeader title={t('admin.nav.zones')} lead={t('admin.ops.zoneLead')} />
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      {zones.map((zone) => (
-        <Panel key={zone.id} title={zone.name}>
-          <p className="text-sm">{zone.slots.join(', ')} · {zone.active ? t('admin.ops.active') : ''}</p>
-          {canWrite ? <Button className="mt-2" variant="outline" onClick={() => void toggle(zone)}>{t('admin.ops.active')}</Button> : null}
-        </Panel>
-      ))}
+    <div className="space-y-4">
       {canWrite ? (
-        <div className="grid max-w-xl gap-3">
-          <input className={box} value={name} onChange={(event) => setName(event.target.value)} placeholder={t('admin.ops.zone')} />
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={morning} onChange={(event) => setMorning(event.target.checked)} />{t('admin.ops.morning')}</label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={evening} onChange={(event) => setEvening(event.target.checked)} />{t('admin.ops.evening')}</label>
-          <button
-            type="button"
-            className="relative h-48 w-full rounded-2xl border border-[#E2E9E5] bg-white"
-            onClick={(event) => {
-              const rect = event.currentTarget.getBoundingClientRect();
-              const x = (event.clientX - rect.left) / rect.width;
-              const y = (event.clientY - rect.top) / rect.height;
-              setPoints((current) => [...current, { lat: Number((31.7 - y * 0.4).toFixed(6)), lng: Number((74.2 + x * 0.4).toFixed(6)) }]);
-            }}
-          >
-            {points.map((point, index) => (
-              <span
-                key={`${point.lat}-${point.lng}-${index}`}
-                className="absolute size-3 rounded-full bg-[#00803A]"
-                style={{ left: `${((point.lng - 74.2) / 0.4) * 100}%`, top: `${((31.7 - point.lat) / 0.4) * 100}%` }}
-              />
-            ))}
-          </button>
-          <p className="text-sm text-[#4A5A52]">{t('admin.ops.points')} {points.length}</p>
-          <Button disabled={name.trim().length === 0 || points.length < 3 || (!morning && !evening)} onClick={() => void save()}>{t('admin.ops.save')}</Button>
-        </div>
+        <Button className="absolute end-8 top-8" disabled={!canSave} onClick={() => void save()}>{t('admin.ops.saveChanges')}</Button>
       ) : null}
-    </Stack>
+      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_16rem]">
+        <section className={panel}>
+          <h2 className="mb-3 text-base font-semibold text-[#0E2218]">{t('admin.ops.zones')}</h2>
+          <div className="relative">
+            {canWrite ? (
+              <div className="absolute start-3 top-3 z-10 flex gap-2">
+                <Button
+                  type="button"
+                  variant={drawing ? 'default' : 'outline'}
+                  onClick={() => {
+                    clearCorners();
+                    setDrawing(true);
+                  }}
+                >
+                  {t('admin.ops.drawZone')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={selected === null}
+                  onClick={() => {
+                    const zone = zones.find((row) => row.id === selected);
+                    if (zone) {
+                      setDrawing(false);
+                      beginEdit(zone);
+                    }
+                  }}
+                >
+                  {t('admin.ops.editShape')}
+                </Button>
+              </div>
+            ) : null}
+            <StreetMap
+              call={call}
+              center={points[0] ?? shapes[0]?.points[0] ?? LAHORE}
+              points={placing ? points : []}
+              shapes={shapes}
+              onPick={placing ? (point) => setPoints((current) => [...current, { lat: Number(point.lat.toFixed(6)), lng: Number(point.lng.toFixed(6)) }]) : undefined}
+            />
+            {drawing && name.trim().length > 0 ? (
+              <p className="pointer-events-none absolute end-3 top-3 rounded-lg bg-[#FFF6E8] px-3 py-1 text-sm text-[#C56A1A]">{t('admin.ops.drawing')}: {name}</p>
+            ) : null}
+          </div>
+          <div className="mt-3 flex items-center justify-between gap-3 text-sm text-[#4A5A52]">
+            <span>{t('admin.ops.points')} {points.length}</span>
+            {canWrite ? <Button type="button" variant="outline" disabled={!placing && points.length === 0} onClick={clearCorners}>{t('admin.ops.clearCorners')}</Button> : null}
+          </div>
+        </section>
+        <section className={panel}>
+          <h2 className="text-base font-semibold text-[#0E2218]">{t('admin.ops.slots')}</h2>
+          {drawing ? (
+            <input className={`mt-3 ${box}`} value={name} onChange={(event) => setName(event.target.value)} placeholder={t('admin.ops.zone')} />
+          ) : null}
+          <label className="mt-4 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={morning} disabled={!canWrite} onChange={(event) => setMorning(event.target.checked)} />
+            {t('admin.ops.morning')}
+          </label>
+          <label className="mt-2 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={evening} disabled={!canWrite} onChange={(event) => setEvening(event.target.checked)} />
+            {t('admin.ops.evening')}
+          </label>
+        </section>
+      </div>
+      <section className={panel}>
+        <h2 className="mb-3 text-base font-semibold text-[#0E2218]">{t('admin.ops.zoneList')}</h2>
+        <div className="overflow-x-auto">
+          <table className="w-full text-start text-sm">
+            <thead>
+              <tr className="border-b border-[#E2E9E5] text-xs text-[#4A5A52]">
+                <th className="py-2 pe-3 font-medium">{t('admin.ops.zone')}</th>
+                <th className="py-2 pe-3 font-medium">{t('admin.ops.slots')}</th>
+                <th className="py-2 pe-3 font-medium">{t('admin.ops.riders')}</th>
+                <th className="py-2 pe-3 font-medium">{t('admin.ops.customers')}</th>
+                <th className="py-2 font-medium">{t('admin.ops.active')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {zones.map((zone) => (
+                <tr key={zone.id} className={`border-b border-[#E2E9E5] ${selected === zone.id ? 'bg-[#EAF5EE]' : ''}`}>
+                  <td className="py-3 pe-3">
+                    <button type="button" className="font-medium text-[#0E2218]" onClick={() => setSelected(zone.id)}>{zone.name}</button>
+                  </td>
+                  <td className="py-3 pe-3">{slotLabel(zone.slots, t)}</td>
+                  <td className="py-3 pe-3">{zone.riders}</td>
+                  <td className="py-3 pe-3">{zone.customers}</td>
+                  <td className="py-3">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={zone.active}
+                      aria-label={t('admin.ops.active')}
+                      disabled={!canWrite}
+                      className={`relative h-6 w-11 rounded-full ${zone.active ? 'bg-[#00803A]' : 'bg-[#E2E9E5]'}`}
+                      onClick={() => void toggle(zone)}
+                    >
+                      <span className={`absolute top-0.5 size-5 rounded-full bg-white ${zone.active ? 'end-0.5' : 'start-0.5'}`} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
   );
+}
+
+function slotLabel(slots: string[], translate: (key: 'admin.ops.morning' | 'admin.ops.evening') => string): string {
+  const names = [slots.includes('MORNING') ? translate('admin.ops.morning') : '', slots.includes('EVENING') ? translate('admin.ops.evening') : ''].filter(Boolean);
+  return names.length > 0 ? names.join(', ') : '—';
 }

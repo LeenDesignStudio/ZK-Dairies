@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { appVariant, bundleId } from '../bundle.js';
-import { brand, type as typeScale } from './tokens.js';
+import { textAlignFor } from './align.js';
+import { brand, dark, type as typeScale } from './tokens.js';
 
 describe('mobile kit', () => {
   it('uses the brand green and a large body size', () => {
     expect(brand).toBe('#00803A');
+    expect(dark).toBe('#0A4026');
+    expect(textAlignFor('en')).toBe('left');
+    expect(textAlignFor('ur')).toBe('right');
     expect(typeScale.body).toBeGreaterThanOrEqual(18);
     expect(typeScale.title).toBeGreaterThan(typeScale.body);
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildBill, previousWeek, type BillDelivery } from './bill.js';
+import { buildBill, previousWeek, settleWeek, type BillDelivery, type WeekStop } from './bill.js';
 
 function delivery(overrides: Partial<BillDelivery> = {}): BillDelivery {
   return {
@@ -83,5 +83,46 @@ describe('weekly bill', () => {
 
   it('skips a customer with nothing to bill', () => {
     expect(buildBill({ alreadyIssued: false, carryForward: 0, adjustments: [], deliveries: [] })).toBeNull();
+  });
+
+  it('states the wallet customer and invoices the other customer for the same week without a second charge', () => {
+    const stop = (id: string): WeekStop => ({ id, ...delivery({ date: '2026-12-08' }) });
+    const wallet = settleWeek({
+      mode: 'WALLET',
+      stops: [stop('wallet-stop')],
+      charges: [{ deliveryId: 'wallet-stop', amount: 28000 }],
+      adjustments: [],
+      carryForward: 0,
+      alreadyIssued: false,
+      alreadyStated: false,
+    });
+    const invoice = settleWeek({
+      mode: 'INVOICE',
+      stops: [stop('invoice-stop')],
+      charges: [],
+      adjustments: [],
+      carryForward: 0,
+      alreadyIssued: false,
+      alreadyStated: false,
+    });
+    const alreadyCharged = settleWeek({
+      mode: 'INVOICE',
+      stops: [stop('wallet-stop')],
+      charges: [{ deliveryId: 'wallet-stop', amount: 28000 }],
+      adjustments: [],
+      carryForward: 0,
+      alreadyIssued: false,
+      alreadyStated: false,
+    });
+    expect(wallet).toEqual({
+      kind: 'STATEMENT',
+      total: 28000,
+      lines: [{ deliveryId: 'wallet-stop', description: '2026-12-08 Full cream milk 1L', amount: 28000 }],
+    });
+    expect(invoice.kind).toBe('INVOICE');
+    if (invoice.kind === 'INVOICE') {
+      expect(invoice.bill.total).toBe(28000);
+    }
+    expect(alreadyCharged).toEqual({ kind: 'SKIP', reason: 'empty' });
   });
 });

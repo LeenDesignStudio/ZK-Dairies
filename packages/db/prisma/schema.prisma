@@ -78,6 +78,11 @@ enum InvoiceKind {
   CREDIT_NOTE
 }
 
+enum BillingMode {
+  INVOICE
+  WALLET
+}
+
 enum AdjustmentType {
   CREDIT
   DEBIT
@@ -208,6 +213,7 @@ model Customer {
   phone         String         @unique
   whatsappOptIn Boolean        @default(false)
   language      Language       @default(EN)
+  billingMode   BillingMode    @default(INVOICE) @map("billing_mode")
   pinHash       String?
   status        CustomerStatus @default(ACTIVE)
   createdAt     DateTime       @default(now())
@@ -224,6 +230,7 @@ model Customer {
   sessions      CustomerSession[]
   dataRequests  DataRequest[]
   wallet        Wallet?
+  walletStatements WalletStatement[]
   promoRedemptions PromoRedemption[]
   referralsMade Referral[] @relation("ReferralsMade")
   referralReceived Referral? @relation("ReferralReceived")
@@ -402,6 +409,8 @@ model Rider {
   zones    Zone[]
   routes   Route[]
   deliveries Delivery[]
+  payoutRatePaisa Int @default(0)
+  payouts RiderPayout[]
   cashCollections CashCollection[]
   reconciliationDays ReconciliationDay[]
   shifts       RiderShift[]
@@ -411,6 +420,29 @@ model Rider {
   sessions     RiderSession[]
   loadOuts     LoadOut[]
   reports      RiderReport[]
+}
+
+enum PayoutStatus {
+  OPEN
+  PAID
+}
+
+model RiderPayout {
+  id          String       @id @default(cuid())
+  riderId     String
+  periodStart DateTime     @db.Date
+  periodEnd   DateTime     @db.Date
+  deliveries  Int
+  ratePaisa   Int
+  amount      Int
+  status      PayoutStatus @default(OPEN)
+  paidAt      DateTime?
+  paidBy      String?
+  createdAt   DateTime     @default(now())
+  rider       Rider        @relation(fields: [riderId], references: [id])
+
+  @@unique([riderId, periodStart, periodEnd])
+  @@index([periodStart, periodEnd])
 }
 
 model Route {
@@ -517,6 +549,30 @@ model BillingAdjustment {
   invoice    Invoice?       @relation(fields: [invoiceId], references: [id])
 
   @@index([customerId])
+}
+
+model WalletStatement {
+  id          String   @id @default(cuid())
+  customerId  String
+  periodStart DateTime @db.Date
+  periodEnd   DateTime @db.Date
+  total       Int
+  createdAt   DateTime @default(now())
+  customer    Customer @relation(fields: [customerId], references: [id])
+  lines       WalletStatementLine[]
+
+  @@unique([customerId, periodStart, periodEnd])
+}
+
+model WalletStatementLine {
+  id          String          @id @default(cuid())
+  statementId String
+  deliveryId  String?
+  description String
+  amount      Int
+  statement   WalletStatement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+
+  @@index([statementId])
 }
 
 model InvoiceLine {

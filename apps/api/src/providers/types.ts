@@ -42,11 +42,19 @@ export type GeoPoint = { lat: string; lng: string; formatted: string };
 
 export type RouteStopPoint = { id: string; lat: string; lng: string };
 
+export type TravelEstimate = { seconds: number; meters: number };
+
+export type MapTile = { body: Uint8Array; contentType: string };
+
 export interface MapsProvider {
   readonly name: string;
   geocode(address: string): Promise<GeoPoint>;
   /** Road order of the stop ids, or null when this provider has no route API. */
   optimiseRoute(input: { origin: { lat: string; lng: string }; stops: RouteStopPoint[] }): Promise<string[] | null>;
+  /** Travel time from the rider to the stop. Null when the points cannot be measured. */
+  eta(input: { origin: { lat: string; lng: string }; destination: { lat: string; lng: string } }): Promise<TravelEstimate | null>;
+  attribution(): string;
+  tile(z: number, x: number, y: number): Promise<MapTile>;
 }
 
 export interface StorageProvider {

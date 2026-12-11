@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { batchesNearExpiry, loadOutByProduct, stockOnHand, temperatureAlert } from './balance.js';
+import { batchesNearExpiry, loadOutByProduct, mondayOf, qtyBetween, stockOnHand, temperatureAlert } from './balance.js';
 
 const milk = { productId: 'product_1l', name: 'Full cream milk', unit: '1L' };
 const small = { productId: 'product_500ml', name: 'Full cream milk', unit: '0.5L' };
@@ -74,6 +74,24 @@ describe('stock on hand', () => {
     ];
     expect(batchesNearExpiry(batches, '2026-12-05', 3).map((batch) => batch.id)).toEqual(['a', 'c', 'b']);
     expect(batchesNearExpiry(batches, '2026-12-05', 3).find((batch) => batch.id === 'a')?.expired).toBe(true);
+  });
+
+  it('sums waste from Monday through the selected day', () => {
+    expect(mondayOf('2026-12-11')).toBe('2026-12-07');
+    expect(
+      qtyBetween(
+        [
+          { type: 'WASTE', qty: 2, date: '2026-12-08' },
+          { type: 'WASTE', qty: 3, date: '2026-12-11' },
+          { type: 'WASTE', qty: 4, date: '2026-12-12' },
+          { type: 'RETURN', qty: 9, date: '2026-12-11' },
+          { type: 'WASTE', qty: 0, date: '2026-12-10' },
+        ],
+        'WASTE',
+        '2026-12-07',
+        '2026-12-11',
+      ),
+    ).toBe(5);
   });
 
   it('alerts only outside the inclusive cold-chain range', () => {

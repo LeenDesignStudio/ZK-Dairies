@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ageBucket,
+  dailyAmounts,
   aging,
   averageHours,
   cohortLines,
@@ -30,6 +31,25 @@ describe('report metrics', () => {
       { zone: 'DHA', slot: 'MORNING', rider: 'Ali', delivered: 4, failed: 0, missed: 1 },
       { zone: 'Gulberg', slot: 'EVENING', rider: 'Unassigned', delivered: 0, failed: 2, missed: 0 },
     ]);
+  });
+
+  it('splits collections across the days in the range', () => {
+    const days = dailyAmounts(
+      [
+        { date: '2026-12-07', amount: 100 },
+        { date: '2026-12-07', amount: 50 },
+        { date: '2026-12-09', amount: 20 },
+        { date: '2026-12-06', amount: 999 },
+      ],
+      '2026-12-07',
+      '2026-12-09',
+    );
+    expect(days).toEqual([
+      { date: '2026-12-07', amount: 150 },
+      { date: '2026-12-08', amount: 0 },
+      { date: '2026-12-09', amount: 20 },
+    ]);
+    expect(days.reduce((sum, day) => sum + day.amount, 0)).toBe(170);
   });
 
   it('puts day 7, 14 and 30 in the earlier bucket and day 31 in 30+', () => {

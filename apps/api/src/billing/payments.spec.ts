@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { balanceDue } from '../customers/balance.js';
-import { allocate, dueReminderOffsets, reminderDayList, statementDue, weekStart } from './payments.js';
+import { allocate, allocationTargets, dueReminderOffsets, reminderDayList, statementDue, weekStart } from './payments.js';
 
 describe('payment allocation', () => {
+  it('keeps oldest-first unless one invoice is chosen', () => {
+    const rows = [{ id: 'old' }, { id: 'new' }];
+    expect(allocationTargets(rows, undefined)?.map((row) => row.id)).toEqual(['old', 'new']);
+    expect(allocationTargets(rows, 'new')?.map((row) => row.id)).toEqual(['new']);
+    expect(allocationTargets(rows, 'missing')).toBeNull();
+  });
+
   it('fills the oldest invoice before the next one', () => {
     expect(allocate(40_000, [
       { id: 'old', remaining: 15_000 },

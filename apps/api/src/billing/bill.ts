@@ -26,6 +26,88 @@ export type BillLine = {
 
 export type Bill = { lines: BillLine[]; total: number; carryForward: number };
 
+export type BillingMode = 'INVOICE' | 'WALLET';
+
+export type WeekStop = BillDelivery & { id: string };
+
+export type WeekCharge = { deliveryId: string; amount: number };
+
+export type WeekInput = {
+  mode: BillingMode;
+  stops: readonly WeekStop[];
+  charges: readonly WeekCharge[];
+  adjustments: readonly BillAdjustment[];
+  carryForward: number;
+  alreadyIssued: boolean;
+  alreadyStated: boolean;
+};
+
+export type StatementLine = { deliveryId: string; description: string; amount: number };
+
+export type WeekOutcome =
+  | { kind: 'INVOICE'; bill: Bill }
+  | { kind: 'STATEMENT'; lines: StatementLine[]; total: number }
+  | { kind: 'SKIP'; reason: 'duplicate' | 'empty' };
+
+/** Net paisa taken from the wallet for each delivery. A credit reduces the charge. */
+export function chargesByDelivery(entries: readonly { refId: string | null; amount: number }[]): WeekCharge[] {
+  const sums = new Map<string, number>();
+  for (const entry of entries) {
+    if (!entry.refId) {
+      continue;
+    }
+    sums.set(entry.refId, (sums.get(entry.refId) ?? 0) + entry.amount);
+  }
+  const charges: WeekCharge[] = [];
+  for (const [deliveryId, sum] of sums) {
+    const amount = -sum;
+    if (amount > 0) {
+      charges.push({ deliveryId, amount });
+    }
+  }
+  return charges;
+}
+
+/**
+ * Wallet customers get a ledger statement and no payable invoice.
+ * Invoice customers are billed for delivered stops that were not already charged to a wallet.
+ */
+export function settleWeek(input: WeekInput): WeekOutcome {
+  if (input.mode === 'WALLET') {
+    if (input.alreadyStated) {
+      return { kind: 'SKIP', reason: 'duplicate' };
+    }
+    const stops = new Map(input.stops.map((stop) => [stop.id, stop]));
+    const lines: StatementLine[] = [];
+    for (const charge of input.charges) {
+      const stop = stops.get(charge.deliveryId);
+      if (!stop || stop.status !== 'DELIVERED' || charge.amount <= 0) {
+        continue;
+      }
+      lines.push({
+        deliveryId: charge.deliveryId,
+        description: `${stop.date} ${stop.productName} ${stop.productUnit}`,
+        amount: charge.amount,
+      });
+    }
+    if (lines.length === 0) {
+      return { kind: 'SKIP', reason: 'empty' };
+    }
+    return { kind: 'STATEMENT', lines, total: lines.reduce((sum, line) => sum + line.amount, 0) };
+  }
+  const charged = new Set(input.charges.map((charge) => charge.deliveryId));
+  const bill = buildBill({
+    deliveries: input.stops.filter((stop) => !charged.has(stop.id)),
+    adjustments: input.adjustments,
+    carryForward: input.carryForward,
+    alreadyIssued: input.alreadyIssued,
+  });
+  if (!bill) {
+    return { kind: 'SKIP', reason: input.alreadyIssued ? 'duplicate' : 'empty' };
+  }
+  return { kind: 'INVOICE', bill };
+}
+
 function addDays(iso: string, days: number): string {
   const [year, month, day] = iso.split('-').map(Number);
   const date = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, day ?? 1));

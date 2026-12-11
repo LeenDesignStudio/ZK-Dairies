@@ -1,7 +1,7 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { PrismaClient } from '@zk/db';
 import { businessDateIso } from '@zk/shared';
-import { batchesNearExpiry, stockOnHand, temperatureAlert } from './balance.js';
+import { mondayOf, qtyBetween, stockOnHand, temperatureAlert } from './balance.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DEFAULT_MIN = 0;
@@ -41,11 +41,43 @@ export function parseInventoryDate(value: string | undefined, now = new Date()):
   return value;
 }
 
+type InventoryBoard = {
+  date: string;
+  range: { min: number; max: number };
+  expiryDays: number;
+  wasteWeek: number;
+  products: {
+    id: string;
+    name: string;
+    unit: string;
+    received: number;
+    loadOut: number;
+    returned: number;
+    waste: number;
+    onHand: number;
+    loadOutToday: number;
+  }[];
+  batches: {
+    id: string;
+    name: string;
+    unit: string;
+    qty: number;
+    received: string;
+    receivedAt: string | null;
+    expiry: string;
+    source: string;
+    expired: boolean;
+  }[];
+  readings: { id: string; temperature: string; location: string; recordedAt: string; by: string; alert: boolean }[];
+  alerts: { id: string; temperature: string; location: string; recordedAt: string }[];
+  movements: { id: string; type: string; qty: number; at: string; batchId: string | null; product: string; unit: string }[];
+};
+
 @Injectable()
 export class InventoryService {
   constructor(@Inject(PrismaClient) private readonly prisma: PrismaClient) {}
 
-  async board(date: string) {
+  async board(date: string): Promise<InventoryBoard> {
     const settings = await this.prisma.setting.findMany({
       where: { key: { in: ['coldchain.min', 'coldchain.max', 'inventory.expiryDays'] } },
     });
@@ -68,6 +100,7 @@ export class InventoryService {
       this.prisma.coldChainLog.findMany({
         where: { recordedAt: { gte: day.start, lt: day.end } },
         orderBy: { recordedAt: 'desc' },
+        include: { recordedBy: { select: { name: true } } },
       }),
     ]);
     const totals = new Map(
@@ -83,23 +116,30 @@ export class InventoryService {
         date,
       ).map((row) => [row.productId, row]),
     );
-    const expiring = batchesNearExpiry(
-      batches.map((batch) => ({
-        id: batch.id,
-        name: batch.product.name,
-        unit: batch.product.unit,
-        qty: batch.qtyIn,
-        received: isoDate(batch.date),
-        expiry: isoDate(batch.expiry),
-        source: batch.source,
-      })),
-      date,
-      expiryDays,
-    );
+    const receivedAt = new Map<string, string>();
+    for (const movement of movements) {
+      if (movement.type === 'IN' && movement.batchId) {
+        receivedAt.set(movement.batchId, movement.createdAt.toISOString());
+      }
+    }
+    const stockRows = movements.map((movement) => ({
+      type: movement.type,
+      qty: movement.qty,
+      date: isoDate(movement.date),
+    }));
+    const readings = logs.map((log) => ({
+      id: log.id,
+      temperature: log.temperature.toString(),
+      location: log.location ?? '',
+      recordedAt: log.recordedAt.toISOString(),
+      by: log.recordedBy.name,
+      alert: temperatureAlert(Number(log.temperature.toString()), min, max),
+    }));
     return {
       date,
       range: { min, max },
       expiryDays,
+      wasteWeek: qtyBetween(stockRows, 'WASTE', mondayOf(date), date),
       products: products.map((product) => {
         const total = totals.get(product.id);
         return {
@@ -114,14 +154,39 @@ export class InventoryService {
           loadOutToday: total?.loadOutOnDate ?? 0,
         };
       }),
-      batches: expiring,
-      alerts: logs
-        .filter((log) => temperatureAlert(Number(log.temperature.toString()), min, max))
+      batches: batches
+        .map((batch) => ({
+          id: batch.id,
+          name: batch.product.name,
+          unit: batch.product.unit,
+          qty: batch.qtyIn,
+          received: isoDate(batch.date),
+          receivedAt: receivedAt.get(batch.id) ?? null,
+          expiry: isoDate(batch.expiry),
+          source: batch.source,
+          expired: isoDate(batch.expiry) < date,
+        }))
+        .sort((left, right) => right.received.localeCompare(left.received) || left.expiry.localeCompare(right.expiry)),
+      readings,
+      alerts: readings
+        .filter((log) => log.alert)
         .map((log) => ({
           id: log.id,
-          temperature: log.temperature.toString(),
-          location: log.location ?? '',
-          recordedAt: log.recordedAt.toISOString(),
+          temperature: log.temperature,
+          location: log.location,
+          recordedAt: log.recordedAt,
+        })),
+      movements: movements
+        .filter((movement) => isoDate(movement.date) === date)
+        .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime())
+        .map((movement) => ({
+          id: movement.id,
+          type: movement.type,
+          qty: movement.qty,
+          at: movement.createdAt.toISOString(),
+          batchId: movement.batchId,
+          product: movement.product.name,
+          unit: movement.product.unit,
         })),
     };
   }

@@ -20,6 +20,7 @@ type Detail = {
   routes: { id: string; slot: string; stops: number }[];
   payout: { expected: number; collected: number; handed: number; variance: number; closed: boolean } | null;
   reports: { id: string; kind: string; body: string; at: string }[];
+  payoutRatePaisa?: number;
 };
 type Report = { id: string; rider: string; kind: string; body: string; at: string };
 
@@ -28,6 +29,11 @@ export default function RidersPage() {
   const { locale, t } = useLocale();
   const money = (paisa: number) => formatPaisa(paisa, locale === 'ur' ? 'ur' : 'en');
   const canWrite = session?.user.permissions.includes('deliveries.write') ?? false;
+  const canPay = session?.user.permissions.includes('billing.write') ?? false;
+  const [rate, setRate] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [statementId, setStatementId] = useState('');
   const [riders, setRiders] = useState<Rider[]>([]);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [reports, setReports] = useState<Report[]>([]);
@@ -128,6 +134,34 @@ export default function RidersPage() {
             ) : (
               <p className="text-sm text-[#4A5A52]">{t('admin.ops.empty')}</p>
             )}
+            <p className="mt-2 text-sm">{t('admin.ops.payoutRate')} {money(detail.payoutRatePaisa ?? 0)}</p>
+            {canWrite ? (
+              <div className="mt-2 grid max-w-sm gap-2">
+                <input className={box} value={rate} onChange={(event) => setRate(event.target.value)} placeholder={t('admin.ops.payoutRate')} />
+                <Button
+                  disabled={!Number.isFinite(Number(rate)) || Number(rate) < 0 || rate.trim().length === 0}
+                  onClick={() => void call(`/ops/riders/${detail.id}/rate`, { method: 'POST', body: JSON.stringify({ ratePaisa: Math.round(Number(rate) * 100) }) }).then(() => open(detail.id))}
+                >
+                  {t('admin.ops.save')}
+                </Button>
+                <input className={box} type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
+                <input className={box} type="date" value={to} onChange={(event) => setTo(event.target.value)} />
+                <Button
+                  disabled={from.length === 0 || to.length === 0}
+                  onClick={() => void call('/ops/payouts', { method: 'POST', body: JSON.stringify({ riderId: detail.id, from, to }) }).then(async (response) => {
+                    const body: unknown = await response.json().catch(() => null);
+                    if (!response.ok || typeof body !== 'object' || body === null || !('id' in body) || typeof body.id !== 'string') {
+                      setError(messageFrom(locale, body));
+                      return;
+                    }
+                    setStatementId(body.id);
+                  })}
+                >
+                  {t('admin.ops.payoutStatement')}
+                </Button>
+                {canPay && statementId.length > 0 ? <Button onClick={() => void call(`/ops/payouts/${statementId}/paid`, { method: 'POST', body: '{}' })}>{t('admin.ops.markPaid')}</Button> : null}
+              </div>
+            ) : null}
           </Panel>
           <Panel title={t('admin.ops.report')}>
             {detail.reports.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.ops.empty')}</p> : null}

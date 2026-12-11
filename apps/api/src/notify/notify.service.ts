@@ -7,7 +7,7 @@ import type { PushProvider, SmsProvider } from '../providers/types.js';
 import { PUSH, SMS } from '../providers/tokens.js';
 import { WhatsAppOutbound } from '../whatsapp/outbound.js';
 import {
-  AUDIENCE_CAP,
+  SEND_BATCH,
   QUIET_END,
   QUIET_START,
   inQuietHours,
@@ -140,7 +140,7 @@ export class NotifyService {
         await this.fanOut(campaign.id, now);
       }
     }
-    const queued = await this.prisma.notification.findMany({ where: { status: 'QUEUED' }, take: AUDIENCE_CAP });
+    const queued = await this.prisma.notification.findMany({ where: { status: 'QUEUED' }, orderBy: { id: 'asc' }, take: SEND_BATCH });
     let sent = 0;
     for (const row of queued) {
       const status = await this.dispatchStored(row, now);
@@ -194,19 +194,32 @@ export class NotifyService {
     }
     const kind = campaignKind(campaign.kind);
     const where = kind === 'WINBACK' ? winBackWhere() : kind === 'REFERRAL' ? referralWhere() : segmentWhere(campaign.segment?.rule);
-    const customers = await this.prisma.customer.findMany({
-      where,
-      take: AUDIENCE_CAP,
-      include: {
-        notifyPref: true,
-        deviceTokens: { select: { token: true } },
-        referralsMade: { where: { refereeId: null }, select: { code: true }, take: 1 },
-      },
-    });
-    for (const customer of customers) {
-      const code = customer.referralsMade[0]?.code;
-      const body = kind === 'REFERRAL' && code ? `${campaign.body} ${code}` : campaign.body;
-      await this.deliver({ customer, event: 'CAMPAIGN', title: campaign.name, body, campaignId: campaign.id, now });
+    let cursor: string | undefined;
+    for (;;) {
+      const customers = await this.prisma.customer.findMany({
+        where,
+        orderBy: { id: 'asc' },
+        take: SEND_BATCH,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        include: {
+          notifyPref: true,
+          deviceTokens: { select: { token: true } },
+          referralsMade: { where: { refereeId: null }, select: { code: true }, take: 1 },
+        },
+      });
+      if (customers.length === 0) {
+        break;
+      }
+      for (const customer of customers) {
+        const code = customer.referralsMade[0]?.code;
+        const body = kind === 'REFERRAL' && code ? `${campaign.body} ${code}` : campaign.body;
+        await this.deliver({ customer, event: 'CAMPAIGN', title: campaign.name, body, campaignId: campaign.id, now });
+      }
+      const last = customers[customers.length - 1];
+      if (!last || customers.length < SEND_BATCH) {
+        break;
+      }
+      cursor = last.id;
     }
     const quiet = await this.quiet(now);
     const waiting = await this.prisma.notification.count({ where: { campaignId: campaign.id, status: 'QUEUED' } });

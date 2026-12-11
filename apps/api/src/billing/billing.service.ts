@@ -6,13 +6,15 @@ import { manifestPdf } from '../dispatch/manifest-pdf.js';
 import type { StorageProvider } from '../providers/types.js';
 import { STORAGE } from '../providers/tokens.js';
 import { WhatsAppOutbound } from '../whatsapp/outbound.js';
-import { buildBill, previousWeek, type BillAdjustment, type BillDelivery } from './bill.js';
+import { chargesByDelivery, previousWeek, settleWeek, type BillAdjustment, type BillingMode, type WeekStop } from './bill.js';
+import { reminderDayList } from './payments.js';
 
 const TEMPLATE = 'weekly_invoice';
 
 export type BillingRun = {
   period: { start: string; end: string };
   created: number;
+  statements: number;
   duplicates: number;
   sent: number;
 };
@@ -28,6 +30,10 @@ export type InvoiceRow = {
   status: string;
   kind: string;
   carryForward: number;
+  delivered: { unit: string; qty: number }[];
+  paid: number;
+  methods: string[];
+  pending: boolean;
 };
 
 export type AdjustmentRow = {
@@ -48,6 +54,10 @@ function iso(value: Date): string {
   return value.toISOString().slice(0, 10);
 }
 
+function jsonNumber(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
 @Injectable()
 export class BillingService {
   constructor(
@@ -56,9 +66,19 @@ export class BillingService {
     @Inject(WhatsAppOutbound) private readonly outbound: WhatsAppOutbound,
   ) {}
 
-  async list(): Promise<{ invoices: InvoiceRow[]; adjustments: AdjustmentRow[]; customers: { id: string; name: string }[] }> {
+  async list(): Promise<{
+    invoices: InvoiceRow[];
+    adjustments: AdjustmentRow[];
+    customers: { id: string; name: string; phone: string; billingMode: BillingMode }[];
+    statements: { id: string; customerId: string; name: string; periodStart: string; periodEnd: string; total: number }[];
+    schedule: { weekday: number; hour: number; reminderDays: number[] };
+  }> {
     const invoices = await this.prisma.invoice.findMany({
-      include: { customer: true },
+      include: {
+        customer: true,
+        lines: { include: { product: true } },
+        payments: { select: { amount: true, status: true, method: true } },
+      },
       orderBy: { createdAt: 'desc' },
       take: 100,
     });
@@ -69,23 +89,46 @@ export class BillingService {
       take: 50,
     });
     const customers = await this.prisma.customer.findMany({
-      select: { id: true, name: true },
+      select: { id: true, name: true, phone: true, billingMode: true },
       orderBy: { name: 'asc' },
       take: 200,
     });
+    const statements = await this.prisma.walletStatement.findMany({
+      include: { customer: true },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    const settings = await this.prisma.setting.findMany({
+      where: { key: { in: ['billing.weekday', 'billing.hour', 'billing.reminderDays'] } },
+    });
+    const setting = (key: string) => settings.find((row) => row.key === key)?.value;
     return {
-      invoices: invoices.map((invoice) => ({
-        id: invoice.id,
-        customerId: invoice.customerId,
-        name: invoice.customer.name,
-        phone: invoice.customer.phone,
-        periodStart: iso(invoice.periodStart),
-        periodEnd: iso(invoice.periodEnd),
-        total: invoice.total,
-        status: invoice.status,
-        kind: invoice.kind,
-        carryForward: invoice.carryForward,
-      })),
+      invoices: invoices.map((invoice) => {
+        const confirmed = invoice.payments.filter((payment) => payment.status === 'CONFIRMED');
+        const delivered = new Map<string, number>();
+        for (const line of invoice.lines) {
+          if (!line.product || line.qty <= 0) {
+            continue;
+          }
+          delivered.set(line.product.unit, (delivered.get(line.product.unit) ?? 0) + line.qty);
+        }
+        return {
+          id: invoice.id,
+          customerId: invoice.customerId,
+          name: invoice.customer.name,
+          phone: invoice.customer.phone,
+          periodStart: iso(invoice.periodStart),
+          periodEnd: iso(invoice.periodEnd),
+          total: invoice.total,
+          status: invoice.status,
+          kind: invoice.kind,
+          carryForward: invoice.carryForward,
+          delivered: [...delivered.entries()].map(([unit, qty]) => ({ unit, qty })),
+          paid: confirmed.reduce((sum, payment) => sum + payment.amount, 0),
+          methods: [...new Set(confirmed.map((payment) => payment.method))],
+          pending: invoice.payments.some((payment) => payment.status === 'PENDING'),
+        };
+      }),
       adjustments: adjustments.map((row) => ({
         id: row.id,
         customerId: row.customerId,
@@ -96,7 +139,29 @@ export class BillingService {
         approved: row.approved,
       })),
       customers,
+      statements: statements.map((row) => ({
+        id: row.id,
+        customerId: row.customerId,
+        name: row.customer.name,
+        periodStart: iso(row.periodStart),
+        periodEnd: iso(row.periodEnd),
+        total: row.total,
+      })),
+      schedule: {
+        weekday: jsonNumber(setting('billing.weekday'), 1),
+        hour: jsonNumber(setting('billing.hour'), 6),
+        reminderDays: reminderDayList(setting('billing.reminderDays')),
+      },
     };
+  }
+
+  async setMode(customerId: string, mode: BillingMode): Promise<{ id: string; billingMode: BillingMode }> {
+    try {
+      const customer = await this.prisma.customer.update({ where: { id: customerId }, data: { billingMode: mode } });
+      return { id: customer.id, billingMode: customer.billingMode };
+    } catch {
+      throw new NotFoundException('Customer not found');
+    }
   }
 
   async run(billingDate: string, now = new Date()): Promise<BillingRun> {
@@ -104,20 +169,24 @@ export class BillingService {
     const start = asDate(period.start);
     const end = asDate(period.end);
     const customers = await this.prisma.customer.findMany({
-      include: {
+        include: {
         subscriptions: { include: { product: true, deliveries: { where: { date: { gte: start, lte: end } } } } },
         invoices: true,
         payments: true,
         adjustments: { where: { approved: true, invoiceId: null } },
+        walletStatements: { where: { periodStart: start, periodEnd: end }, select: { id: true } },
       },
     });
     let created = 0;
+    let statements = 0;
     let duplicates = 0;
     let sent = 0;
     for (const customer of customers) {
       const result = await this.billOne(customer, period, now);
       if (result === 'duplicate') {
         duplicates += 1;
+      } else if (result === 'statement') {
+        statements += 1;
       } else if (result === 'created' || result === 'sent') {
         created += 1;
         if (result === 'sent') {
@@ -125,7 +194,7 @@ export class BillingService {
         }
       }
     }
-    return { period, created, duplicates, sent };
+    return { period, created, statements, duplicates, sent };
   }
 
   async adjustment(input: { customerId: string; type: 'CREDIT' | 'DEBIT'; amount: number; reason: string }): Promise<{ id: string }> {
@@ -192,9 +261,11 @@ export class BillingService {
       id: string;
       name: string;
       phone: string;
+      billingMode: BillingMode;
+      walletStatements: { id: string }[];
       subscriptions: {
         product: { id: string; name: string; unit: string; price: number };
-        deliveries: { date: Date; qty: number; status: string; unitPrice: number | null }[];
+        deliveries: { id: string; date: Date; qty: number; status: string; unitPrice: number | null }[];
       }[];
       invoices: { id: string; status: string; total: number; kind: string; carriedAt: Date | null; periodStart: Date; periodEnd: Date }[];
       payments: { status: string; amount: number; invoiceId: string | null }[];
@@ -202,14 +273,15 @@ export class BillingService {
     },
     period: { start: string; end: string },
     now: Date,
-  ): Promise<'ignored' | 'duplicate' | 'created' | 'sent'> {
+  ): Promise<'ignored' | 'duplicate' | 'statement' | 'created' | 'sent'> {
     const start = asDate(period.start);
     const end = asDate(period.end);
     const existing = customer.invoices.some(
       (invoice) => invoice.kind === 'INVOICE' && iso(invoice.periodStart) === period.start && iso(invoice.periodEnd) === period.end,
     );
-    const deliveries: BillDelivery[] = customer.subscriptions.flatMap((subscription) =>
+    const stops: WeekStop[] = customer.subscriptions.flatMap((subscription) =>
       subscription.deliveries.map((delivery) => ({
+        id: delivery.id,
         date: iso(delivery.date),
         qty: delivery.qty,
         status: delivery.status,
@@ -219,6 +291,8 @@ export class BillingService {
         productUnit: subscription.product.unit,
       })),
     );
+    const ids = stops.map((stop) => stop.id);
+    const entries = ids.length === 0 ? [] : await this.prisma.ledgerEntry.findMany({ where: { refType: 'Delivery', refId: { in: ids } } });
     const adjustments: BillAdjustment[] = customer.adjustments.map((row) => ({
       id: row.id,
       type: row.type === 'CREDIT' ? 'CREDIT' : 'DEBIT',
@@ -230,10 +304,31 @@ export class BillingService {
       open.map((invoice) => ({ id: invoice.id, status: invoice.status, total: invoice.total, carried: false })),
       customer.payments,
     );
-    const bill = buildBill({ deliveries, adjustments, carryForward, alreadyIssued: existing });
-    if (!bill) {
-      return existing ? 'duplicate' : 'ignored';
+    const outcome = settleWeek({
+      mode: customer.billingMode,
+      stops,
+      charges: chargesByDelivery(entries.map((entry) => ({ refId: entry.refId, amount: entry.amount }))),
+      adjustments,
+      carryForward,
+      alreadyIssued: existing,
+      alreadyStated: customer.walletStatements.length > 0,
+    });
+    if (outcome.kind === 'SKIP') {
+      return outcome.reason === 'duplicate' ? 'duplicate' : 'ignored';
     }
+    if (outcome.kind === 'STATEMENT') {
+      await this.prisma.walletStatement.create({
+        data: {
+          customerId: customer.id,
+          periodStart: start,
+          periodEnd: end,
+          total: outcome.total,
+          lines: { create: outcome.lines.map((line) => ({ deliveryId: line.deliveryId, description: line.description, amount: line.amount })) },
+        },
+      });
+      return 'statement';
+    }
+    const bill = outcome.bill;
     const invoice = await this.prisma.invoice.create({
       data: {
         customerId: customer.id,

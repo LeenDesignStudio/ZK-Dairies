@@ -2,6 +2,15 @@ export type PaymentSlice = { invoiceId: string; amount: number };
 
 export type Allocation = { slices: PaymentSlice[]; unallocated: number };
 
+/** Oldest-first stays the full list. A chosen invoice is the only target. */
+export function allocationTargets<T extends { id: string }>(rows: readonly T[], invoiceId: string | undefined): T[] | null {
+  if (!invoiceId) {
+    return [...rows];
+  }
+  const chosen = rows.find((row) => row.id === invoiceId);
+  return chosen ? [chosen] : null;
+}
+
 /** Apply a payment to open invoices in the order given, which the caller sorts oldest first. */
 export function allocate(amount: number, invoices: readonly { id: string; remaining: number }[]): Allocation {
   if (!Number.isInteger(amount) || amount <= 0) {

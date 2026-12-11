@@ -7,8 +7,8 @@ import { PASSWORDS, type Passwords } from '../auth/passwords.js';
 import { customerPhone } from '../customer-auth/otp.js';
 import { CustomerAuthService } from '../customer-auth/customer-auth.service.js';
 import { parseBody } from '../parse.js';
-import { STORAGE } from '../providers/tokens.js';
-import type { StorageProvider } from '../providers/types.js';
+import { MAPS, STORAGE } from '../providers/tokens.js';
+import type { MapsProvider, StorageProvider } from '../providers/types.js';
 import { addIsoDays } from '../schedule/plan.js';
 import { ScheduleService } from '../schedule/schedule.service.js';
 import { slaDueAt } from '../support/handoff.js';
@@ -138,6 +138,7 @@ export class MeService {
     @Inject(ScheduleService) private readonly schedules: ScheduleService,
     @Inject(STORAGE) private readonly storage: StorageProvider,
     @Optional() @Inject(NotifyService) private readonly notify?: NotifyService,
+    @Optional() @Inject(MAPS) private readonly maps?: MapsProvider,
   ) {}
 
   async home(header: string | undefined): Promise<{
@@ -411,7 +412,7 @@ export class MeService {
     product: string;
     proof: { type: string; url: string | null } | null;
     rating: { stars: number; comment: string } | null;
-    rider: { name: string; seenAt: string; lat: string; lng: string } | null;
+    rider: { name: string; seenAt: string; lat: string; lng: string; etaSeconds: number | null } | null;
   }> {
     const customerId = await this.customers.customerId(header);
     const row = await this.prisma.delivery.findFirst({
@@ -420,7 +421,7 @@ export class MeService {
         proof: true,
         rating: true,
         rider: true,
-        subscription: { include: { product: true } },
+        subscription: { include: { product: true, address: true } },
       },
     });
     if (!row) {
@@ -443,6 +444,20 @@ export class MeService {
         console.error(`Proof link: ${message}`);
       }
     }
+    let etaSeconds: number | null = null;
+    if (ping && this.maps) {
+      try {
+        const estimate = await this.maps.eta({
+          origin: { lat: ping.lat.toString(), lng: ping.lng.toString() },
+          destination: { lat: row.subscription.address.lat.toString(), lng: row.subscription.address.lng.toString() },
+        });
+        etaSeconds = estimate?.seconds ?? null;
+      } catch (error) {
+        if (!(error instanceof Error) || error.message !== 'not configured') {
+          throw error;
+        }
+      }
+    }
     return {
       id: row.id,
       date: dayIso(row.date),
@@ -452,8 +467,27 @@ export class MeService {
       product: row.subscription.product.name,
       proof: row.proof ? { type: row.proof.type, url } : null,
       rating: row.rating ? { stars: row.rating.stars, comment: row.rating.comment ?? '' } : null,
-      rider: row.rider && ping ? { name: row.rider.name, seenAt: ping.recordedAt.toISOString(), lat: ping.lat.toString(), lng: ping.lng.toString() } : null,
+      rider: row.rider && ping ? { name: row.rider.name, seenAt: ping.recordedAt.toISOString(), lat: ping.lat.toString(), lng: ping.lng.toString(), etaSeconds } : null,
     };
+  }
+
+  async mapTile(header: string | undefined, z: number, x: number, y: number): Promise<{ body: Uint8Array; contentType: string }> {
+    await this.customers.customerId(header);
+    if (!this.maps || !Number.isInteger(z) || z < 0 || z > 19) {
+      throw new NotFoundException('Not found');
+    }
+    const size = 2 ** z;
+    if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= size || y >= size) {
+      throw new NotFoundException('Not found');
+    }
+    try {
+      return await this.maps.tile(z, x, y);
+    } catch (error) {
+      if (error instanceof Error && error.message === 'not configured') {
+        throw new NotFoundException('Not found');
+      }
+      throw error;
+    }
   }
 
   async rate(header: string | undefined, id: string, body: unknown): Promise<{ stars: number }> {
@@ -769,7 +803,7 @@ export class MeService {
     try {
       const saved = await this.prisma.$transaction(async (tx) => {
         const customer = await tx.customer.create({
-          data: { name: input.name, phone, language: 'EN', status: 'ACTIVE' },
+          data: { name: input.name, phone, language: 'EN', status: 'ACTIVE', billingMode: 'WALLET' },
         });
         await tx.wallet.create({ data: { id: `wal_${customer.id}`, customerId: customer.id, balance: 0 } });
         const address = await tx.address.create({

@@ -1,6 +1,6 @@
 'use client';
 
-import { PERMISSIONS, type Permission } from '@zk/shared';
+import { PERMISSIONS, groupStaff, type Permission } from '@zk/shared';
 import { Stack } from '@zk/ui';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -20,6 +20,7 @@ export default function RolesPage() {
   const [roles, setRoles] = useState<RoleRow[]>([]);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState('');
+  const [places, setPlaces] = useState<{ team: string; branch: string; people: { id: string; name: string; role: string }[] }[]>([]);
 
   useEffect(() => {
     void (async () => {
@@ -30,6 +31,21 @@ export default function RolesPage() {
         return;
       }
       setRoles(body as RoleRow[]);
+      const users = await call('/users');
+      const listed: unknown = await users.json().catch(() => null);
+      if (users.ok && Array.isArray(listed)) {
+        setPlaces(groupStaff(listed.flatMap((row) => {
+          if (typeof row !== 'object' || row === null) {
+            return [];
+          }
+          const person = row as { id?: unknown; name?: unknown; team?: unknown; branch?: unknown; roles?: unknown };
+          const role = Array.isArray(person.roles) && typeof person.roles[0] === 'string' ? person.roles[0] : '';
+          if (typeof person.id !== 'string' || typeof person.name !== 'string') {
+            return [];
+          }
+          return [{ id: person.id, name: person.name, role, team: typeof person.team === 'string' ? person.team : null, branch: typeof person.branch === 'string' ? person.branch : null }];
+        })));
+      }
     })();
   }, [call]);
 
@@ -67,9 +83,16 @@ export default function RolesPage() {
 
   return (
     <Stack>
-      <h1 className="text-3xl font-semibold tracking-tight text-[#0E2218]">{t('admin.roles.title')}</h1>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {saved ? <p className="text-sm text-muted-foreground">{saved}</p> : null}
+      <section className="rounded-md border p-4">
+        <h2 className="font-medium">{t('admin.roles.byPlace')}</h2>
+        {places.map((place) => (
+          <p key={`${place.team}-${place.branch}`} className="mt-2 text-sm">
+            {place.team} · {place.branch} · {place.people.map((person) => `${person.name} (${person.role})`).join(', ')}
+          </p>
+        ))}
+      </section>
       {roles.map((role) => (
         <section key={role.id} className="rounded-md border p-4">
           <h2 className="font-medium">{role.name}</h2>

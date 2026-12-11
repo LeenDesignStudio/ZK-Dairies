@@ -78,7 +78,6 @@ export default function TemplatesPage() {
 
   return (
     <Stack>
-      <h1 className="text-3xl font-semibold tracking-tight text-[#0E2218]">{t('admin.templates.title')}</h1>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       {rows.length === 0 ? <p className="text-muted-foreground">{t('admin.templates.empty')}</p> : null}
       <div className="overflow-x-auto">

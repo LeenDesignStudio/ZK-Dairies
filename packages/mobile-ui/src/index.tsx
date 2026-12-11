@@ -1,29 +1,40 @@
 import { direction, type Locale } from '@zk/i18n';
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { Pressable, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { textAlignFor } from './align';
 import { brand, ink, line, muted, page, type as typeScale } from './tokens';
+
+const Align = createContext<'left' | 'right'>('left');
+
+export { textAlignFor } from './align';
+
+export function AlignProvider({ locale, children }: { locale: Locale; children: ReactNode }) {
+  return <Align.Provider value={textAlignFor(locale)}>{children}</Align.Provider>;
+}
 
 export { brand, dark, ink, line, muted, page, soft, type as typeScale } from './tokens';
 
 export function Screen({ locale, children }: { locale: Locale; children: ReactNode }) {
   const rtl = direction(locale) === 'rtl';
   return (
-    <View style={{ flex: 1, backgroundColor: page, padding: 24, direction: rtl ? 'rtl' : 'ltr' }}>
-      {children}
-    </View>
+    <AlignProvider locale={locale}>
+      <View style={{ flex: 1, backgroundColor: page, padding: 24, direction: rtl ? 'rtl' : 'ltr' }}>{children}</View>
+    </AlignProvider>
   );
 }
 
 export function Title({ children }: { children: string }) {
+  const align = useContext(Align);
   return (
-    <Text style={{ fontSize: typeScale.title, fontWeight: '700', color: ink, marginBottom: 8 }}>
+    <Text style={{ fontSize: typeScale.title, fontWeight: '700', color: ink, marginBottom: 8, textAlign: align }}>
       {children}
     </Text>
   );
 }
 
 export function Body({ children }: { children: string }) {
-  return <Text style={{ fontSize: typeScale.body, lineHeight: 28, color: muted, marginBottom: 16 }}>{children}</Text>;
+  const align = useContext(Align);
+  return <Text style={{ fontSize: typeScale.body, lineHeight: 28, color: muted, marginBottom: 16, textAlign: align }}>{children}</Text>;
 }
 
 export function Field({

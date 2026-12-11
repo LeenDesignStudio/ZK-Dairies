@@ -1,6 +1,7 @@
 'use client';
 
 import type { MessageKey } from '@zk/i18n';
+import { Calendar, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { PageHeader, panel } from '@/components/screen';
 import { Button } from '@/components/ui/button';
@@ -112,138 +113,165 @@ export default function DeliveriesPage() {
   }
 
   const holiday = schedule?.holidays.includes(date) ?? false;
+  const slotLabel = t(slot === 'MORNING' ? 'admin.deliveries.morning' : 'admin.deliveries.evening').toLowerCase();
+  const heading = date
+    ? `${longDate(date, locale)} · ${slotLabel} · ${new Intl.NumberFormat(locale === 'ur' ? 'ur-PK' : 'en-GB').format(rows.length)} ${t('admin.deliveries.deliveries')}`
+    : '';
+
+  function exportRows(): void {
+    const header = [t('admin.form.name'), t('admin.deliveries.address'), t('admin.customers.zone'), t('admin.customers.qty'), t('admin.deliveries.rider'), t('admin.customers.status')];
+    const lines = rows.map((row) => [row.customer, row.address, row.zone, `${row.qty} × ${row.unit}`, row.rider ?? t('admin.deliveries.unassigned'), t(statusKey(row.status))]);
+    const csv = [header, ...lines].map((line) => line.map(csvCell).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `deliveries-${date || 'schedule'}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
 
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title={t('admin.deliveries.title')} lead={t('admin.deliveries.subtitle')}>
         {canWrite ? (
-          <Button onClick={() => void markHoliday()}>{holiday ? t('admin.deliveries.clearHoliday') : t('admin.deliveries.markHoliday')}</Button>
+          <Button variant="outline" className="h-10 rounded-xl border-[#E2E9E5] bg-white" onClick={() => void markHoliday()}>
+            <Calendar className="size-4" aria-hidden="true" />
+            {holiday ? t('admin.deliveries.clearHoliday') : t('admin.deliveries.markHoliday')}
+          </Button>
         ) : null}
+        <Button variant="outline" className="h-10 rounded-xl border-[#E2E9E5] bg-white" onClick={exportRows}>
+          {t('admin.deliveries.export')}
+        </Button>
       </PageHeader>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      <div className="flex gap-3 overflow-x-auto">
         {(schedule?.days ?? []).map((day) => {
           const selected = day.date === date;
           const parts = dayParts(day.date, locale);
+          const note = dayNote(day.date, schedule, t);
+          const today = day.date === schedule?.today;
           return (
             <button
               key={day.date}
               type="button"
               onClick={() => setDate(day.date)}
-              className={`min-w-28 rounded-2xl border px-3 py-2 text-start ${selected ? 'border-[#00803A] bg-[#EAF5EE]' : 'border-[#E2E9E5] bg-white'}`}
+              className={`min-w-[8.5rem] flex-1 rounded-2xl border px-3 py-3 text-start ${selected ? 'border-[#D7EBDD] bg-[#EAF5EE]' : 'border-[#E2E9E5] bg-white'}`}
             >
-              <span className="block text-xs text-muted-foreground">
-                {parts.weekday} {parts.dayNum}
+              <span className="block text-xs text-[#4A5A52]">{parts.weekday} {parts.dayNum}</span>
+              <span className="mt-1 block text-2xl font-semibold tracking-tight text-[#0E2218]">{parts.count(day.pouches)}</span>
+              <span className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${today ? 'bg-[#0E2218] text-white' : schedule && day.date === nextDate(schedule.today) ? 'bg-[#EEF1EF] text-[#4A5A52]' : 'bg-[#E7F6EC] text-[#17803D]'}`}>
+                {note}
               </span>
-              <span className="block text-lg font-semibold">{parts.count(day.pouches)}</span>
-              <span className="block text-xs text-muted-foreground">{dayNote(day.date, schedule, t)}</span>
             </button>
           );
         })}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="flex rounded-md border p-0.5">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex rounded-xl bg-[#E8EEEA] p-1">
           {(['MORNING', 'EVENING'] as const).map((value) => (
             <button
               key={value}
               type="button"
               onClick={() => setSlot(value)}
-              className={`rounded px-3 py-1.5 text-sm ${slot === value ? 'bg-primary text-primary-foreground' : ''}`}
+              className={`rounded-lg px-4 py-1.5 text-sm ${slot === value ? 'bg-white font-medium text-[#0E2218] shadow-sm' : 'text-[#4A5A52]'}`}
             >
               {t(value === 'MORNING' ? 'admin.deliveries.morning' : 'admin.deliveries.evening')}
             </button>
           ))}
         </div>
-        <input
-          className="h-9 min-w-56 rounded-md border bg-background px-3 text-sm"
-          placeholder={t('admin.deliveries.search')}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        <select className="h-9 rounded-md border bg-background px-3 text-sm" value={zoneId} onChange={(event) => setZoneId(event.target.value)}>
-          <option value="">{t('admin.deliveries.allZones')}</option>
-          {(schedule?.zones ?? []).map((zone) => (
-            <option key={zone.id} value={zone.id}>
-              {zone.name}
-            </option>
-          ))}
-        </select>
-        <select className="h-9 rounded-md border bg-background px-3 text-sm" value={status} onChange={(event) => setStatus(event.target.value)}>
-          <option value="">{t('admin.deliveries.allStatuses')}</option>
-          {STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {t(statusKey(value))}
-            </option>
-          ))}
-        </select>
-      </div>
-      {rows.length === 0 ? <p className="text-sm text-muted-foreground">{t('admin.deliveries.empty')}</p> : null}
-      <div className={`overflow-x-auto ${panel}`}>
-        <table className="w-full text-start text-sm">
-          <thead>
-            <tr className="border-b text-muted-foreground">
-              <th className="py-2 pe-3 font-medium">{t('admin.form.name')}</th>
-              <th className="py-2 pe-3 font-medium">{t('admin.deliveries.address')}</th>
-              <th className="py-2 pe-3 font-medium">{t('admin.customers.zone')}</th>
-              <th className="py-2 pe-3 font-medium">{t('admin.customers.qty')}</th>
-              <th className="py-2 pe-3 font-medium">{t('admin.deliveries.rider')}</th>
-              <th className="py-2 font-medium">{t('admin.customers.status')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id} className="border-b">
-                <td className="py-2 pe-3">
-                  <span className="block font-medium">{row.customer}</span>
-                  <span className="text-xs text-muted-foreground">{row.phone}</span>
-                </td>
-                <td className="py-2 pe-3">{row.address}</td>
-                <td className="py-2 pe-3">{row.zone}</td>
-                <td className="py-2 pe-3">
-                  {row.qty} <span className="text-muted-foreground">{row.unit}</span>
-                </td>
-                <td className="py-2 pe-3">
-                  {canWrite && row.status === 'SCHEDULED' ? (
-                    <select
-                      className="h-8 rounded-md border bg-background px-2 text-sm"
-                      value={row.riderId ?? ''}
-                      onChange={(event) => void assign(row.id, event.target.value || null)}
-                    >
-                      <option value="">{t('admin.deliveries.unassigned')}</option>
-                      {(schedule?.riders ?? [])
-                        .filter((rider) => rider.zoneIds.includes(row.zoneId) || rider.id === row.riderId)
-                        .map((rider) => (
-                          <option key={rider.id} value={rider.id}>
-                            {rider.name}
-                          </option>
-                        ))}
-                    </select>
-                  ) : (
-                    (row.rider ?? t('admin.deliveries.unassigned'))
-                  )}
-                </td>
-                <td className="py-2">
-                  <StatusPill label={t(statusKey(row.status))} status={row.status} />
-                </td>
-              </tr>
+        <label className="relative min-w-56 flex-1">
+          <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-[#4A5A52]" aria-hidden="true" />
+          <input
+            className="h-10 w-full rounded-xl border border-[#E2E9E5] bg-white ps-9 pe-3 text-sm outline-none focus:border-[#00803A]"
+            placeholder={t('admin.deliveries.search')}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+        <label className="flex items-center gap-2 text-sm text-[#4A5A52]">
+          {t('admin.deliveries.zoneLabel')}:
+          <select className="h-10 rounded-xl border border-[#E2E9E5] bg-white px-3 text-sm text-[#0E2218]" value={zoneId} onChange={(event) => setZoneId(event.target.value)} aria-label={t('admin.deliveries.zoneLabel')}>
+            <option value="">{t('admin.deliveries.all')}</option>
+            {(schedule?.zones ?? []).map((zone) => (
+              <option key={zone.id} value={zone.id}>{zone.name}</option>
             ))}
-          </tbody>
-        </table>
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-sm text-[#4A5A52]">
+          {t('admin.deliveries.statusLabel')}:
+          <select className="h-10 rounded-xl border border-[#E2E9E5] bg-white px-3 text-sm text-[#0E2218]" value={status} onChange={(event) => setStatus(event.target.value)} aria-label={t('admin.deliveries.statusLabel')}>
+            <option value="">{t('admin.deliveries.all')}</option>
+            {STATUSES.map((value) => (
+              <option key={value} value={value}>{t(statusKey(value))}</option>
+            ))}
+          </select>
+        </label>
       </div>
+      <section className={panel}>
+        <h2 className="text-base font-semibold text-[#0E2218]">{heading}</h2>
+        {rows.length === 0 ? <p className="mt-4 text-sm text-[#4A5A52]">{t('admin.deliveries.empty')}</p> : null}
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="text-[#4A5A52]">
+                <th className="py-3 pe-3 font-medium">{t('admin.form.name')}</th>
+                <th className="py-3 pe-3 font-medium">{t('admin.deliveries.address')}</th>
+                <th className="py-3 pe-3 font-medium">{t('admin.customers.zone')}</th>
+                <th className="py-3 pe-3 font-medium">{t('admin.deliveries.qty')}</th>
+                <th className="py-3 pe-3 font-medium">{t('admin.deliveries.rider')}</th>
+                <th className="py-3 font-medium">{t('admin.customers.status')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.id} className="border-t border-[#EEF2F0]">
+                  <td className="py-3.5 pe-3 font-medium text-[#0E2218]">{row.customer}</td>
+                  <td className="py-3.5 pe-3 text-[#4A5A52]">{row.address}</td>
+                  <td className="py-3.5 pe-3">{row.zone}</td>
+                  <td className="py-3.5 pe-3">{row.qty} × {row.unit}</td>
+                  <td className="py-3.5 pe-3">
+                    {canWrite && row.status === 'SCHEDULED' ? (
+                      <select
+                        className="h-8 max-w-40 bg-transparent text-sm outline-none"
+                        value={row.riderId ?? ''}
+                        onChange={(event) => void assign(row.id, event.target.value || null)}
+                        aria-label={t('admin.deliveries.rider')}
+                      >
+                        <option value="">{t('admin.deliveries.unassigned')}</option>
+                        {(schedule?.riders ?? [])
+                          .filter((rider) => rider.zoneIds.includes(row.zoneId) || rider.id === row.riderId)
+                          .map((rider) => (
+                            <option key={rider.id} value={rider.id}>{rider.name}</option>
+                          ))}
+                      </select>
+                    ) : (
+                      (row.rider ?? '—')
+                    )}
+                  </td>
+                  <td className="py-3.5">
+                    <StatusPill label={t(statusKey(row.status))} status={row.status} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 }
 
 function StatusPill({ label, status }: { label: string; status: string }) {
   const tone =
-    status === 'DELIVERED'
-      ? 'bg-emerald-100 text-emerald-800'
+    status === 'DELIVERED' || status === 'SCHEDULED'
+      ? 'bg-[#E7F6EC] text-[#17803D]'
       : status === 'FAILED' || status === 'MISSED'
-        ? 'bg-red-100 text-red-800'
+        ? 'bg-[#FDECEC] text-[#DC2626]'
         : status === 'OUT'
-          ? 'bg-amber-100 text-amber-900'
-          : 'bg-sky-100 text-sky-800';
-  return <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${tone}`}>{label}</span>;
+          ? 'bg-[#FEF4D8] text-[#B45309]'
+          : 'bg-[#EEF2FF] text-[#4F46E5]';
+  return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${tone}`}>{label}</span>;
 }
 
 function dayNote(date: string, schedule: Schedule | null, translate: (key: MessageKey) => string): string {
@@ -253,7 +281,33 @@ function dayNote(date: string, schedule: Schedule | null, translate: (key: Messa
   if (date === schedule?.today) {
     return translate('admin.deliveries.today');
   }
-  return '\u00a0';
+  if (schedule && date === nextDate(schedule.today)) {
+    return translate('admin.deliveries.locked');
+  }
+  return translate('admin.deliveries.open');
+}
+
+function nextDate(iso: string): string {
+  const date = new Date(`${iso}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
+function longDate(iso: string, locale: 'en' | 'ur'): string {
+  const date = new Date(`${iso}T00:00:00.000Z`);
+  return new Intl.DateTimeFormat(locale === 'ur' ? 'ur-PK' : 'en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(date);
+}
+
+function csvCell(value: string): string {
+  if (/[",\n]/.test(value)) {
+    return `"${value.replaceAll('"', '""')}"`;
+  }
+  return value;
 }
 
 function statusKey(status: string): MessageKey {

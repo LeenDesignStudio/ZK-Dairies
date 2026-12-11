@@ -1,5 +1,6 @@
 'use client';
 
+import { Lock } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
@@ -37,12 +38,22 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="grid min-h-screen lg:grid-cols-2">
-      <form className="flex flex-col justify-center bg-[#F6F8F7] px-8 py-12 sm:px-16" onSubmit={(event) => void onSubmit(event)}>
+    <main className="grid min-h-screen bg-white lg:grid-cols-2">
+      <section className="hidden flex-col justify-between bg-[#0A4026] px-12 py-16 text-white lg:flex">
+        <div className="flex items-center gap-3">
+          <span className="flex size-12 items-center justify-center rounded-xl bg-[#00803A] text-sm font-bold">ZK</span>
+          <span className="text-xl font-semibold">{t('admin.eyebrow')}</span>
+        </div>
+        <div>
+          <p className="max-w-md text-4xl font-semibold leading-tight tracking-tight">{t('admin.login.headline')}</p>
+          <p className="mt-4 max-w-sm text-sm text-white/70">{t('admin.login.headlineLead')}</p>
+        </div>
+      </section>
+      <form className="flex flex-col justify-center bg-white px-8 py-12 sm:px-16" onSubmit={(event) => void onSubmit(event)}>
         <div className="mx-auto w-full max-w-md">
           <div className="mb-8 flex justify-end">
             <select
-              className="h-8 rounded-md border px-2 text-xs"
+              className="h-8 rounded-md border border-[#E2E9E5] px-2 text-xs"
               value={locale}
               aria-label={t('admin.language')}
               onChange={(event) => setLocale(event.target.value === 'ur' ? 'ur' : 'en')}
@@ -67,14 +78,17 @@ export default function LoginPage() {
           </label>
           <label className="mt-4 flex flex-col gap-2 text-sm font-medium">
             {t('admin.login.password')}
-            <input
-              className={fieldClass}
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-            />
+            <span className="relative">
+              <input
+                className={`${fieldClass} w-full pe-10`}
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+              />
+              <Lock className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-[#4A5A52]" aria-hidden="true" />
+            </span>
           </label>
           <div className="mt-4 flex items-center justify-between text-sm">
             <label className="flex items-center gap-2 text-[#4A5A52]">
@@ -105,13 +119,6 @@ export default function LoginPage() {
           </div>
         </div>
       </form>
-      <section className="hidden flex-col justify-between bg-[#0A4026] px-12 py-16 text-white lg:flex">
-        <div className="flex items-center gap-3">
-          <span className="flex size-12 items-center justify-center rounded-xl bg-[#00803A] text-sm font-bold">ZK</span>
-          <span className="text-xl font-semibold">{t('admin.eyebrow')}</span>
-        </div>
-        <p className="max-w-sm text-lg text-white/80">{t('admin.subtitle')}</p>
-      </section>
     </main>
   );
 }

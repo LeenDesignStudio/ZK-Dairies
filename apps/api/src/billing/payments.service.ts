@@ -6,7 +6,7 @@ import type { StorageProvider } from '../providers/types.js';
 import { STORAGE } from '../providers/tokens.js';
 import { NotifyService } from '../notify/notify.service.js';
 import { WhatsAppOutbound } from '../whatsapp/outbound.js';
-import { allocate, dueReminderOffsets, reminderDayList, statementDue, weekStart } from './payments.js';
+import { allocate, allocationTargets, dueReminderOffsets, reminderDayList, statementDue, weekStart } from './payments.js';
 
 const REMINDER = 'payment_reminder';
 const STATEMENT = 'weekly_statement';
@@ -21,10 +21,22 @@ export type RecordPayment = {
   reference?: string;
   proofBase64?: string;
   contentType?: string;
+  invoiceId?: string;
 };
 
 export type MoneySummary = {
-  payments: { id: string; name: string; method: string; amount: number; status: string; rider: string }[];
+  payments: {
+    id: string;
+    name: string;
+    method: string;
+    amount: number;
+    status: string;
+    rider: string;
+    reference: string;
+    at: string;
+    proof: boolean;
+    invoiceId: string | null;
+  }[];
   collections: { id: string; rider: string; date: string; amount: number }[];
   riders: { id: string; name: string }[];
 };
@@ -64,6 +76,10 @@ export class PaymentsService {
         amount: payment.amount,
         status: payment.status,
         rider: payment.cashCollection?.rider.name ?? '',
+        reference: payment.reference ?? '',
+        at: payment.createdAt.toISOString(),
+        proof: payment.proofFileId !== null,
+        invoiceId: payment.invoiceId,
       })),
       collections: collections.map((collection) => ({
         id: collection.id,
@@ -102,7 +118,11 @@ export class PaymentsService {
       id: invoice.id,
       remaining: invoice.total - paid.filter((payment) => payment.invoiceId === invoice.id).reduce((sum, payment) => sum + payment.amount, 0),
     }));
-    const allocation = allocate(input.amount, remaining);
+    const targets = allocationTargets(remaining, input.invoiceId);
+    if (!targets) {
+      throw new BadRequestException('invoiceId: unknown');
+    }
+    const allocation = allocate(input.amount, targets);
     const slices = [
       ...allocation.slices,
       ...(allocation.unallocated > 0 ? [{ invoiceId: null, amount: allocation.unallocated }] : []),

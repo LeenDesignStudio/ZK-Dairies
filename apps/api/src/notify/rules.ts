@@ -2,7 +2,7 @@ import { Prisma } from '@zk/db';
 
 export const QUIET_START = '21:00';
 export const QUIET_END = '08:00';
-export const AUDIENCE_CAP = 500;
+export const SEND_BATCH = 100;
 
 export type Channel = 'PUSH' | 'SMS' | 'WHATSAPP';
 

@@ -1,5 +1,6 @@
 import type { Locale } from '@zk/i18n';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { I18nManager } from 'react-native';
 import { deviceStore } from './store';
 
 const KEY = 'zk.rider.locale';
@@ -17,6 +18,13 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
         }
       });
   }, []);
+  useEffect(() => {
+    const rtl = locale === 'ur';
+    I18nManager.allowRTL(true);
+    if (I18nManager.isRTL !== rtl) {
+      I18nManager.forceRTL(rtl);
+    }
+  }, [locale]);
   const toggle = () => {
     const next: Locale = locale === 'en' ? 'ur' : 'en';
     setLocale(next);

@@ -21,7 +21,7 @@ export type Stop = { id: string; date: string; slot: string; qty: number; status
 export type StopDetail = Stop & {
   proof: { type: string; url: string | null } | null;
   rating: { stars: number; comment: string } | null;
-  rider: { name: string; seenAt: string; lat: string; lng: string } | null;
+  rider: { name: string; seenAt: string; lat: string; lng: string; etaSeconds: number | null } | null;
 };
 export type Bill = { id: string; from: string; to: string; total: number; status: string; kind: string };
 export type Chat = {
@@ -197,7 +197,7 @@ export async function loadStop(token: string, id: string): Promise<StopDetail> {
     proof: proof ? { type: str(proof, 'type'), url: typeof proof.url === 'string' ? proof.url : null } : null,
     rating: rating ? { stars: int(rating, 'stars'), comment: str(rating, 'comment') } : null,
     rider: rider
-      ? { name: str(rider, 'name'), seenAt: str(rider, 'seenAt'), lat: str(rider, 'lat'), lng: str(rider, 'lng') }
+      ? { name: str(rider, 'name'), seenAt: str(rider, 'seenAt'), lat: str(rider, 'lat'), lng: str(rider, 'lng'), etaSeconds: typeof rider.etaSeconds === 'number' ? rider.etaSeconds : null }
       : null,
   };
 }

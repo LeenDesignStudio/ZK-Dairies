@@ -63,6 +63,7 @@ const envSchema = z.object({
   WHATSAPP_FLOW_PRIVATE_KEY: optionalText,
   SMS_PROVIDER: z.enum(['fake', 'gateway']).default('fake'),
   MAPS_PROVIDER: z.enum(['fake', 'google']).default('fake'),
+  MAPS_API_KEY: optionalText,
   STORAGE_PROVIDER: z.enum(['fake', 's3']).default('fake'),
   PUSH_PROVIDER: z.enum(['fake', 'gateway']).default('fake'),
   PAYMENTS_PROVIDER: z.enum(['fake', 'live']).default('fake'),

@@ -325,6 +325,17 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - The customers screen was checked in the browser while signed in as Super Admin. The sidebar and the Check file button are green. Download books is on that page, and the phones still show as normal numbers. The export came back with 30 customers, amounts marked as paisa, and no password or token fields. Reports opened on the same green sidebar.
 - Store screenshots for the customer app (English and Urdu) and the rider app (English) are in `docs/store/screenshots/`. They come from the browser preview. Local `ADMIN_ORIGIN` includes the customer and rider web ports so those previews can call the API.
 
+## Follow-up: billing, maps, payouts, campaigns
+
+- Weekly billing reads `Customer.billing_mode`. `INVOICE` customers still get a payable weekly invoice, and a stop already charged on the wallet is left off that invoice. `WALLET` customers get a ledger statement for the week and no payable invoice. New app accounts start as `WALLET`. Existing rows stay `INVOICE` until billing staff switch them on the billing screen.
+- Live tracking asks the maps adapter for an ETA and shows the rider on street tiles, refreshing every 45 seconds. The operations map lists only riders whose shift is still open.
+- Zone corners are placed on that same street map. Route order still uses the maps adapter when it returns a complete stop list, and nearest-neighbour when it does not.
+- Pay-later pause is the credit limit, not zero. Auto top-up adds the reminder to the low-balance alert.
+- A rider has a per-delivery rate in paisa. A period statement counts delivered stops. Marking it paid is a staff write, so it is audited. Roles lists staff by team and branch.
+- Customer and rider screens use the green brand and switch English and Urdu, including right-to-left Urdu.
+- Campaigns no longer stop at 500 customers. Matching customers are queued in batches of 100, and each send run delivers one batch.
+- `docs/DESIGN_QA.md` lists the screens. There is no Figma file in this repo, so a pixel-by-pixel check against a design file could not be done.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -472,3 +483,4 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - The review code is set only on the review server, in `REVIEWER_CUSTOMER_PHONE`, `REVIEWER_CUSTOMER_CODE`, `REVIEWER_RIDER_PHONE`, and `REVIEWER_RIDER_CODE`. Both values are required, or the sign-in stays off. Remove them after the review. The demo customer is +923001110001 and the demo rider is +923009990001.
 - The Phase 2 go-live date is not set. That date is the start of the Phase 2 monthly plan, and it is recorded when the client confirms it. Zones stay off until that area goes live. Turn a zone on from Zones.
 - On Node 22.11, argon2 crashes, so `pnpm test` fails in the auth and customer-app test workers. Node 22.23 runs the full suite.
+- Google route order, road ETA, and Google map tiles need `MAPS_API_KEY` and `MAPS_PROVIDER=google`. Without that key the local adapter uses a straight-line ETA and OpenStreetMap tiles. There is no Figma file in the repo, so `docs/DESIGN_QA.md` could not be checked against one.

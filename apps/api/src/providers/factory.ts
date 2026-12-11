@@ -44,10 +44,10 @@ export function createProviders(
     | 'EASYPAISA_INQUIRY_URL'
     | 'CARD_MERCHANT_ID'
     | 'CARD_INTEGRITY_SALT'
-    | 'CARD_CHECKOUT_URL'
-    | 'CARD_INQUIRY_URL'
+  | 'CARD_CHECKOUT_URL'
+  | 'CARD_INQUIRY_URL'
   > &
-    Partial<Pick<Env, 'WHATSAPP_ACCESS_TOKEN' | 'WHATSAPP_PHONE_NUMBER_ID' | 'WHATSAPP_GRAPH_VERSION'>>,
+    Partial<Pick<Env, 'WHATSAPP_ACCESS_TOKEN' | 'WHATSAPP_PHONE_NUMBER_ID' | 'WHATSAPP_GRAPH_VERSION' | 'MAPS_API_KEY'>>,
 ): ProviderSet {
   const whatsapp =
     env.WHATSAPP_PROVIDER === 'meta'
@@ -58,7 +58,7 @@ export function createProviders(
         })
       : new FakeWhatsAppProvider();
   const sms = env.SMS_PROVIDER === 'gateway' ? new GatewaySmsProvider() : new FakeSmsProvider();
-  const maps = env.MAPS_PROVIDER === 'google' ? new GoogleMapsProvider() : new FakeMapsProvider();
+  const maps = env.MAPS_PROVIDER === 'google' ? new GoogleMapsProvider(env.MAPS_API_KEY) : new FakeMapsProvider();
   const storage = env.STORAGE_PROVIDER === 's3' ? new S3StorageProvider() : new FakeStorageProvider();
   const push = env.PUSH_PROVIDER === 'gateway' ? new GatewayPushProvider() : new FakePushProvider();
   const mask = env.MASK_PROVIDER === 'live' ? new LiveMaskProvider() : new FakeMaskProvider();

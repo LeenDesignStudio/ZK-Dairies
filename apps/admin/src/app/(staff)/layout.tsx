@@ -27,8 +27,25 @@ import type { ReactNode } from 'react';
 import { useLocale } from '@/lib/locale';
 import { useSession } from '@/lib/session';
 
-const mainOrder = ['/', '/dispatch', '/deliveries', '/map', '/riders', '/zones', '/customers', '/segments', '/campaigns', '/support', '/billing', '/wallet', '/promotions', '/reconciliation', '/inventory', '/products', '/reports'] as const;
-const settingsOrder = ['/users', '/security', '/roles', '/templates', '/audit', '/design'] as const;
+const mainOrder = ['/', '/dispatch', '/deliveries', '/customers', '/support', '/billing', '/reconciliation', '/inventory', '/reports'] as const;
+const phaseOrder = ['/wallet', '/map', '/promotions', '/campaigns'] as const;
+const settingsOrder = ['/zones', '/products', '/templates', '/users', '/roles', '/security', '/audit', '/design'] as const;
+
+function settingsLabel(href: string, fallback: MessageKey): MessageKey {
+  if (href === '/zones') {
+    return 'admin.settings.tab.zones';
+  }
+  if (href === '/products') {
+    return 'admin.settings.tab.products';
+  }
+  if (href === '/templates') {
+    return 'admin.settings.tab.templates';
+  }
+  if (href === '/users') {
+    return 'admin.settings.tab.users';
+  }
+  return fallback;
+}
 
 const icons: Record<string, LucideIcon> = {
   '/': House,
@@ -84,10 +101,15 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
     const item = allowed.get(href);
     return item ? [item] : [];
   });
+  const phase = phaseOrder.flatMap((href) => {
+    const item = allowed.get(href);
+    return item ? [item] : [];
+  });
   const settings = settingsOrder.flatMap((href) => {
     const item = allowed.get(href);
     return item ? [item] : [];
   });
+  const settingsActive = settingsOrder.some((href) => selected(pathname, href));
   const initials = session.user.name
     .split(' ')
     .slice(0, 2)
@@ -102,12 +124,16 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-[#F6F8F7]">
-      <aside className="sticky top-0 flex h-screen w-64 shrink-0 flex-col bg-[#0A4026] text-white">
+      <aside className="sticky top-0 flex h-screen w-64 shrink-0 flex-col overflow-hidden bg-[#0A4026] text-white">
         <div className="flex items-center gap-2 px-5 py-5">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-[#00803A] text-xs font-bold">ZK</span>
+          <span className="flex size-8 items-center justify-center rounded-lg bg-white text-[#00803A]">
+            <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true">
+              <path fill="currentColor" d="M12 2.5c1.8 3.6 6.5 5.6 6.5 10.2a6.5 6.5 0 1 1-13 0C5.5 8.1 10.2 6.1 12 2.5z" />
+            </svg>
+          </span>
           <span className="text-sm font-semibold tracking-tight">ZK Premier</span>
         </div>
-        <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3">
+        <nav className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3">
           {main.map((item) => {
             const Icon = icons[item.href] ?? House;
             const on = selected(pathname, item.href);
@@ -124,27 +150,34 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
             );
           })}
           {settings.length > 0 ? (
-            <div className="mt-4">
-              <p className="px-3 pb-1 text-[11px] font-medium tracking-wide text-white/40 uppercase">{t('admin.nav.settings')}</p>
-              {settings.map((item) => {
-                const Icon = icons[item.href] ?? Settings;
-                const label = item.key in messages.en ? t(item.key as MessageKey) : item.key;
-                const on = selected(pathname, item.href);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${on ? 'bg-[#00803A] font-medium text-white' : 'text-white/75 hover:bg-white/10'}`}
-                  >
-                    <Icon className="size-4" />
-                    {label}
-                  </Link>
-                );
-              })}
-            </div>
+            <Link
+              href={settings[0]?.href ?? '/zones'}
+              className={`mt-1 flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${settingsActive ? 'bg-[#00803A] font-medium text-white' : 'text-white/75 hover:bg-white/10'}`}
+            >
+              <Settings className="size-4" />
+              {t('admin.nav.settings')}
+            </Link>
           ) : null}
+          {phase.length > 0 ? (
+            <p className="px-3 pb-1 pt-5 text-[11px] font-semibold tracking-wide text-white/40 uppercase">{t('admin.nav.phase2')}</p>
+          ) : null}
+          {phase.map((item) => {
+            const Icon = icons[item.href] ?? House;
+            const on = selected(pathname, item.href);
+            const label = item.key in messages.en ? t(item.key as MessageKey) : item.key;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${on ? 'bg-[#00803A] font-medium text-white' : 'text-white/75 hover:bg-white/10'}`}
+              >
+                <Icon className="size-4" />
+                {label}
+              </Link>
+            );
+          })}
         </nav>
-        <div className="border-t border-white/10 p-4">
+        <div className="relative z-10 shrink-0 border-t border-white/10 bg-[#0A4026] p-4">
           <div className="flex items-center gap-3">
             <span className="flex size-9 items-center justify-center rounded-full bg-white/15 text-xs font-semibold">{initials}</span>
             <span className="min-w-0">
@@ -163,7 +196,30 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </aside>
-      <div className="min-w-0 flex-1 p-8">{children}</div>
+      <div className="relative min-w-0 flex-1 p-8">
+        {settingsActive ? (
+          <div className="mb-6">
+            <h1 className="text-3xl font-semibold tracking-tight text-[#0E2218]">{t('admin.nav.settings')}</h1>
+            <p className="mt-1 text-sm text-[#4A5A52]">{t('admin.settings.lead')}</p>
+            <div className="mt-4 flex gap-6 overflow-x-auto border-b border-[#E2E9E5]">
+              {settings.map((item) => {
+                const on = selected(pathname, item.href);
+                const label = settingsLabel(item.href, item.key as MessageKey);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`-mb-px shrink-0 border-b-2 pb-3 text-sm ${on ? 'border-[#00803A] font-medium text-[#0E2218]' : 'border-transparent text-[#4A5A52]'}`}
+                  >
+                    {t(label)}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+        {children}
+      </div>
     </div>
   );
 }

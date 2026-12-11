@@ -29,6 +29,7 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | POST | /billing/adjustments/:id/approve | Staff sign-in, billing.write |
 | POST | /billing/credit-notes | Staff sign-in, billing.write |
 | GET | /billing/invoices/:id/pdf | Staff sign-in, billing.read |
+| POST | /billing/mode | Staff sign-in, billing.write |
 | POST | /billing/payments | Staff sign-in, billing.write |
 | POST | /billing/reminders | Staff sign-in, billing.write |
 | POST | /billing/run | Staff sign-in, billing.write |
@@ -68,6 +69,7 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | POST | /me/family | Open gate |
 | DELETE | /me/family/:id | Open gate |
 | GET | /me/invoices | Open gate |
+| GET | /me/map-tiles/:z/:x/:y | Open gate |
 | PATCH | /me/notify | Open gate |
 | GET | /me/orders | Open gate |
 | POST | /me/orders | Open gate |
@@ -94,6 +96,10 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | POST | /notify/run | Staff sign-in, support.write |
 | POST | /ops/approvals/:id | Staff sign-in, billing.write |
 | GET | /ops/live | Staff sign-in, deliveries.read |
+| GET | /ops/map | Staff sign-in, deliveries.read |
+| GET | /ops/map-tiles/:z/:x/:y | Staff sign-in, deliveries.read |
+| POST | /ops/payouts | Staff sign-in, deliveries.write |
+| POST | /ops/payouts/:id/paid | Staff sign-in, billing.write |
 | GET | /ops/products | Staff sign-in, inventory.read |
 | POST | /ops/products | Staff sign-in, inventory.write |
 | PATCH | /ops/products/:id | Staff sign-in, inventory.write |
@@ -102,6 +108,7 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | GET | /ops/riders | Staff sign-in, deliveries.read |
 | POST | /ops/riders | Staff sign-in, deliveries.write |
 | GET | /ops/riders/:id | Staff sign-in, deliveries.read |
+| POST | /ops/riders/:id/rate | Staff sign-in, deliveries.write |
 | GET | /ops/segments | Staff sign-in, support.read |
 | POST | /ops/segments | Staff sign-in, support.write |
 | POST | /ops/settlements | Staff sign-in, billing.write |

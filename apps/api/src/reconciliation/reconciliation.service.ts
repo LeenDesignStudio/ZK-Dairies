@@ -10,6 +10,7 @@ export type RiderRecon = {
   id: string | null;
   riderId: string;
   name: string;
+  zone: string;
   expected: number;
   collected: number;
   handed: number;
@@ -21,7 +22,7 @@ export type RiderRecon = {
 
 export type DayRecon = {
   date: string;
-  stock: { loaded: number; delivered: number; returned: number; gap: number };
+  stock: { loaded: number; delivered: number; returned: number; damaged: number; gap: number };
   riders: RiderRecon[];
 };
 
@@ -36,7 +37,11 @@ export class ReconciliationService {
   async day(date: string): Promise<DayRecon> {
     const when = asDate(date);
     const [riders, deliveries, collections, rows, movements] = await Promise.all([
-      this.prisma.rider.findMany({ where: { active: true }, orderBy: { name: 'asc' } }),
+      this.prisma.rider.findMany({
+        where: { active: true },
+        orderBy: { name: 'asc' },
+        include: { zones: { select: { name: true }, orderBy: { name: 'asc' } } },
+      }),
       this.prisma.delivery.findMany({
         where: { date: when, status: 'DELIVERED' },
         include: {
@@ -50,14 +55,15 @@ export class ReconciliationService {
       }),
       this.prisma.cashCollection.findMany({ where: { date: when } }),
       this.prisma.reconciliationDay.findMany({ where: { date: when } }),
-      this.prisma.stockMovement.findMany({ where: { date: when, type: { in: ['OUT_TO_ROUTE', 'RETURN'] } } }),
+      this.prisma.stockMovement.findMany({ where: { date: when, type: { in: ['OUT_TO_ROUTE', 'RETURN', 'WASTE'] } } }),
     ]);
     const loaded = movements.filter((row) => row.type === 'OUT_TO_ROUTE').reduce((sum, row) => sum + row.qty, 0);
     const returned = movements.filter((row) => row.type === 'RETURN').reduce((sum, row) => sum + row.qty, 0);
+    const damaged = movements.filter((row) => row.type === 'WASTE').reduce((sum, row) => sum + row.qty, 0);
     const delivered = deliveries.reduce((sum, row) => sum + row.qty, 0);
     return {
       date,
-      stock: { loaded, delivered, returned, gap: stockGap(loaded, delivered, returned) },
+      stock: { loaded, delivered, returned, damaged, gap: stockGap(loaded, delivered, returned) },
       riders: riders.map((rider) => {
         const expected = deliveries
           .filter((row) => row.riderId === rider.id && paysCash(row.subscription.customer.payments.map((payment) => payment.method)))
@@ -69,6 +75,7 @@ export class ReconciliationService {
           id: saved?.id ?? null,
           riderId: rider.id,
           name: rider.name,
+          zone: rider.zones.map((zone) => zone.name).join(' · '),
           expected,
           collected,
           handed,
@@ -128,6 +135,7 @@ export class ReconciliationService {
       id: saved.id,
       riderId: rider.id,
       name: rider.name,
+      zone: line?.zone ?? '',
       expected,
       collected,
       handed: input.handed,
@@ -175,6 +183,7 @@ export class ReconciliationService {
       id: saved.id,
       riderId: row.riderId,
       name: row.rider.name,
+      zone: line?.zone ?? '',
       expected,
       collected,
       handed: input.handed,

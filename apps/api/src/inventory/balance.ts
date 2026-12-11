@@ -102,3 +102,16 @@ export function batchesNearExpiry(
 export function temperatureAlert(reading: number, min: number, max: number): boolean {
   return reading < min || reading > max;
 }
+
+/** Monday of the calendar week that contains `iso`, as a date string. */
+export function mondayOf(iso: string): string {
+  const date = new Date(`${iso}T00:00:00.000Z`);
+  const day = date.getUTCDay();
+  const back = day === 0 ? 6 : day - 1;
+  date.setUTCDate(date.getUTCDate() - back);
+  return date.toISOString().slice(0, 10);
+}
+
+export function qtyBetween(rows: readonly { type: StockKind; qty: number; date: string }[], type: StockKind, from: string, to: string): number {
+  return rows.reduce((sum, row) => (row.type === type && row.qty > 0 && row.date >= from && row.date <= to ? sum + row.qty : sum), 0);
+}

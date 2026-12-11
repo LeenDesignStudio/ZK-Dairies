@@ -12,6 +12,7 @@ import type {
   WhatsAppTemplate,
   WhatsAppText,
 } from './types.js';
+import { etaFromPoints } from './travel.js';
 
 export type StoredWhatsApp = { id: string } & WhatsAppOutbound;
 
@@ -63,6 +64,8 @@ export class FakeMapsProvider implements MapsProvider {
   readonly name = 'fake';
   readonly queries: string[] = [];
 
+  constructor(private readonly fetchImpl: typeof fetch = fetch) {}
+
   async geocode(address: string): Promise<{ lat: string; lng: string; formatted: string }> {
     this.queries.push(address);
     console.info(`[maps] geocode ${address}`);
@@ -71,6 +74,24 @@ export class FakeMapsProvider implements MapsProvider {
 
   async optimiseRoute(): Promise<string[] | null> {
     return null;
+  }
+
+  async eta(input: { origin: { lat: string; lng: string }; destination: { lat: string; lng: string } }) {
+    return etaFromPoints(input.origin, input.destination);
+  }
+
+  attribution(): string {
+    return 'OpenStreetMap';
+  }
+
+  async tile(z: number, x: number, y: number): Promise<{ body: Uint8Array; contentType: string }> {
+    const response = await this.fetchImpl(`https://tile.openstreetmap.org/${z}/${x}/${y}.png`, {
+      headers: { 'User-Agent': 'ZKPremier/1.0 (local map)' },
+    });
+    if (!response.ok) {
+      throw new Error('not configured');
+    }
+    return { body: new Uint8Array(await response.arrayBuffer()), contentType: response.headers.get('content-type') ?? 'image/png' };
   }
 }
 

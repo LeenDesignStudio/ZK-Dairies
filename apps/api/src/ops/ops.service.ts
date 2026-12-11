@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@zk/db';
 import { businessDateIso } from '@zk/shared';
@@ -15,6 +16,9 @@ import { asDay } from '../me/rules.js';
 import { parseBody } from '../parse.js';
 import { refundReview } from '../privacy/rules.js';
 import { WalletService } from '../wallet/wallet.service.js';
+import { MAPS } from '../providers/tokens.js';
+import type { MapsProvider } from '../providers/types.js';
+import { canMarkPaid, payoutAmount } from './payout.js';
 import { canDecide, matchSettlement, parseSettlement, polygonFromPoints } from './rules.js';
 
 const reasonSchema = z.string().trim().min(1).max(200);
@@ -55,6 +59,31 @@ const stockSchema = z.object({
   expiry: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
 
+type CatalogProduct = { id: string; name: string; unit: string; price: number; active: boolean; addon: boolean; onHand: number };
+type CatalogRules = { changeCutoff: string; weekday: number; hour: number; reminderDays: number[] };
+
+function clockSetting(value: unknown, fallback: string): string {
+  return typeof value === 'string' && /^\d{2}:\d{2}$/.test(value) ? value : fallback;
+}
+
+function hourSetting(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 23 ? value : fallback;
+}
+
+function weekdaySetting(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 6 ? value : 1;
+}
+
+function reminderDaysSetting(value: unknown): number[] {
+  const fallback = [2, 5, 7];
+  if (!Array.isArray(value)) {
+    return fallback;
+  }
+  const days = value.filter((item): item is number => typeof item === 'number' && Number.isInteger(item) && item >= 0 && item <= 60);
+  const unique = [...new Set(days)].sort((left, right) => left - right);
+  return unique.length > 0 ? unique : fallback;
+}
+
 const zoneSchema = z.object({
   name: z.string().trim().min(1).max(80),
   slots: slotsSchema,
@@ -80,6 +109,7 @@ export class OpsService {
     @Inject(PrismaClient) private readonly prisma: PrismaClient,
     @Inject(WalletService) private readonly wallets: WalletService,
     @Inject(InventoryService) private readonly inventory: InventoryService,
+    @Optional() @Inject(MAPS) private readonly maps?: MapsProvider,
   ) {}
 
   async searchWallets(query: string): Promise<{ id: string; customerId: string; name: string; phone: string; balance: number; status: string }[]> {
@@ -248,10 +278,13 @@ export class OpsService {
     return { errors: parsed.errors, hits: matchSettlement(parsed.lines, topups) };
   }
 
-  async products() {
-    const [products, movements] = await Promise.all([
+  async products(): Promise<{ products: CatalogProduct[]; rules: CatalogRules }> {
+    const [products, movements, settings] = await Promise.all([
       this.prisma.product.findMany({ orderBy: { name: 'asc' } }),
       this.prisma.stockMovement.findMany({ include: { product: true } }),
+      this.prisma.setting.findMany({
+        where: { key: { in: ['cutoff.changes', 'billing.weekday', 'billing.hour', 'billing.reminderDays'] } },
+      }),
     ]);
     const totals = stockOnHand(
       movements.flatMap((row) => {
@@ -263,15 +296,24 @@ export class OpsService {
       businessDateIso(new Date()),
     );
     const onHand = new Map(totals.map((row) => [row.productId, row.onHand]));
-    return products.map((product) => ({
-      id: product.id,
-      name: product.name,
-      unit: product.unit,
-      price: product.price,
-      active: product.active,
-      addon: product.addon,
-      onHand: onHand.get(product.id) ?? 0,
-    }));
+    const setting = (key: string) => settings.find((row) => row.key === key)?.value;
+    return {
+      products: products.map((product) => ({
+        id: product.id,
+        name: product.name,
+        unit: product.unit,
+        price: product.price,
+        active: product.active,
+        addon: product.addon,
+        onHand: onHand.get(product.id) ?? 0,
+      })),
+      rules: {
+        changeCutoff: clockSetting(setting('cutoff.changes'), '21:00'),
+        weekday: weekdaySetting(setting('billing.weekday')),
+        hour: hourSetting(setting('billing.hour'), 6),
+        reminderDays: reminderDaysSetting(setting('billing.reminderDays')),
+      },
+    };
   }
 
   async saveProduct(body: unknown): Promise<{ id: string }> {
@@ -301,8 +343,11 @@ export class OpsService {
     });
   }
 
-  async zones(): Promise<{ id: string; name: string; active: boolean; slots: string[]; minBalance: number; polygon: unknown }[]> {
-    const rows = await this.prisma.zone.findMany({ orderBy: { name: 'asc' } });
+  async zones(): Promise<{ id: string; name: string; active: boolean; slots: string[]; minBalance: number; polygon: unknown; riders: number; customers: number }[]> {
+    const rows = await this.prisma.zone.findMany({
+      orderBy: { name: 'asc' },
+      include: { _count: { select: { riders: true } }, addresses: { select: { customerId: true } } },
+    });
     return rows.map((zone) => ({
       id: zone.id,
       name: zone.name,
@@ -310,6 +355,8 @@ export class OpsService {
       slots: zone.slots,
       minBalance: zone.minBalance,
       polygon: zone.polygon,
+      riders: zone._count.riders,
+      customers: new Set(zone.addresses.map((address) => address.customerId)).size,
     }));
   }
 
@@ -370,7 +417,7 @@ export class OpsService {
   async live() {
     const today = asDay(businessDateIso(new Date()));
     const riders = await this.prisma.rider.findMany({
-      where: { active: true },
+      where: { active: true, shifts: { some: { endedAt: null } } },
       include: {
         locations: { orderBy: { recordedAt: 'desc' }, take: 1 },
         deliveries: { where: { date: today }, select: { status: true } },
@@ -390,6 +437,69 @@ export class OpsService {
         open: rider.deliveries.filter((row) => row.status === 'OUT' || row.status === 'SCHEDULED').length,
       };
     });
+  }
+
+  mapInfo(): { attribution: string } {
+    return { attribution: this.maps?.attribution() ?? 'OpenStreetMap' };
+  }
+
+  async mapTile(z: number, x: number, y: number): Promise<{ body: Uint8Array; contentType: string }> {
+    if (!this.maps || !tileIndex(z, x, y)) {
+      throw new NotFoundException('Not found');
+    }
+    try {
+      return await this.maps.tile(z, x, y);
+    } catch (error) {
+      if (error instanceof Error && error.message === 'not configured') {
+        throw new NotFoundException('Not found');
+      }
+      throw error;
+    }
+  }
+
+  async setRate(id: string, ratePaisa: number): Promise<{ id: string; ratePaisa: number }> {
+    const rider = await this.prisma.rider.findUnique({ where: { id } });
+    if (!rider) {
+      throw new NotFoundException('Not found');
+    }
+    await this.prisma.rider.update({ where: { id }, data: { payoutRatePaisa: ratePaisa } });
+    return { id, ratePaisa };
+  }
+
+  async openPayout(riderId: string, from: string, to: string): Promise<{ id: string; amount: number; deliveries: number }> {
+    const rider = await this.prisma.rider.findUnique({ where: { id: riderId } });
+    if (!rider) {
+      throw new NotFoundException('Not found');
+    }
+    const deliveries = await this.prisma.delivery.count({
+      where: { riderId, status: 'DELIVERED', date: { gte: asDay(from), lte: asDay(to) } },
+    });
+    const amount = payoutAmount(deliveries, rider.payoutRatePaisa);
+    if (amount === null) {
+      throw new BadRequestException('Set a per-delivery rate first');
+    }
+    const existing = await this.prisma.riderPayout.findUnique({
+      where: { riderId_periodStart_periodEnd: { riderId, periodStart: asDay(from), periodEnd: asDay(to) } },
+    });
+    if (existing) {
+      return { id: existing.id, amount: existing.amount, deliveries: existing.deliveries };
+    }
+    const row = await this.prisma.riderPayout.create({
+      data: { riderId, periodStart: asDay(from), periodEnd: asDay(to), deliveries, ratePaisa: rider.payoutRatePaisa, amount },
+    });
+    return { id: row.id, amount: row.amount, deliveries: row.deliveries };
+  }
+
+  async markPaid(id: string, actorId: string): Promise<{ id: string }> {
+    const row = await this.prisma.riderPayout.findUnique({ where: { id } });
+    if (!row) {
+      throw new NotFoundException('Not found');
+    }
+    if (!canMarkPaid(row.status)) {
+      throw new BadRequestException('That statement is already paid');
+    }
+    await this.prisma.riderPayout.update({ where: { id }, data: { status: 'PAID', paidAt: new Date(), paidBy: actorId } });
+    return { id };
   }
 
   async riders() {
@@ -434,6 +544,7 @@ export class OpsService {
     name: string;
     phone: string;
     active: boolean;
+    payoutRatePaisa: number;
     devices: { id: string; deviceId: string; approved: boolean }[];
     shifts: { id: string; startedAt: string; endedAt: string | null }[];
     routes: { id: string; slot: string; stops: number }[];
@@ -460,6 +571,7 @@ export class OpsService {
       name: rider.name,
       phone: rider.phone,
       active: rider.active,
+      payoutRatePaisa: rider.payoutRatePaisa,
       devices: rider.devices.map((device) => ({ id: device.id, deviceId: device.deviceId, approved: device.approved })),
       shifts: rider.shifts.map((shift) => ({
         id: shift.id,
@@ -548,6 +660,14 @@ export class OpsService {
       throw new NotFoundException('Not found');
     }
   }
+}
+
+function tileIndex(z: number, x: number, y: number): boolean {
+  if (!Number.isInteger(z) || z < 0 || z > 19) {
+    return false;
+  }
+  const size = 2 ** z;
+  return Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < size && y < size;
 }
 
 function stockKind(value: string): StockKind | null {

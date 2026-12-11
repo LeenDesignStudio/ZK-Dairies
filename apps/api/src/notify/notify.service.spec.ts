@@ -132,4 +132,57 @@ describe('notifications', () => {
     await referral.service.run(new Date('2026-06-01T08:00:00.000Z'));
     expect(referral.pushes).toHaveLength(1);
   });
+
+  it('queues every matching customer in batches instead of stopping at 500', async () => {
+    const people = Array.from({ length: 250 }, (_, index) => ({
+      id: `cus_${String(index).padStart(3, '0')}`,
+      phone: `+92300${String(index).padStart(7, '0')}`,
+      language: 'EN' as const,
+      whatsappOptIn: false,
+      status: 'ACTIVE' as const,
+      notifyPref: { push: false, sms: true, whatsapp: false },
+      deviceTokens: [],
+      referralsMade: [],
+    }));
+    const notes: { id: string; customerId: string }[] = [];
+    const campaigns: { id: string; name: string; kind: string; body: string; segmentId: null; sendAt: null; status: string }[] = [];
+    const prisma = {
+      setting: { findUnique: async () => null },
+      customer: {
+        findMany: async (args: { take: number; cursor?: { id: string }; skip?: number }) => {
+          const start = args.cursor ? people.findIndex((person) => person.id === args.cursor?.id) + (args.skip ?? 0) : 0;
+          return people.slice(start, start + args.take);
+        },
+      },
+      campaign: {
+        create: async ({ data }: { data: Omit<(typeof campaigns)[number], 'id'> }) => {
+          const row = { id: 'cmp_batch', ...data };
+          campaigns.push(row);
+          return row;
+        },
+        findUnique: async () => campaigns[0] ?? null,
+        update: async ({ data }: { data: { status: string } }) => {
+          const row = campaigns[0];
+          if (row) {
+            row.status = data.status;
+          }
+          return row;
+        },
+      },
+      notification: {
+        create: async ({ data }: { data: { customerId: string } }) => {
+          const row = { id: `note_${notes.length + 1}`, customerId: data.customerId };
+          notes.push(row);
+          return row;
+        },
+        count: async () => notes.filter(() => false).length,
+      },
+    };
+    const sms: SmsProvider = { name: 'fake', send: async () => ({ id: 'sms' }) };
+    const push: PushProvider = { name: 'fake', send: async () => ({ id: 'push' }) };
+    const service = new NotifyService(prisma as never, push, sms, { send: async () => ({ messageId: 'wa' }) } as unknown as WhatsAppOutbound);
+    await service.create({ name: 'All', kind: 'WINBACK', body: 'Milk is waiting' }, new Date('2026-06-01T07:00:00.000Z'));
+    expect(notes).toHaveLength(250);
+    expect(campaigns[0]?.status).toBe('SENT');
+  });
 });

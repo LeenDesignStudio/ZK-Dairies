@@ -4,6 +4,7 @@ import { businessDateIso } from '@zk/shared';
 import {
   aging,
   cohortLines,
+  dailyAmounts,
   creditLines,
   CREDIT_TYPES,
   deliveryLines,
@@ -95,7 +96,7 @@ export class ReportsService {
       return this.subscribers(bounds);
     }
     if (name === 'revenue') {
-      return this.revenue(bounds);
+      return this.revenue(bounds, from, to);
     }
     if (name === 'aging') {
       return this.aged(to, bounds.end);
@@ -202,8 +203,8 @@ export class ReportsService {
     };
   }
 
-  private async revenue(bounds: ReturnType<typeof rangeBounds>): Promise<ReportTable> {
-    const [invoiced, collected] = await Promise.all([
+  private async revenue(bounds: ReturnType<typeof rangeBounds>, from: string, to: string): Promise<ReportTable> {
+    const [invoiced, collected, payments] = await Promise.all([
       this.prisma.invoice.aggregate({
         where: { status: { in: ['ISSUED', 'PAID'] }, issuedAt: { gte: bounds.start, lt: bounds.end } },
         _sum: { total: true },
@@ -211,6 +212,10 @@ export class ReportsService {
       this.prisma.payment.aggregate({
         where: { status: 'CONFIRMED', createdAt: { gte: bounds.start, lt: bounds.end } },
         _sum: { amount: true },
+      }),
+      this.prisma.payment.findMany({
+        where: { status: 'CONFIRMED', createdAt: { gte: bounds.start, lt: bounds.end } },
+        select: { amount: true, createdAt: true },
       }),
     ]);
     return {
@@ -222,6 +227,11 @@ export class ReportsService {
         { metric: 'invoiced', amount: invoiced._sum.total ?? 0 },
         { metric: 'collected', amount: collected._sum.amount ?? 0 },
       ],
+      days: dailyAmounts(
+        payments.map((payment) => ({ date: businessDateIso(payment.createdAt), amount: payment.amount })),
+        from,
+        to,
+      ),
     };
   }
 

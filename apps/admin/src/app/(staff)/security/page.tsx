@@ -3,7 +3,7 @@
 import type { MessageKey } from '@zk/i18n';
 import { Stack } from '@zk/ui';
 import { useEffect, useState } from 'react';
-import { PageHeader, Panel } from '@/components/screen';
+import { Panel } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
@@ -89,7 +89,6 @@ export default function SecurityPage() {
 
   return (
     <Stack>
-      <PageHeader title={t('admin.nav.security')} lead={t('admin.security.lead')} />
       {error ? <p className="text-sm text-[#DC2626]">{error}</p> : null}
       <Panel title={t('admin.security.requests')}>
         {requests.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.security.empty')}</p> : null}

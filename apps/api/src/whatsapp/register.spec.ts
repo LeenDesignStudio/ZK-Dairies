@@ -106,6 +106,15 @@ function maps(lat: string, lng: string): MapsProvider & { calls: string[] } {
     optimiseRoute() {
       return Promise.resolve(null);
     },
+    eta() {
+      return Promise.resolve(null);
+    },
+    attribution() {
+      return 'OpenStreetMap';
+    },
+    tile() {
+      return Promise.resolve({ body: new Uint8Array(), contentType: 'image/png' });
+    },
   };
 }
 

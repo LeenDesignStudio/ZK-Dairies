@@ -32,7 +32,7 @@ export type ReportColumn = { key: string; kind: 'text' | 'money' | 'number' };
 
 export type ReportRow = Record<string, string | number | null>;
 
-export type ReportTable = { columns: ReportColumn[]; rows: ReportRow[] };
+export type ReportTable = { columns: ReportColumn[]; rows: ReportRow[]; days?: { date: string; amount: number }[] };
 
 export type DeliveryCount = {
   zone: string;
@@ -63,6 +63,21 @@ export function nextDay(iso: string): string {
   const date = new Date(`${iso}T00:00:00.000Z`);
   date.setUTCDate(date.getUTCDate() + 1);
   return date.toISOString().slice(0, 10);
+}
+
+/** One total per business date in the range. Dates outside the range are left out. */
+export function dailyAmounts(entries: readonly { date: string; amount: number }[], from: string, to: string): { date: string; amount: number }[] {
+  const totals = new Map<string, number>();
+  for (let date = from; date <= to; date = nextDay(date)) {
+    totals.set(date, 0);
+  }
+  for (const entry of entries) {
+    if (!totals.has(entry.date)) {
+      continue;
+    }
+    totals.set(entry.date, (totals.get(entry.date) ?? 0) + entry.amount);
+  }
+  return [...totals.entries()].map(([date, amount]) => ({ date, amount }));
 }
 
 export function spanDays(from: string, to: string): number {

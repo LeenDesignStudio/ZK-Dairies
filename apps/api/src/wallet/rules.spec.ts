@@ -64,6 +64,16 @@ describe('pause line', () => {
     ).toBeNull();
   });
 
+  it('pauses a pay-later customer at the credit limit, not at zero', () => {
+    expect(pauseLine(8_000)).toBe(-8_000);
+    expect(lowSince([{ amount: -100, at: 1_000 }], -8_000, 100)).toBeNull();
+    expect(shouldPause(lowSince([{ amount: -100, at: 1_000 }], -8_000, 100), 1_000 + DAY, DAY)).toBe(false);
+    const since = lowSince([{ amount: -8_000, at: 1_000 }], -8_000, 0);
+    expect(since).toBe(1_000);
+    expect(shouldPause(since, 1_000 + DAY - 1, DAY)).toBe(false);
+    expect(shouldPause(since, 1_000 + DAY, DAY)).toBe(true);
+  });
+
   it('pauses only after the grace period, and a later top-up clears it', () => {
     const since = 1_000;
     expect(shouldPause(since, since + DAY - 1, DAY)).toBe(false);
