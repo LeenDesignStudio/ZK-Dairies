@@ -1,24 +1,44 @@
 import { t } from '@zk/i18n';
-import { Body, Button, Field, Title } from '@zk/mobile-ui';
+import {
+  AppBar,
+  Btn,
+  Card,
+  Input,
+  LinkText,
+  Notice,
+  Radio,
+  Row,
+  Segmented,
+  Shell,
+  Spacer,
+  Stepper,
+  T,
+} from '@zk/mobile-ui';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { checkArea, loadProducts, onboard, qtyOf, type Product } from '../src/client';
+import { View } from 'react-native';
+import { checkArea, loadProducts, onboard, type Product } from '../src/client';
 import { shiftIso, todayIso } from '../src/days';
-import { Page } from '../src/frame';
 import { fault } from '../src/gate';
 import { useLocale } from '../src/locale';
+import { DateField } from '../src/pieces';
+import { rupees } from '../src/ui';
 
+type Slot = 'MORNING' | 'EVENING';
+
+// Sign-up: details, delivery point, first plan
 export default function OnboardScreen() {
   const router = useRouter();
   const { locale } = useLocale();
   const [products, setProducts] = useState<Product[]>([]);
+  const [productId, setProductId] = useState('');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
   const [lat, setLat] = useState('');
   const [lng, setLng] = useState('');
-  const [qty, setQty] = useState('1');
-  const [slot, setSlot] = useState<'MORNING' | 'EVENING'>('MORNING');
+  const [qty, setQty] = useState(1);
+  const [slot, setSlot] = useState<Slot>('MORNING');
   const [start, setStart] = useState(shiftIso(todayIso(), 1));
   const [zone, setZone] = useState('');
   const [error, setError] = useState('');
@@ -26,75 +46,171 @@ export default function OnboardScreen() {
 
   useEffect(() => {
     void loadProducts()
-      .then(setProducts)
+      .then((rows) => {
+        setProducts(rows);
+        const milk = rows.find((row) => /milk/i.test(row.name)) ?? rows[0];
+        setProductId(milk?.id ?? '');
+      })
       .catch((caught: unknown) => setError(fault(caught)));
   }, []);
 
-  const product = products[0];
-  const point = () => {
-    const latitude = Number(lat);
-    const longitude = Number(lng);
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-      return null;
-    }
-    return { latitude, longitude };
-  };
+  const latitude = Number(lat);
+  const longitude = Number(lng);
+  const located =
+    lat.length > 0 && lng.length > 0 && Number.isFinite(latitude) && Number.isFinite(longitude);
+  const ready =
+    located &&
+    productId.length > 0 &&
+    name.trim().length >= 2 &&
+    address.trim().length >= 5 &&
+    phone.trim().length >= 10;
+  const choices = products.filter((row) => /milk/i.test(row.name)).slice(0, 3);
+  const shown = choices.length > 0 ? choices : products.slice(0, 3);
 
   const check = () => {
-    const pin = point();
-    if (!pin) {
-      setError(t(locale, 'app.error'));
-      return;
-    }
     setError('');
-    void checkArea(pin.latitude, pin.longitude)
+    setZone('');
+    void checkArea(latitude, longitude)
       .then((found) => setZone(found.name))
       .catch((caught: unknown) => setError(fault(caught)));
   };
 
   const save = () => {
-    const pin = point();
-    const count = qtyOf(qty);
-    if (!pin || !product || count === null || name.trim().length < 2 || address.trim().length < 5) {
-      setError(t(locale, 'app.error'));
-      return;
-    }
     setBusy(true);
     setError('');
     void onboard({
       name,
       phone,
       address,
-      lat: pin.latitude,
-      lng: pin.longitude,
-      productId: product.id,
-      qty: count,
+      lat: latitude,
+      lng: longitude,
+      productId,
+      qty,
       slot,
       startDate: start,
     })
-      .then(() => router.replace('/'))
+      .then(() => router.replace('/login'))
       .catch((caught: unknown) => setError(fault(caught)))
       .finally(() => setBusy(false));
   };
 
   return (
-    <Page locale={locale}>
-      <Title>{t(locale, 'app.onboard')}</Title>
-      <Body>{t(locale, 'app.onboardLead')}</Body>
-      <Field label={t(locale, 'app.name')} value={name} onChangeText={setName} />
-      <Field label={t(locale, 'app.phone')} value={phone} onChangeText={setPhone} keyboard="phone-pad" />
-      <Field label={t(locale, 'app.address')} value={address} onChangeText={setAddress} />
-      <Field label={t(locale, 'app.lat')} value={lat} onChangeText={setLat} keyboard="decimal-pad" />
-      <Field label={t(locale, 'app.lng')} value={lng} onChangeText={setLng} keyboard="decimal-pad" />
-      <Button label={t(locale, 'app.check')} onPress={check} />
-      {zone.length > 0 ? <Body>{zone}</Body> : null}
-      <Body>{product ? `${t(locale, 'app.product')} ${product.name} ${product.unit}` : t(locale, 'app.loading')}</Body>
-      <Field label={t(locale, 'app.qty')} value={qty} onChangeText={setQty} keyboard="number-pad" />
-      <Button label={slot === 'MORNING' ? t(locale, 'app.morning') : t(locale, 'app.evening')} onPress={() => setSlot(slot === 'MORNING' ? 'EVENING' : 'MORNING')} />
-      <Field label={t(locale, 'app.start')} value={start} onChangeText={setStart} />
-      {error.length > 0 ? <Body>{error}</Body> : null}
-      <Button label={t(locale, 'app.save')} onPress={save} disabled={busy || !product} />
-      <Button label={t(locale, 'app.haveAccount')} onPress={() => router.replace('/')} />
-    </Page>
+    <Shell
+      locale={locale}
+      bar={
+        <AppBar
+          title={t(locale, 'app.onboard')}
+          onBack={() => router.back()}
+          backLabel={t(locale, 'app.back')}
+        />
+      }
+    >
+      <T size={14} tint="muted" lh={1.4}>
+        {t(locale, 'app.onboardLead')}
+      </T>
+      <Card>
+        <Input label={t(locale, 'app.name')} value={name} onChangeText={setName} />
+        <Input
+          label={t(locale, 'app.phone')}
+          value={phone}
+          onChangeText={setPhone}
+          keyboard="phone-pad"
+          placeholder="+92 300 1234567"
+        />
+        <Input
+          label={t(locale, 'app.address')}
+          value={address}
+          onChangeText={setAddress}
+          multiline
+        />
+        <Row gap={10} align="flex-start">
+          <View style={{ flex: 1 }}>
+            <Input
+              label={t(locale, 'app.lat')}
+              value={lat}
+              onChangeText={setLat}
+              keyboard="decimal-pad"
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Input
+              label={t(locale, 'app.lng')}
+              value={lng}
+              onChangeText={setLng}
+              keyboard="decimal-pad"
+            />
+          </View>
+        </Row>
+        <Btn
+          label={t(locale, 'app.check')}
+          icon="pin"
+          kind="soft"
+          height={44}
+          disabled={!located}
+          onPress={check}
+        />
+        {zone.length > 0 ? (
+          <Notice>
+            <T size={13} tint="dark">
+              {zone}
+            </T>
+          </Notice>
+        ) : null}
+      </Card>
+      <View style={{ gap: 8 }}>
+        <T f="semibold" size={12} tint="label">
+          {t(locale, 'app.product')}
+        </T>
+        {shown.map((product) => (
+          <Radio
+            key={product.id}
+            on={product.id === productId}
+            title={product.name}
+            detail={product.unit}
+            right={
+              <T f="semibold" size={14}>
+                {rupees(product.price, locale)}
+              </T>
+            }
+            onPress={() => setProductId(product.id)}
+          />
+        ))}
+      </View>
+      <Row>
+        <T f="semibold" size={14}>
+          {t(locale, 'app.qty')}
+        </T>
+        <Spacer />
+        <Stepper value={qty} onChange={setQty} min={1} max={10} />
+      </Row>
+      <Segmented
+        value={slot}
+        onChange={setSlot}
+        options={[
+          { value: 'MORNING', label: t(locale, 'app.morning') },
+          { value: 'EVENING', label: t(locale, 'app.evening') },
+        ]}
+      />
+      <DateField
+        locale={locale}
+        label={t(locale, 'app.start')}
+        value={start}
+        first={shiftIso(todayIso(), 1)}
+        onChange={setStart}
+      />
+      {error.length > 0 ? (
+        <T size={13} tint="danger">
+          {error}
+        </T>
+      ) : null}
+      <Btn label={t(locale, 'app.save')} disabled={busy || !ready} onPress={save} />
+      <View style={{ alignItems: 'center' }}>
+        <LinkText
+          label={t(locale, 'app.haveAccount')}
+          size={14}
+          onPress={() => router.replace('/login')}
+        />
+      </View>
+    </Shell>
   );
 }

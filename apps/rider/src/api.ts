@@ -48,7 +48,11 @@ export async function enqueue(path: string, body: unknown): Promise<void> {
     memory.push(item);
     return;
   }
-  sqlite.runSync('INSERT INTO outbox (id, path, body) VALUES (?, ?, ?)', [item.id, item.path, item.body]);
+  sqlite.runSync('INSERT INTO outbox (id, path, body) VALUES (?, ?, ?)', [
+    item.id,
+    item.path,
+    item.body,
+  ]);
 }
 
 async function pending(): Promise<OutboxItem[]> {
@@ -169,11 +173,16 @@ export async function refreshSession(store: TokenStore): Promise<string | null> 
     return null;
   }
   try {
-    const payload = await request('/auth/rider/refresh', 'POST', undefined, { refreshToken: session.refreshToken });
+    const payload = await request('/auth/rider/refresh', 'POST', undefined, {
+      refreshToken: session.refreshToken,
+    });
     if (!isSession(payload)) {
       return null;
     }
-    await saveSession(store, { accessToken: payload.accessToken, refreshToken: payload.refreshToken });
+    await saveSession(store, {
+      accessToken: payload.accessToken,
+      refreshToken: payload.refreshToken,
+    });
     return payload.accessToken;
   } catch {
     return null;
@@ -194,4 +203,9 @@ function messageOf(body: unknown): string {
   }
   const message = body.message;
   return typeof message === 'string' && message.length > 0 ? message : 'That did not work';
+}
+
+/** How many offline changes are still waiting to be sent. */
+export async function pendingCount(): Promise<number> {
+  return (await pending()).length;
 }

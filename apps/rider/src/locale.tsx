@@ -5,7 +5,10 @@ import { deviceStore } from './store';
 
 const KEY = 'zk.rider.locale';
 
-const LocaleContext = createContext<{ locale: Locale; toggle: () => void }>({ locale: 'en', toggle: () => undefined });
+const LocaleContext = createContext<{ locale: Locale; toggle: () => void }>({
+  locale: 'en',
+  toggle: () => undefined,
+});
 
 export function LocaleProvider({ children }: { children: ReactNode }) {
   const [locale, setLocale] = useState<Locale>('en');

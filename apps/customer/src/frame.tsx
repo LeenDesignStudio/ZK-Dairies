@@ -9,7 +9,11 @@ export function Page({ locale, children }: { locale: Locale; children: ReactNode
     <AlignProvider locale={locale}>
       <View style={{ flex: 1, backgroundColor: page }}>
         <ScrollView contentContainerStyle={{ alignItems: 'center', flexGrow: 1 }}>
-          <View style={{ width: '100%', maxWidth: 480, padding: 24, direction: rtl ? 'rtl' : 'ltr' }}>{children}</View>
+          <View
+            style={{ width: '100%', maxWidth: 480, padding: 24, direction: rtl ? 'rtl' : 'ltr' }}
+          >
+            {children}
+          </View>
         </ScrollView>
       </View>
     </AlignProvider>

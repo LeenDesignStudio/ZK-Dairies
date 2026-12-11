@@ -24,11 +24,15 @@ describe('offline cache', () => {
       value: { balance: 100 },
       cached: false,
     });
-    await expect(remember(store, 'home', async () => Promise.reject(new Error('offline')))).resolves.toEqual({
+    await expect(
+      remember(store, 'home', async () => Promise.reject(new Error('offline'))),
+    ).resolves.toEqual({
       value: { balance: 100 },
       cached: true,
     });
     const http = Object.assign(new Error('Sign in required'), { status: 401 });
-    await expect(remember(store, 'home', async () => Promise.reject(http))).rejects.toThrow('Sign in required');
+    await expect(remember(store, 'home', async () => Promise.reject(http))).rejects.toThrow(
+      'Sign in required',
+    );
   });
 });

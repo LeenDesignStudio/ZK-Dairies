@@ -1,117 +1,180 @@
 import { t } from '@zk/i18n';
-import { Body, Button, Field, Title } from '@zk/mobile-ui';
+import {
+  Btn,
+  color,
+  Icon,
+  LinkText,
+  MenuList,
+  MenuRow,
+  Notice,
+  Row,
+  Segmented,
+  Shell,
+  Spacer,
+  T,
+} from '@zk/mobile-ui';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Text } from 'react-native';
-import { requestDeletion } from '../src/api';
-import { addFamily, authed, loadFamily, loadHome, removeFamily, setLanguage, setNotify, setPin, type Family, type Home } from '../src/client';
-import { Page } from '../src/frame';
-import { Back, fault, useToken } from '../src/gate';
+import { useState } from 'react';
+import { Pressable, TextInput, View } from 'react-native';
+import { requestDeletion, requestExport } from '../src/api';
+import { authed, loadAddresses, loadHome, setLanguage } from '../src/client';
+import { fault } from '../src/gate';
+import { useAuthed } from '../src/load';
 import { useLocale } from '../src/locale';
-import { saveDevicePin } from '../src/pin';
+import { Overlay } from '../src/pieces';
 import { clearSession } from '../src/session';
 import { deviceStore } from '../src/store';
+import { CustomerTabs, fill, rupees } from '../src/ui';
 
+async function loadAccount(token: string) {
+  const [home, addresses] = await Promise.all([loadHome(token), loadAddresses(token)]);
+  return { home, addresses };
+}
+
+function initials(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() ?? '')
+    .join('');
+}
+
+/** +923001234567 → +92 300 123 4567 */
+function phoneText(phone: string): string {
+  const match = /^\+92(\d{3})(\d{3})(\d{4})$/.exec(phone);
+  return match ? `+92 ${match[1]} ${match[2]} ${match[3]}` : phone;
+}
+
+function DeleteDialog({
+  balance,
+  onClose,
+  onDone,
+}: {
+  balance: number;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const { locale } = useLocale();
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const confirm = () => {
+    setBusy(true);
+    setError('');
+    void authed((token) => requestDeletion(token))
+      .then(onDone)
+      .catch((caught: unknown) => setError(fault(caught)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <Overlay onClose={onClose}>
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: 'rgba(14,34,24,0.45)',
+          justifyContent: 'center',
+          padding: 20,
+        }}
+      >
+        <Pressable
+          accessibilityLabel={t(locale, 'cx.del.keep')}
+          onPress={onClose}
+          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+        />
+        <View
+          style={{
+            width: '100%',
+            maxWidth: 400,
+            alignSelf: 'center',
+            backgroundColor: color.white,
+            borderRadius: 20,
+            paddingHorizontal: 20,
+            paddingTop: 24,
+            paddingBottom: 20,
+            gap: 14,
+            alignItems: 'center',
+          }}
+        >
+          <View
+            style={{
+              width: 56,
+              height: 56,
+              borderRadius: 28,
+              backgroundColor: color.dangerPale,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Icon name="x" size={28} tint="dangerText" />
+          </View>
+          <T f="heading" size={20} center>
+            {t(locale, 'cx.del.title')}
+          </T>
+          <T size={14} tint="muted" lh={1.4} center>
+            {fill(locale, 'cx.del.body', { amount: rupees(balance, locale) })}
+          </T>
+          <TextInput
+            value={typed}
+            onChangeText={setTyped}
+            placeholder={t(locale, 'cx.del.type')}
+            placeholderTextColor={color.faint}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            style={{
+              alignSelf: 'stretch',
+              height: 48,
+              borderWidth: 1,
+              borderColor: color.border,
+              borderRadius: 10,
+              paddingHorizontal: 12,
+              fontFamily: 'Inter_400Regular',
+              fontSize: 14,
+              color: color.ink,
+            }}
+          />
+          {error.length > 0 ? (
+            <T size={13} tint="danger" center>
+              {error}
+            </T>
+          ) : null}
+          <Btn
+            label={t(locale, 'cx.del.confirm')}
+            kind="dangerOutline"
+            disabled={typed.trim() !== 'DELETE' || busy}
+            onPress={confirm}
+          />
+          <Btn label={t(locale, 'cx.del.keep')} onPress={onClose} />
+        </View>
+      </View>
+    </Overlay>
+  );
+}
+
+// App 20 · Account, with App 21 · Delete account as a dialog
 export default function ProfileScreen() {
   const router = useRouter();
   const { locale, toggle } = useLocale();
-  const token = useToken();
-  const [home, setHome] = useState<Home | null>(null);
-  const [family, setFamily] = useState<Family[]>([]);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [pin, setPinValue] = useState('');
-  const [current, setCurrent] = useState('');
-  const [error, setError] = useState('');
+  const { data, error: loadError } = useAuthed(loadAccount);
+  const [asking, setAsking] = useState(false);
   const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
 
-  const reload = () => {
-    void Promise.all([authed(loadHome), authed(loadFamily)]).then(([next, people]) => {
-      setHome(next);
-      setFamily(people);
-    });
-  };
-
-  useEffect(() => {
-    if (!token) {
+  const switchTo = (next: 'en' | 'ur') => {
+    if (next === locale) {
       return;
     }
-    let active = true;
-    void Promise.all([authed(loadHome), authed(loadFamily)])
-      .then(([next, people]) => {
-        if (!active) {
-          return;
-        }
-        setHome(next);
-        setFamily(people);
-      })
-      .catch((caught: unknown) => {
-        if (active) {
-          setError(fault(caught));
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [token]);
-
-  const savePin = () => {
-    if (!token) {
-      return;
-    }
-    setError('');
-    void authed((access) => setPin(access, pin, home?.pinSet ? current : undefined))
-      .then(() => saveDevicePin(pin))
-      .then(() => {
-        setNotice(t(locale, 'app.pinSaved'));
-        setPinValue('');
-        setCurrent('');
-        reload();
-      })
-      .catch((caught: unknown) => setError(fault(caught)));
-  };
-
-  const saveFamily = () => {
-    if (!token) {
-      return;
-    }
-    setError('');
-    void authed((access) => addFamily(access, name, phone))
-      .then(() => {
-        setName('');
-        setPhone('');
-        reload();
-      })
-      .catch((caught: unknown) => setError(fault(caught)));
-  };
-
-  const flip = (key: 'push' | 'sms' | 'whatsapp') => {
-    if (!token || !home) {
-      return;
-    }
-    const notify = { ...home.notify, [key]: !home.notify[key] };
-    setError('');
-    void authed((access) => setNotify(access, notify))
-      .then(() => setHome({ ...home, notify }))
-      .catch((caught: unknown) => setError(fault(caught)));
-  };
-
-  const language = () => {
-    const next = locale === 'en' ? 'UR' : 'EN';
     toggle();
-    if (!token) {
-      return;
-    }
-    void authed((access) => setLanguage(access, next)).catch((caught: unknown) => setError(fault(caught)));
+    void authed((token) => setLanguage(token, next === 'ur' ? 'UR' : 'EN')).catch(
+      (caught: unknown) => setError(fault(caught)),
+    );
   };
 
-  const remove = () => {
-    if (!token) {
-      return;
-    }
+  const exportData = () => {
     setError('');
-    void authed((access) => requestDeletion(access))
-      .then(() => setNotice(t(locale, 'app.deleted')))
+    void authed((token) => requestExport(token))
+      .then(() => setNotice(t(locale, 'cx.acct.exportSent')))
       .catch((caught: unknown) => setError(fault(caught)));
   };
 
@@ -119,41 +182,151 @@ export default function ProfileScreen() {
     void clearSession(deviceStore()).then(() => router.replace('/'));
   };
 
+  const home = data?.home;
+  const places =
+    data?.addresses
+      .map((address) => [address.label, address.zone].filter(Boolean).join(' · '))
+      .join(', ') ?? '';
+
   return (
-    <Page locale={locale}>
-      <Title>{home ? home.name : t(locale, 'app.nav.profile')}</Title>
-      <Body>{home ? home.phone : t(locale, 'app.loading')}</Body>
-      <Body>{t(locale, 'app.pinLead')}</Body>
-      {home?.pinSet ? <Field label={t(locale, 'app.pin')} value={current} onChangeText={setCurrent} keyboard="number-pad" secure /> : null}
-      <Field label={t(locale, 'app.pin')} value={pin} onChangeText={setPinValue} keyboard="number-pad" secure />
-      <Button label={t(locale, 'app.save')} onPress={savePin} />
-      <Title>{t(locale, 'app.family')}</Title>
-      {family.map((person) => (
-        <Text key={person.id} style={{ fontSize: 18, color: '#0E2218', marginBottom: 8 }}>
-          {`${person.name} · ${person.phone}`}
-        </Text>
-      ))}
-      {token
-        ? family.map((person) => (
-            <Button key={`rm-${person.id}`} label={`${t(locale, 'app.remove')} ${person.name}`} tone="danger" onPress={() => void authed((access) => removeFamily(access, person.id)).then(reload).catch((caught: unknown) => setError(fault(caught)))} />
-          ))
-        : null}
-      <Field label={t(locale, 'app.familyName')} value={name} onChangeText={setName} />
-      <Field label={t(locale, 'app.familyPhone')} value={phone} onChangeText={setPhone} keyboard="phone-pad" />
-      <Button label={t(locale, 'app.save')} onPress={saveFamily} />
-      <Body>{`${t(locale, 'app.notifyPush')} · ${home?.notify.push ? t(locale, 'app.active') : t(locale, 'app.paused')}`}</Body>
-      <Button label={t(locale, 'app.notifyPush')} onPress={() => flip('push')} />
-      <Body>{`${t(locale, 'app.notifySms')} · ${home?.notify.sms ? t(locale, 'app.active') : t(locale, 'app.paused')}`}</Body>
-      <Button label={t(locale, 'app.notifySms')} onPress={() => flip('sms')} />
-      <Body>{`${t(locale, 'app.notifyWhatsapp')} · ${home?.notify.whatsapp ? t(locale, 'app.active') : t(locale, 'app.paused')}`}</Body>
-      <Button label={t(locale, 'app.notifyWhatsapp')} onPress={() => flip('whatsapp')} />
-      <Button label={locale === 'en' ? t(locale, 'app.language') : t(locale, 'app.languageEn')} onPress={language} />
-      {notice.length > 0 ? <Body>{notice}</Body> : null}
-      {error.length > 0 ? <Body>{error}</Body> : null}
-      <Body>{t(locale, 'app.deleteNote')}</Body>
-      <Button label={t(locale, 'app.delete')} onPress={remove} tone="danger" />
-      <Button label={t(locale, 'app.signOut')} onPress={signOut} />
-      <Back locale={locale} />
-    </Page>
+    <Shell
+      locale={locale}
+      gap={12}
+      bar={
+        <View style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12 }}>
+          <T f="heading" size={24}>
+            {t(locale, 'cx.acct.title')}
+          </T>
+        </View>
+      }
+      footer={<CustomerTabs locale={locale} active="account" />}
+    >
+      <Row gap={12}>
+        <View
+          style={{
+            width: 56,
+            height: 56,
+            borderRadius: 28,
+            backgroundColor: color.tint,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <T f="bold" size={14} tint="dark">
+            {home ? initials(home.name) : ''}
+          </T>
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <T f="bold" size={18}>
+            {home?.name ?? t(locale, 'app.loading')}
+          </T>
+          <T size={13} tint="muted">
+            {home ? phoneText(home.phone) : ''}
+          </T>
+        </View>
+      </Row>
+
+      <MenuList>
+        <MenuRow
+          icon="pin"
+          title={t(locale, 'cx.acct.addresses')}
+          detail={places || t(locale, 'cx.acct.noAddress')}
+          onPress={() => router.push('/addresses')}
+        />
+        <MenuRow
+          icon="users"
+          title={t(locale, 'cx.acct.family')}
+          detail={t(locale, 'cx.acct.familyNote')}
+          onPress={() => router.push('/family')}
+        />
+        <MenuRow
+          icon="bell"
+          title={t(locale, 'cx.acct.notify')}
+          detail={t(locale, 'cx.acct.notifyNote')}
+          onPress={() => router.push('/settings')}
+        />
+        <MenuRow
+          icon="doc"
+          title={t(locale, 'cx.acct.invoices')}
+          onPress={() => router.push('/invoices')}
+        />
+        <MenuRow
+          icon="chat"
+          title={t(locale, 'cx.acct.help')}
+          onPress={() => router.push('/support')}
+          last
+        />
+      </MenuList>
+
+      <View
+        style={{
+          backgroundColor: color.white,
+          borderWidth: 1,
+          borderColor: color.line,
+          borderRadius: 16,
+          padding: 12,
+        }}
+      >
+        <Row>
+          <T f="semibold" size={14}>
+            {t(locale, 'cx.acct.language')}
+          </T>
+          <Spacer />
+          <View style={{ width: 180 }}>
+            <Segmented
+              value={locale}
+              onChange={switchTo}
+              options={[
+                { value: 'en', label: 'English' },
+                { value: 'ur', label: 'اردو' },
+              ]}
+            />
+          </View>
+        </Row>
+      </View>
+
+      <MenuList>
+        <MenuRow
+          icon="lock"
+          title={t(locale, 'cx.acct.privacy')}
+          detail={t(locale, 'cx.acct.privacyNote')}
+          onPress={exportData}
+        />
+        <MenuRow
+          icon="x"
+          title={t(locale, 'cx.acct.delete')}
+          onPress={() => setAsking(true)}
+          danger
+          last
+        />
+      </MenuList>
+
+      {notice.length > 0 ? (
+        <Notice>
+          <T size={13} tint="dark">
+            {notice}
+          </T>
+        </Notice>
+      ) : null}
+      {error.length > 0 || loadError.length > 0 ? (
+        <T size={13} tint="danger">
+          {error || loadError}
+        </T>
+      ) : null}
+      <View style={{ alignItems: 'center' }}>
+        <LinkText label={t(locale, 'cx.acct.logout')} size={14} onPress={signOut} />
+      </View>
+
+      {asking ? (
+        <DeleteDialog
+          balance={home?.balance ?? 0}
+          onClose={() => setAsking(false)}
+          onDone={() => {
+            setAsking(false);
+            setNotice(t(locale, 'cx.del.sent'));
+          }}
+        />
+      ) : null}
+    </Shell>
   );
 }

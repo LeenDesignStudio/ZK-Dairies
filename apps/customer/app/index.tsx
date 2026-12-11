@@ -1,20 +1,17 @@
 import { t } from '@zk/i18n';
-import { Body, Button, Field, Title } from '@zk/mobile-ui';
+import { Btn, Dots, Placeholder, Row, Shell, Spacer, T } from '@zk/mobile-ui';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Pressable, Text } from 'react-native';
-import { requestCode } from '../src/api';
-import { Page } from '../src/frame';
+import { useEffect } from 'react';
+import { Image, Pressable, View } from 'react-native';
+import logo from '../assets/logo.png';
 import { useLocale } from '../src/locale';
 import { readSession } from '../src/session';
 import { deviceStore } from '../src/store';
 
-export default function PhoneScreen() {
+// App 01 · Welcome
+export default function WelcomeScreen() {
   const router = useRouter();
   const { locale, toggle } = useLocale();
-  const [phone, setPhone] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     void readSession(deviceStore()).then((session) => {
@@ -24,34 +21,50 @@ export default function PhoneScreen() {
     });
   }, [router]);
 
-  const send = () => {
-    setBusy(true);
-    setError('');
-    void requestCode(phone)
-      .then(() => {
-        router.push({ pathname: '/code', params: { phone } });
-      })
-      .catch((caught: unknown) => {
-        setError(caught instanceof Error ? caught.message : t(locale, 'app.error'));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+  const pick = (next: 'en' | 'ur') => {
+    if (next !== locale) {
+      toggle();
+    }
   };
 
   return (
-    <Page locale={locale}>
-      <Pressable accessibilityRole="button" onPress={toggle} style={{ marginBottom: 24 }}>
-        <Text style={{ fontSize: 18, color: '#00803A' }}>
-          {locale === 'en' ? t(locale, 'app.language') : t(locale, 'app.languageEn')}
-        </Text>
-      </Pressable>
-      <Title>{t(locale, 'app.brand')}</Title>
-      <Body>{t(locale, 'app.phoneLead')}</Body>
-      <Field label={t(locale, 'app.phone')} value={phone} onChangeText={setPhone} keyboard="phone-pad" />
-      {error.length > 0 ? <Body>{error}</Body> : null}
-      <Button label={t(locale, 'app.sendCode')} onPress={send} disabled={busy || phone.trim().length < 10} />
-      <Button label={t(locale, 'app.onboard')} onPress={() => router.push('/onboard')} />
-    </Page>
+    <Shell locale={locale} tone="white" gap={20} padX={24}>
+      <View style={{ alignItems: 'center', paddingTop: 52 }}>
+        <Image
+          source={logo}
+          accessibilityLabel={t(locale, 'cx.logo')}
+          style={{ width: 82, height: 96 }}
+          resizeMode="contain"
+        />
+      </View>
+      <Placeholder label={t(locale, 'cx.welcome.art')} height={300} tone="tint" />
+      <View style={{ gap: 10 }}>
+        <T f="heading" size={28} lh={1.15} center>
+          {t(locale, 'cx.welcome.title')}
+        </T>
+        <T size={15} tint="muted" center>
+          {t(locale, 'cx.welcome.lead')}
+        </T>
+      </View>
+      <Dots count={3} index={0} />
+      <Spacer />
+      <Btn label={t(locale, 'cx.welcome.start')} onPress={() => router.push('/onboard')} />
+      <Btn label={t(locale, 'cx.welcome.whatsapp')} kind="ghost" height={44} onPress={() => router.push('/login')} />
+      <Row gap={8} style={{ justifyContent: 'center', paddingBottom: 12 }}>
+        <Pressable accessibilityRole="button" onPress={() => pick('en')}>
+          <T f="semibold" size={13} tint={locale === 'en' ? 'brand' : 'muted'}>
+            English
+          </T>
+        </Pressable>
+        <T size={13} tint="muted">
+          ·
+        </T>
+        <Pressable accessibilityRole="button" onPress={() => pick('ur')}>
+          <T f="semibold" size={13} tint={locale === 'ur' ? 'brand' : 'muted'}>
+            اردو
+          </T>
+        </Pressable>
+      </Row>
+    </Shell>
   );
 }

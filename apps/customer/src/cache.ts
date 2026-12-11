@@ -5,7 +5,12 @@ function cacheKey(key: string): string {
 }
 
 function isHttpError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'status' in error && typeof error.status === 'number';
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'status' in error &&
+    typeof error.status === 'number'
+  );
 }
 
 /** Keep the last successful read. A dropped network uses that copy. An HTTP error does not. */

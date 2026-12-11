@@ -21,15 +21,36 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
+import mark from '@/assets/mark.png';
 import { useLocale } from '@/lib/locale';
 import { useSession } from '@/lib/session';
 
-const mainOrder = ['/', '/dispatch', '/deliveries', '/customers', '/support', '/billing', '/reconciliation', '/inventory', '/reports'] as const;
+const mainOrder = [
+  '/',
+  '/dispatch',
+  '/deliveries',
+  '/customers',
+  '/support',
+  '/billing',
+  '/reconciliation',
+  '/inventory',
+  '/reports',
+] as const;
 const phaseOrder = ['/wallet', '/map', '/promotions', '/campaigns'] as const;
-const settingsOrder = ['/zones', '/products', '/templates', '/users', '/roles', '/security', '/audit', '/design'] as const;
+const settingsOrder = [
+  '/zones',
+  '/products',
+  '/templates',
+  '/users',
+  '/roles',
+  '/security',
+  '/audit',
+  '/design',
+] as const;
 
 function settingsLabel(href: string, fallback: MessageKey): MessageKey {
   if (href === '/zones') {
@@ -126,10 +147,8 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen bg-[#F6F8F7]">
       <aside className="sticky top-0 flex h-screen w-64 shrink-0 flex-col overflow-hidden bg-[#0A4026] text-white">
         <div className="flex items-center gap-2 px-5 py-5">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-white text-[#00803A]">
-            <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true">
-              <path fill="currentColor" d="M12 2.5c1.8 3.6 6.5 5.6 6.5 10.2a6.5 6.5 0 1 1-13 0C5.5 8.1 10.2 6.1 12 2.5z" />
-            </svg>
+          <span className="flex size-8 items-center justify-center rounded-lg bg-white">
+            <Image src={mark} alt="" className="size-6 object-contain" />
           </span>
           <span className="text-sm font-semibold tracking-tight">ZK Premier</span>
         </div>
@@ -159,7 +178,9 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
             </Link>
           ) : null}
           {phase.length > 0 ? (
-            <p className="px-3 pb-1 pt-5 text-[11px] font-semibold tracking-wide text-white/40 uppercase">{t('admin.nav.phase2')}</p>
+            <p className="px-3 pb-1 pt-5 text-[11px] font-semibold tracking-wide text-white/40 uppercase">
+              {t('admin.nav.phase2')}
+            </p>
           ) : null}
           {phase.map((item) => {
             const Icon = icons[item.href] ?? House;
@@ -179,18 +200,38 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
         </nav>
         <div className="relative z-10 shrink-0 border-t border-white/10 bg-[#0A4026] p-4">
           <div className="flex items-center gap-3">
-            <span className="flex size-9 items-center justify-center rounded-full bg-white/15 text-xs font-semibold">{initials}</span>
+            <span className="flex size-9 items-center justify-center rounded-full bg-white/15 text-xs font-semibold">
+              {initials}
+            </span>
             <span className="min-w-0">
               <span className="block truncate text-sm font-medium">{session.user.name}</span>
-              <span className="block truncate text-xs text-white/50">{roleLabel(session.user.roles[0] ?? '')}</span>
+              <span className="block truncate text-xs text-white/50">
+                {roleLabel(session.user.roles[0] ?? '')}
+              </span>
             </span>
           </div>
           <div className="mt-3 flex items-center justify-between gap-2">
             <div className="flex gap-2 text-xs" aria-label={t('admin.language')}>
-              <button type="button" className={locale === 'en' ? 'font-semibold text-white' : 'text-white/50'} onClick={() => setLocale('en')}>EN</button>
-              <button type="button" className={locale === 'ur' ? 'font-semibold text-white' : 'text-white/50'} onClick={() => setLocale('ur')}>UR</button>
+              <button
+                type="button"
+                className={locale === 'en' ? 'font-semibold text-white' : 'text-white/50'}
+                onClick={() => setLocale('en')}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                className={locale === 'ur' ? 'font-semibold text-white' : 'text-white/50'}
+                onClick={() => setLocale('ur')}
+              >
+                UR
+              </button>
             </div>
-            <button type="button" className="text-xs text-white/70 hover:text-white" onClick={() => void logout()}>
+            <button
+              type="button"
+              className="text-xs text-white/70 hover:text-white"
+              onClick={() => void logout()}
+            >
               {t('admin.logout')}
             </button>
           </div>
@@ -199,7 +240,9 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
       <div className="relative min-w-0 flex-1 p-8">
         {settingsActive ? (
           <div className="mb-6">
-            <h1 className="text-3xl font-semibold tracking-tight text-[#0E2218]">{t('admin.nav.settings')}</h1>
+            <h1 className="text-3xl font-semibold tracking-tight text-[#0E2218]">
+              {t('admin.nav.settings')}
+            </h1>
             <p className="mt-1 text-sm text-[#4A5A52]">{t('admin.settings.lead')}</p>
             <div className="mt-4 flex gap-6 overflow-x-auto border-b border-[#E2E9E5]">
               {settings.map((item) => {

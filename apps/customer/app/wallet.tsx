@@ -1,171 +1,363 @@
-import { formatPaisa } from '@zk/shared';
-import { t } from '@zk/i18n';
-import { Body, Button, Field, Title } from '@zk/mobile-ui';
-import { createElement, useEffect, useState } from 'react';
-import { Linking, Platform } from 'react-native';
-import { deviceConfirmed } from '../src/biometric';
-import { authed, loadHome, rupeesToPaisa, setAutoTopUp, startBank, startTopUp, statementText, type Home } from '../src/client';
-import { Page } from '../src/frame';
-import { Back, fault, useToken } from '../src/gate';
+import { t, type Locale, type MessageKey } from '@zk/i18n';
+import {
+  Badge,
+  Btn,
+  Card,
+  color,
+  Icon,
+  Label,
+  LinkText,
+  Row,
+  Shell,
+  Spacer,
+  T,
+  Toggle,
+  type IconName,
+} from '@zk/mobile-ui';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { View } from 'react-native';
+import {
+  authed,
+  loadHome,
+  loadPlans,
+  loadProducts,
+  parseStatement,
+  setAutoTopUp,
+  statementText,
+  type LedgerRow,
+} from '../src/client';
+import { fault } from '../src/gate';
+import { useAuthed } from '../src/load';
 import { useLocale } from '../src/locale';
-import { readDevicePin } from '../src/pin';
+import { saveText } from '../src/save';
+import { CustomerTabs, dailyCost, daysOfMilk, fill, qtyText, rupees, slotLabel } from '../src/ui';
 
-type Proof = { base64: string; type: string };
+const REWARD_TYPES = ['REFERRAL', 'PROMO', 'CASHBACK', 'LOYALTY'];
+const DEFAULT_REMINDER = 300_000;
 
+async function loadAll(token: string) {
+  const [home, plans, products, csv] = await Promise.all([
+    loadHome(token),
+    loadPlans(token),
+    loadProducts(),
+    statementText(token),
+  ]);
+  return { home, plans, products, ledger: parseStatement(csv) };
+}
+
+function whenText(locale: Locale, iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  return new Intl.DateTimeFormat(locale === 'ur' ? 'ur-PK' : 'en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone: 'Asia/Karachi',
+  }).format(date);
+}
+
+function iconFor(type: string): IconName {
+  if (type === 'DELIVERY_CHARGE') {
+    return 'truck';
+  }
+  if (type === 'ORDER_CHARGE') {
+    return 'plus';
+  }
+  return 'plus';
+}
+
+function signed(amount: number, locale: Locale): string {
+  const whole = rupees(Math.abs(amount), locale).replace(/^PKR\s?/, '');
+  return `${amount < 0 ? '−' : '+'} ${whole}`;
+}
+
+function ActivityRow({ locale, row, last }: { locale: Locale; row: LedgerRow; last: boolean }) {
+  const credit = row.amount >= 0;
+  const key = `cx.ledger.${row.type}` as MessageKey;
+  const label = t(locale, key) ?? row.type;
+  return (
+    <Row
+      gap={12}
+      style={{
+        paddingHorizontal: 14,
+        paddingVertical: 12,
+        borderBottomWidth: last ? 0 : 1,
+        borderBottomColor: color.subtle,
+      }}
+    >
+      <View
+        style={{
+          width: 36,
+          height: 36,
+          borderRadius: 10,
+          backgroundColor: credit ? color.successSoft : color.subtle,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <Icon
+          name={credit ? 'plus' : iconFor(row.type)}
+          size={16}
+          tint={credit ? 'success' : 'ink'}
+        />
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <T f="semibold" size={14}>
+          {label}
+        </T>
+        <T size={12} tint="muted">
+          {whenText(locale, row.at)}
+        </T>
+      </View>
+      <T f="bold" size={14} tint={credit ? 'success' : 'ink'}>
+        {signed(row.amount, locale)}
+      </T>
+    </Row>
+  );
+}
+
+// App 11 · Wallet, switching to App 16 · Low balance when less than a day of milk is left
 export default function WalletScreen() {
+  const router = useRouter();
   const { locale } = useLocale();
-  const token = useToken();
-  const [home, setHome] = useState<Home | null>(null);
-  const [amount, setAmount] = useState('');
-  const [pin, setPin] = useState('');
-  const [proof, setProof] = useState<Proof | null>(null);
-  const [statement, setStatement] = useState('');
+  const { data, error: loadError, reload } = useAuthed(loadAll);
+  const [all, setAll] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (!token) {
+  const perDay = data ? dailyCost(data.plans, data.products) : 0;
+  const days = data ? daysOfMilk(data.home.balance, perDay) : null;
+  const low = data !== null && perDay > 0 && data.home.balance < perDay;
+  const rewards = data
+    ? data.ledger.filter((row) => REWARD_TYPES.includes(row.type) && row.amount > 0)
+    : [];
+  const deposit = data
+    ? data.ledger.filter((row) => row.type === 'DEPOSIT').reduce((sum, row) => sum + row.amount, 0)
+    : 0;
+  const rows = data ? (all ? data.ledger : data.ledger.slice(0, 4)) : [];
+  const active = data ? data.plans.filter((plan) => plan.status === 'ACTIVE') : [];
+
+  const toggleReminder = (on: boolean) => {
+    if (!data) {
       return;
     }
-    let active = true;
-    void authed(loadHome)
-      .then((next) => {
-        if (active) {
-          setHome(next);
-        }
-      })
-      .catch((caught: unknown) => {
-        if (active) {
-          setError(fault(caught));
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [token]);
-
-  const secret = async (): Promise<string> => {
-    const ok = await deviceConfirmed(t(locale, 'app.confirmPay'));
-    if (!ok) {
-      return pin;
-    }
-    return (await readDevicePin()) ?? pin;
-  };
-
-  const topUp = (gateway: 'jazzcash' | 'easypaisa' | 'card') => {
-    const paisa = rupeesToPaisa(amount);
-    if (!token || paisa === null) {
-      setError(t(locale, 'app.amountLead'));
-      return;
-    }
+    setBusy(true);
     setError('');
-    void secret()
-      .then((code) => authed((access) => startTopUp(access, gateway, paisa, code)))
-      .then((url) => Linking.openURL(url))
-      .catch((caught: unknown) => setError(fault(caught)));
-  };
-
-  const bank = () => {
-    const paisa = rupeesToPaisa(amount);
-    if (!token || paisa === null || !proof) {
-      setError(t(locale, 'app.proof'));
-      return;
-    }
-    setError('');
-    void secret()
-      .then((code) => authed((access) => startBank(access, paisa, code, proof.base64, proof.type)))
-      .then(() => setNotice(t(locale, 'app.bank')))
-      .catch((caught: unknown) => setError(fault(caught)));
-  };
-
-  const remind = () => {
-    const paisa = rupeesToPaisa(amount);
-    if (!token || !home || (home.autoTopUp === false && paisa === null)) {
-      setError(t(locale, 'app.amountLead'));
-      return;
-    }
-    const next = !home.autoTopUp;
-    setError('');
-    void authed((access) => setAutoTopUp(access, next, next ? paisa : null))
-      .then(() => setHome({ ...home, autoTopUp: next, autoTopUpAmount: next ? paisa : null }))
-      .catch((caught: unknown) => setError(fault(caught)));
+    const amount = on ? (data.home.autoTopUpAmount ?? DEFAULT_REMINDER) : null;
+    void authed((token) => setAutoTopUp(token, on, amount))
+      .then(reload)
+      .catch((caught: unknown) => setError(fault(caught)))
+      .finally(() => setBusy(false));
   };
 
   const download = () => {
-    if (!token) {
-      return;
-    }
     setError('');
     void authed(statementText)
-      .then((csv) => {
-        if (!saveCsv(csv)) {
-          setStatement(csv);
-        }
-      })
+      .then((csv) => saveText(csv, 'statement.csv', 'text/csv'))
       .catch((caught: unknown) => setError(fault(caught)));
   };
 
   return (
-    <Page locale={locale}>
-      <Title>{t(locale, 'app.nav.wallet')}</Title>
-      <Body>{home ? `${t(locale, 'app.balance')} ${formatPaisa(home.balance, locale)}` : t(locale, 'app.loading')}</Body>
-      <Body>{t(locale, 'app.amountLead')}</Body>
-      <Field label={t(locale, 'app.amount')} value={amount} onChangeText={setAmount} keyboard="decimal-pad" />
-      <Field label={t(locale, 'app.pin')} value={pin} onChangeText={setPin} keyboard="number-pad" secure />
-      <Button label="JazzCash" onPress={() => topUp('jazzcash')} />
-      <Button label="Easypaisa" onPress={() => topUp('easypaisa')} />
-      <Button label={t(locale, 'app.topUp')} onPress={() => topUp('card')} />
-      {Platform.OS === 'web' ? <ProofPick onPick={setProof} /> : <Body>{t(locale, 'app.proof')}</Body>}
-      <Button label={t(locale, 'app.bank')} onPress={bank} />
-      <Button label={t(locale, 'app.autoTopUp')} onPress={remind} />
-      <Body>{home?.autoTopUp ? t(locale, 'app.active') : t(locale, 'app.paused')}</Body>
-      <Button label={t(locale, 'app.statement')} onPress={download} />
-      {statement.length > 0 ? <Body>{statement}</Body> : null}
-      {notice.length > 0 ? <Body>{notice}</Body> : null}
-      {error.length > 0 ? <Body>{error}</Body> : null}
-      <Back locale={locale} />
-    </Page>
+    <Shell
+      locale={locale}
+      bar={
+        <View style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12 }}>
+          <T f="heading" size={24}>
+            {t(locale, 'cx.wallet.title')}
+          </T>
+        </View>
+      }
+      footer={<CustomerTabs locale={locale} active="wallet" />}
+    >
+      {low && data ? (
+        <>
+          <View
+            style={{
+              backgroundColor: '#FFF7ED',
+              borderWidth: 1,
+              borderColor: '#FED7AA',
+              borderRadius: 16,
+              padding: 16,
+              gap: 10,
+            }}
+          >
+            <Row gap={10}>
+              <Icon name="wallet" size={22} tint="warning" />
+              <T f="bold" size={16} style={{ color: '#7C2D12' }}>
+                {t(locale, 'cx.low.title')}
+              </T>
+            </Row>
+            <T size={14} lh={1.4} style={{ color: '#7C2D12' }}>
+              {fill(locale, 'cx.low.body', { amount: rupees(data.home.balance, locale) })}
+            </T>
+            <Btn
+              label={t(locale, 'cx.low.cta')}
+              height={44}
+              onPress={() => router.push('/topup')}
+            />
+          </View>
+          {active.map((plan) => (
+            <Card key={plan.id}>
+              <Row>
+                <Label>{`${t(locale, 'cx.home.tomorrow')} · ${slotLabel(locale, plan.slot)}`}</Label>
+                <Spacer />
+                <Badge label={t(locale, 'cx.low.hold')} tone="warning" />
+              </Row>
+              <T f="bold" size={18}>
+                {qtyText(plan.qty, plan.unit, plan.product)}
+              </T>
+              <T size={13} tint="muted">
+                {t(locale, 'cx.low.holdNote')}
+              </T>
+            </Card>
+          ))}
+          <Card gap={8}>
+            <T f="bold" size={15}>
+              {t(locale, 'cx.low.how')}
+            </T>
+            <T size={13}>{t(locale, 'cx.low.how1')}</T>
+            <T size={13}>{t(locale, 'cx.low.how2')}</T>
+            <T size={13}>{t(locale, 'cx.low.how3')}</T>
+            <T size={12} tint="muted">
+              {t(locale, 'cx.low.how4')}
+            </T>
+          </Card>
+        </>
+      ) : (
+        <View style={{ backgroundColor: color.ink, borderRadius: 20, padding: 20, gap: 6 }}>
+          <T size={13} tint="border">
+            {t(locale, 'cx.wallet.available')}
+          </T>
+          <T f="display" size={34} tint="white">
+            {data ? rupees(data.home.balance, locale) : '—'}
+          </T>
+          {days !== null ? (
+            <T size={12} tint="border">
+              {fill(locale, 'cx.home.daysOfMilk', { n: days })}
+            </T>
+          ) : null}
+          <Row gap={10} style={{ marginTop: 6 }}>
+            <Btn
+              label={t(locale, 'app.topUp')}
+              icon="plus"
+              kind="white"
+              height={44}
+              full={false}
+              style={{ flex: 1 }}
+              onPress={() => router.push('/topup')}
+            />
+            <Btn
+              label={t(locale, 'cx.wallet.statement')}
+              icon="doc"
+              kind="dark"
+              height={44}
+              full={false}
+              style={{ flex: 1 }}
+              onPress={download}
+            />
+          </Row>
+        </View>
+      )}
+
+      {!low && data ? (
+        <>
+          <Card>
+            <Row>
+              <View style={{ flex: 1, gap: 2 }}>
+                <T f="bold" size={15}>
+                  {t(locale, 'cx.wallet.auto')}
+                </T>
+                <T size={12} tint="muted">
+                  {data.home.autoTopUp
+                    ? fill(locale, 'cx.wallet.autoOn', {
+                        amount: rupees(data.home.autoTopUpAmount ?? DEFAULT_REMINDER, locale),
+                      })
+                    : t(locale, 'cx.wallet.autoOff')}
+                </T>
+              </View>
+              <Toggle
+                on={data.home.autoTopUp}
+                onChange={(on) => (busy ? undefined : toggleReminder(on))}
+                label={t(locale, 'cx.wallet.auto')}
+              />
+            </Row>
+          </Card>
+          <Row gap={10} align="stretch">
+            <Card pad={14} gap={2} radius={14} style={{ flex: 1 }}>
+              <T f="semibold" size={12} tint="muted">
+                {t(locale, 'cx.wallet.rewards')}
+              </T>
+              <T f="bold" size={18} tint="purple">
+                {rupees(
+                  rewards.reduce((sum, row) => sum + row.amount, 0),
+                  locale,
+                )}
+              </T>
+              <T size={12} tint="muted">
+                {fill(locale, 'cx.wallet.rewardsCount', { n: rewards.length })}
+              </T>
+            </Card>
+            <Card pad={14} gap={2} radius={14} style={{ flex: 1 }}>
+              <T f="semibold" size={12} tint="muted">
+                {t(locale, 'cx.wallet.deposit')}
+              </T>
+              <T f="bold" size={18}>
+                {rupees(deposit, locale)}
+              </T>
+              <T size={12} tint="muted">
+                {deposit > 0 ? t(locale, 'cx.wallet.held') : t(locale, 'cx.wallet.noDeposit')}
+              </T>
+            </Card>
+          </Row>
+          <Row>
+            <T f="bold" size={16}>
+              {t(locale, 'cx.wallet.activity')}
+            </T>
+            <Spacer />
+            {data.ledger.length > 4 ? (
+              <LinkText
+                label={all ? t(locale, 'cx.wallet.seeLess') : t(locale, 'cx.wallet.seeAll')}
+                onPress={() => setAll(!all)}
+              />
+            ) : null}
+          </Row>
+          {rows.length > 0 ? (
+            <View
+              style={{
+                backgroundColor: color.white,
+                borderWidth: 1,
+                borderColor: color.line,
+                borderRadius: 14,
+                overflow: 'hidden',
+              }}
+            >
+              {rows.map((row, index) => (
+                <ActivityRow
+                  key={`${row.at}-${index}`}
+                  locale={locale}
+                  row={row}
+                  last={index === rows.length - 1}
+                />
+              ))}
+            </View>
+          ) : (
+            <T size={13} tint="muted">
+              {t(locale, 'cx.wallet.noActivity')}
+            </T>
+          )}
+        </>
+      ) : null}
+
+      {error.length > 0 || loadError.length > 0 ? (
+        <T size={13} tint="danger">
+          {error || loadError}
+        </T>
+      ) : null}
+    </Shell>
   );
-}
-
-function ProofPick({ onPick }: { onPick: (proof: Proof) => void }) {
-  return createElement('input', {
-    type: 'file',
-    accept: 'image/jpeg,image/png,image/webp,application/pdf',
-    onChange: (event: Event) => {
-      const input = event.target;
-      if (!(input instanceof HTMLInputElement) || !input.files || input.files.length === 0) {
-        return;
-      }
-      const file = input.files[0];
-      if (!file) {
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = () => {
-        const text = typeof reader.result === 'string' ? reader.result : '';
-        const base64 = text.includes(',') ? (text.split(',')[1] ?? '') : text;
-        onPick({ base64, type: file.type });
-      };
-      reader.readAsDataURL(file);
-    },
-  });
-}
-
-function saveCsv(text: string): boolean {
-  if (!('document' in globalThis) || !('URL' in globalThis)) {
-    return false;
-  }
-  const scope = globalThis as unknown as {
-    document: { createElement: (tag: string) => { href: string; download: string; click: () => void } };
-    URL: { createObjectURL: (blob: Blob) => string; revokeObjectURL: (url: string) => void };
-  };
-  const blob = new Blob([text], { type: 'text/csv' });
-  const url = scope.URL.createObjectURL(blob);
-  const link = scope.document.createElement('a');
-  link.href = url;
-  link.download = 'statement.csv';
-  link.click();
-  scope.URL.revokeObjectURL(url);
-  return true;
 }

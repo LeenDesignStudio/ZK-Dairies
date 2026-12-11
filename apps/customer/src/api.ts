@@ -64,6 +64,10 @@ export function requestDeletion(accessToken: string): Promise<{ id: string; stat
   return send('/auth/customer/deletion', { method: 'POST', token: accessToken }, isDeletion);
 }
 
+export function requestExport(accessToken: string): Promise<{ id: string; status: string }> {
+  return send('/auth/customer/export', { method: 'POST', token: accessToken }, isDeletion);
+}
+
 type Call = {
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   body?: unknown;
@@ -90,7 +94,11 @@ export async function request(path: string, call: Call): Promise<unknown> {
   return payload;
 }
 
-async function send<T>(path: string, call: Call, check: (value: unknown) => value is T): Promise<T> {
+async function send<T>(
+  path: string,
+  call: Call,
+  check: (value: unknown) => value is T,
+): Promise<T> {
   const payload = await request(path, call);
   if (!check(payload)) {
     throw new ApiError('That did not work', 200);
@@ -126,7 +134,12 @@ function isProfile(value: unknown): value is CustomerProfile {
     return false;
   }
   const row = value as Record<string, unknown>;
-  return typeof row.id === 'string' && typeof row.name === 'string' && typeof row.phone === 'string' && Array.isArray(row.subscriptions);
+  return (
+    typeof row.id === 'string' &&
+    typeof row.name === 'string' &&
+    typeof row.phone === 'string' &&
+    Array.isArray(row.subscriptions)
+  );
 }
 
 function isSession(value: unknown): value is SessionTokens {
@@ -134,7 +147,11 @@ function isSession(value: unknown): value is SessionTokens {
     return false;
   }
   const row = value as Record<string, unknown>;
-  return typeof row.accessToken === 'string' && typeof row.refreshToken === 'string' && isProfile(row.customer);
+  return (
+    typeof row.accessToken === 'string' &&
+    typeof row.refreshToken === 'string' &&
+    isProfile(row.customer)
+  );
 }
 
 function isDeletion(value: unknown): value is { id: string; status: string } {

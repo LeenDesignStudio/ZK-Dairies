@@ -1,93 +1,171 @@
 import { t } from '@zk/i18n';
-import { Body, Button, Field, Title } from '@zk/mobile-ui';
-import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ApiError, request } from '../src/api';
-import { Page } from '../src/frame';
+import { Btn, Card, color, Input, Notice, Row, Segmented, Shell, T } from '@zk/mobile-ui';
+import { useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { useLocale } from '../src/locale';
-import { readSession } from '../src/session';
-import { deviceStore } from '../src/store';
+import { act, errorText, fill, RiderTabs, rupees, today, toPaisa, useRun } from '../src/rider';
 
-type Customer = { id: string; name: string };
+type Kind = 'invoice' | 'wallet';
 
+// Rider 08 · Cash
 export default function CashScreen() {
-  const router = useRouter();
   const { locale } = useLocale();
-  const [customers, setCustomers] = useState<Customer[]>([]);
+  const { data, error: loadError, reload } = useRun();
   const [customerId, setCustomerId] = useState('');
+  const [kind, setKind] = useState<Kind>('invoice');
   const [amount, setAmount] = useState('');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
-  useEffect(() => {
-    void readSession(deviceStore())
-      .then(async (session) => {
-        if (!session) {
-          router.replace('/');
-          return;
-        }
-        const payload = await request('/run/route', 'GET', session.accessToken);
-        if (Array.isArray(payload)) {
-          setCustomers(customersOf(payload));
-        }
-      })
-      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : t(locale, 'admin.error')));
-  }, [locale, router]);
+  const customers = new Map<string, { name: string; position: number }>();
+  for (const stop of data?.routes.flatMap((route) => route.stops) ?? []) {
+    if (!customers.has(stop.customerId)) {
+      customers.set(stop.customerId, { name: stop.name, position: stop.position });
+    }
+  }
+  const onHand = data ? Math.max(0, data.home.collected - data.home.handed) : 0;
+  const paisa = toPaisa(amount);
+  const ready = customerId.length > 0 && paisa !== null && paisa > 0;
 
-  const send = (path: '/run/cash' | '/run/topup') => {
-    const paisa = rupees(amount);
-    if (paisa === null || paisa < 1 || customerId.length === 0) {
-      setError(t(locale, 'rider.amount'));
+  const record = () => {
+    if (!ready || paisa === null) {
       return;
     }
+    setBusy(true);
     setError('');
-    void readSession(deviceStore())
-      .then((session) =>
-        request(path, 'POST', session?.accessToken, { customerId, amount: paisa, key: `cash-${Date.now().toString(36)}` }),
-      )
-      .then(() => router.back())
-      .catch((caught: unknown) => setError(caught instanceof ApiError ? caught.message : t(locale, 'rider.offline')));
+    setNotice('');
+    const path = kind === 'invoice' ? '/run/cash' : '/run/topup';
+    void act(path, {
+      customerId,
+      amount: paisa,
+      key: `cash-${customerId}-${Date.now().toString(36)}`,
+    })
+      .then((result) => {
+        setNotice(result === 'queued' ? t(locale, 'rd.queued') : t(locale, 'rd.cash.saved'));
+        setAmount('');
+        setCustomerId('');
+        reload();
+      })
+      .catch((caught: unknown) => setError(errorText(locale, caught)))
+      .finally(() => setBusy(false));
   };
 
   return (
-    <Page locale={locale}>
-      <Title>{t(locale, 'rider.cash')}</Title>
-      {customers.map((customer) => (
-        <Button key={customer.id} label={customer.name} onPress={() => setCustomerId(customer.id)} />
-      ))}
-      {customerId.length > 0 ? <Body>{customers.find((customer) => customer.id === customerId)?.name ?? ''}</Body> : null}
-      <Field label={t(locale, 'rider.amount')} value={amount} onChangeText={setAmount} keyboard="decimal-pad" />
-      {error.length > 0 ? <Body>{error}</Body> : null}
-      <Button label={t(locale, 'rider.cash')} onPress={() => send('/run/cash')} />
-      <Button label={t(locale, 'rider.topUp')} onPress={() => send('/run/topup')} />
-      <Button label={t(locale, 'rider.back')} onPress={() => router.back()} />
-    </Page>
+    <Shell
+      locale={locale}
+      gap={12}
+      bar={
+        <View style={{ paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12, gap: 2 }}>
+          <T size={12} tint="muted">
+            {today(locale)}
+          </T>
+          <T f="heading" size={24}>
+            {t(locale, 'rd.cash.title')}
+          </T>
+        </View>
+      }
+      footer={<RiderTabs locale={locale} active="cash" />}
+    >
+      <View style={{ backgroundColor: color.ink, borderRadius: 18, padding: 18, gap: 4 }}>
+        <T size={13} tint="border">
+          {t(locale, 'rd.cash.onHand')}
+        </T>
+        <T f="display" size={32} tint="white">
+          {rupees(onHand, locale)}
+        </T>
+        <T size={12} tint="border">
+          {fill(locale, 'rd.cash.collected', {
+            amount: rupees(data?.home.collected ?? 0, locale),
+            handed: rupees(data?.home.handed ?? 0, locale),
+          })}
+        </T>
+      </View>
+
+      <Card>
+        <T f="bold" size={15}>
+          {t(locale, 'rd.cash.record')}
+        </T>
+        <T f="semibold" size={12} tint="label">
+          {t(locale, 'rd.cash.customer')}
+        </T>
+        {customers.size === 0 ? (
+          <T size={13} tint="muted">
+            {t(locale, 'rider.noRoute')}
+          </T>
+        ) : (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {[...customers.entries()].map(([id, customer]) => {
+              const on = id === customerId;
+              return (
+                <Pressable
+                  key={id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on }}
+                  onPress={() => setCustomerId(on ? '' : id)}
+                  style={{
+                    borderRadius: 99,
+                    borderWidth: 1,
+                    borderColor: on ? color.brand : color.border,
+                    backgroundColor: on ? color.soft : color.white,
+                    paddingHorizontal: 12,
+                    paddingVertical: 6,
+                  }}
+                >
+                  <T f={on ? 'semibold' : 'regular'} size={13} tint={on ? 'dark' : 'ink'}>
+                    {`${customer.position} · ${customer.name}`}
+                  </T>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
+        <T f="semibold" size={12} tint="label">
+          {t(locale, 'rd.cash.kind')}
+        </T>
+        <Segmented
+          value={kind}
+          onChange={setKind}
+          options={[
+            { value: 'invoice', label: t(locale, 'rd.cash.invoice') },
+            { value: 'wallet', label: t(locale, 'rd.cash.wallet') },
+          ]}
+        />
+        <Input
+          label={t(locale, 'rd.cash.amount')}
+          value={amount}
+          onChangeText={setAmount}
+          keyboard="decimal-pad"
+        />
+        <Btn
+          label={
+            ready && paisa !== null
+              ? fill(locale, 'rd.cash.save', { amount: rupees(paisa, locale) })
+              : t(locale, 'rd.cash.record')
+          }
+          kind={kind === 'wallet' ? 'success' : 'primary'}
+          disabled={busy || !ready}
+          onPress={record}
+        />
+      </Card>
+
+      {notice.length > 0 ? (
+        <Notice>
+          <T size={13} tint="dark">
+            {notice}
+          </T>
+        </Notice>
+      ) : null}
+      {error.length > 0 || loadError.length > 0 ? (
+        <T size={13} tint="danger">
+          {error || loadError}
+        </T>
+      ) : null}
+      <Row>
+        <T size={12} tint="muted">
+          {t(locale, 'rd.cash.receiptNote')}
+        </T>
+      </Row>
+    </Shell>
   );
-}
-
-function customersOf(payload: unknown[]): Customer[] {
-  const customers = new Map<string, string>();
-  for (const route of payload) {
-    if (typeof route !== 'object' || route === null || !('stops' in route) || !Array.isArray(route.stops)) {
-      continue;
-    }
-    for (const stop of route.stops) {
-      if (typeof stop !== 'object' || stop === null) {
-        continue;
-      }
-      const row = stop as { customerId?: unknown; name?: unknown };
-      if (typeof row.customerId === 'string' && typeof row.name === 'string') {
-        customers.set(row.customerId, row.name);
-      }
-    }
-  }
-  return [...customers.entries()].map(([id, name]) => ({ id, name }));
-}
-
-function rupees(text: string): number | null {
-  if (!/^\d+(\.\d{1,2})?$/.test(text.trim())) {
-    return null;
-  }
-  const parts = text.trim().split('.');
-  const paisa = Number(parts[0] ?? '0') * 100 + Number((parts[1] ?? '').padEnd(2, '0'));
-  return Number.isSafeInteger(paisa) && paisa <= 100_000_000 ? paisa : null;
 }

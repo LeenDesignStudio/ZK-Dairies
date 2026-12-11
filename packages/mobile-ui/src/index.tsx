@@ -1,16 +1,14 @@
 import { direction, type Locale } from '@zk/i18n';
-import { createContext, useContext, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Pressable, Text, TextInput, View, type TextInputProps } from 'react-native';
-import { textAlignFor } from './align';
+import { AlignProvider, useAlign } from './context';
 import { brand, ink, line, muted, page, type as typeScale } from './tokens';
 
-const Align = createContext<'left' | 'right'>('left');
-
 export { textAlignFor } from './align';
-
-export function AlignProvider({ locale, children }: { locale: Locale; children: ReactNode }) {
-  return <Align.Provider value={textAlignFor(locale)}>{children}</Align.Provider>;
-}
+export { AlignProvider, useAlign } from './context';
+export { color, font, type ColorName, type FontName } from './design';
+export { icons, type IconName } from './icons';
+export * from './kit';
 
 export { brand, dark, ink, line, muted, page, soft, type as typeScale } from './tokens';
 
@@ -24,7 +22,7 @@ export function Screen({ locale, children }: { locale: Locale; children: ReactNo
 }
 
 export function Title({ children }: { children: string }) {
-  const align = useContext(Align);
+  const align = useAlign();
   return (
     <Text style={{ fontSize: typeScale.title, fontWeight: '700', color: ink, marginBottom: 8, textAlign: align }}>
       {children}
@@ -33,7 +31,7 @@ export function Title({ children }: { children: string }) {
 }
 
 export function Body({ children }: { children: string }) {
-  const align = useContext(Align);
+  const align = useAlign();
   return <Text style={{ fontSize: typeScale.body, lineHeight: 28, color: muted, marginBottom: 16, textAlign: align }}>{children}</Text>;
 }
 

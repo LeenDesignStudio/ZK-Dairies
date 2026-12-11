@@ -15,15 +15,52 @@ export type Home = {
 };
 
 export type Product = { id: string; name: string; unit: string; price: number };
-export type Address = { id: string; label: string; text: string; lat: string; lng: string; instructions: string; zone: string };
-export type Plan = { id: string; product: string; unit: string; qty: number; slot: string; status: string; startDate: string; address: string };
-export type Stop = { id: string; date: string; slot: string; qty: number; status: string; product: string };
+export type Address = {
+  id: string;
+  label: string;
+  text: string;
+  lat: string;
+  lng: string;
+  instructions: string;
+  zone: string;
+};
+export type Plan = {
+  id: string;
+  product: string;
+  unit: string;
+  qty: number;
+  slot: string;
+  status: string;
+  startDate: string;
+  address: string;
+};
+export type Stop = {
+  id: string;
+  date: string;
+  slot: string;
+  qty: number;
+  status: string;
+  product: string;
+};
 export type StopDetail = Stop & {
   proof: { type: string; url: string | null } | null;
   rating: { stars: number; comment: string } | null;
-  rider: { name: string; seenAt: string; lat: string; lng: string; etaSeconds: number | null } | null;
+  rider: {
+    name: string;
+    seenAt: string;
+    lat: string;
+    lng: string;
+    etaSeconds: number | null;
+  } | null;
 };
-export type Bill = { id: string; from: string; to: string; total: number; status: string; kind: string };
+export type Bill = {
+  id: string;
+  from: string;
+  to: string;
+  total: number;
+  status: string;
+  kind: string;
+};
 export type Chat = {
   tickets: { id: string; subject: string; status: string }[];
   messages: { id: string; direction: string; body: string; at: string }[];
@@ -96,9 +133,14 @@ export async function loadProducts(): Promise<Product[]> {
   }));
 }
 
-export async function checkArea(lat: number, lng: number): Promise<{ name: string; slots: string[] }> {
+export async function checkArea(
+  lat: number,
+  lng: number,
+): Promise<{ name: string; slots: string[] }> {
   const row = record(await request('/catalog/check', { method: 'POST', body: { lat, lng } }));
-  const slots = Array.isArray(row.slots) ? row.slots.filter((item): item is string => typeof item === 'string') : [];
+  const slots = Array.isArray(row.slots)
+    ? row.slots.filter((item): item is string => typeof item === 'string')
+    : [];
   return { name: str(row, 'name'), slots };
 }
 
@@ -150,9 +192,23 @@ export async function loadPlans(token: string): Promise<Plan[]> {
 
 export function addPlan(
   token: string,
-  body: { addressId: string; productId: string; qty: number; slot: 'MORNING' | 'EVENING'; startDate: string },
+  body: {
+    addressId: string;
+    productId: string;
+    qty: number;
+    slot: 'MORNING' | 'EVENING';
+    startDate: string;
+  },
 ): Promise<unknown> {
   return request('/me/subscriptions', { method: 'POST', token, body });
+}
+
+export function updatePlan(
+  token: string,
+  id: string,
+  body: { qty: number; slot: 'MORNING' | 'EVENING' },
+): Promise<unknown> {
+  return request(`/me/subscriptions/${id}`, { method: 'PATCH', token, body });
 }
 
 export function pausePlan(token: string, id: string): Promise<unknown> {
@@ -167,7 +223,12 @@ export function skipPlan(token: string, id: string, date: string): Promise<unkno
   return request(`/me/subscriptions/${id}/skip`, { method: 'POST', token, body: { date } });
 }
 
-export function vacationPlan(token: string, id: string, from: string, to: string): Promise<unknown> {
+export function vacationPlan(
+  token: string,
+  id: string,
+  from: string,
+  to: string,
+): Promise<unknown> {
   return request(`/me/subscriptions/${id}/vacation`, { method: 'POST', token, body: { from, to } });
 }
 
@@ -194,27 +255,57 @@ export async function loadStop(token: string, id: string): Promise<StopDetail> {
     qty: int(row, 'qty'),
     status: str(row, 'status'),
     product: str(row, 'product'),
-    proof: proof ? { type: str(proof, 'type'), url: typeof proof.url === 'string' ? proof.url : null } : null,
+    proof: proof
+      ? { type: str(proof, 'type'), url: typeof proof.url === 'string' ? proof.url : null }
+      : null,
     rating: rating ? { stars: int(rating, 'stars'), comment: str(rating, 'comment') } : null,
     rider: rider
-      ? { name: str(rider, 'name'), seenAt: str(rider, 'seenAt'), lat: str(rider, 'lat'), lng: str(rider, 'lng'), etaSeconds: typeof rider.etaSeconds === 'number' ? rider.etaSeconds : null }
+      ? {
+          name: str(rider, 'name'),
+          seenAt: str(rider, 'seenAt'),
+          lat: str(rider, 'lat'),
+          lng: str(rider, 'lng'),
+          etaSeconds: typeof rider.etaSeconds === 'number' ? rider.etaSeconds : null,
+        }
       : null,
   };
 }
 
-export function rateStop(token: string, id: string, stars: number, comment: string): Promise<unknown> {
-  return request(`/me/deliveries/${id}/rating`, { method: 'POST', token, body: { stars, comment } });
-}
-
-export function placeOrder(
+export function rateStop(
   token: string,
-  body: { addressId: string; date: string; pin: string; lines: { productId: string; qty: number }[] },
+  id: string,
+  stars: number,
+  comment: string,
 ): Promise<unknown> {
-  return request('/me/orders', { method: 'POST', token, body });
+  return request(`/me/deliveries/${id}/rating`, {
+    method: 'POST',
+    token,
+    body: { stars, comment },
+  });
 }
 
-export async function startTopUp(token: string, gateway: 'jazzcash' | 'easypaisa' | 'card', amount: number, pin: string): Promise<string> {
-  const row = record(await request('/me/wallet/topups', { method: 'POST', token, body: { gateway, amount, pin } }));
+export async function placeOrder(
+  token: string,
+  body: {
+    addressId: string;
+    date: string;
+    pin: string;
+    lines: { productId: string; qty: number }[];
+  },
+): Promise<{ id: string; total: number; status: string }> {
+  const row = record(await request('/me/orders', { method: 'POST', token, body }));
+  return { id: str(row, 'id'), total: int(row, 'total'), status: str(row, 'status') };
+}
+
+export async function startTopUp(
+  token: string,
+  gateway: 'jazzcash' | 'easypaisa' | 'card',
+  amount: number,
+  pin: string,
+  code?: string,
+): Promise<string> {
+  const body = code ? { gateway, amount, pin, code } : { gateway, amount, pin };
+  const row = record(await request('/me/wallet/topups', { method: 'POST', token, body }));
   const url = str(row, 'url');
   if (url.length === 0) {
     throw new ApiError('That did not work', 200);
@@ -222,16 +313,44 @@ export async function startTopUp(token: string, gateway: 'jazzcash' | 'easypaisa
   return url;
 }
 
-export function startBank(token: string, amount: number, pin: string, proofBase64: string, contentType: string): Promise<unknown> {
-  return request('/me/wallet/topups/bank', { method: 'POST', token, body: { amount, pin, proofBase64, contentType } });
+export function startBank(
+  token: string,
+  amount: number,
+  pin: string,
+  proofBase64: string,
+  contentType: string,
+  code?: string,
+): Promise<unknown> {
+  const body = code
+    ? { amount, pin, proofBase64, contentType, code }
+    : { amount, pin, proofBase64, contentType };
+  return request('/me/wallet/topups/bank', { method: 'POST', token, body });
 }
 
-export function setAutoTopUp(token: string, autoTopUp: boolean, autoTopUpAmount: number | null): Promise<unknown> {
+export type LedgerRow = { at: string; type: string; amount: number };
+
+/** The statement is CSV: date,type,amount (paisa, signed). */
+export function parseStatement(csv: string): LedgerRow[] {
+  return csv
+    .split('\n')
+    .slice(1)
+    .map((line) => line.split(','))
+    .filter((cells) => cells.length >= 3)
+    .map(([at, type, amount]) => ({ at: at ?? '', type: type ?? '', amount: Number(amount) || 0 }));
+}
+
+export function setAutoTopUp(
+  token: string,
+  autoTopUp: boolean,
+  autoTopUpAmount: number | null,
+): Promise<unknown> {
   return request('/me/wallet', { method: 'PATCH', token, body: { autoTopUp, autoTopUpAmount } });
 }
 
 export async function statementText(token: string): Promise<string> {
-  const response = await fetch(`${apiBase()}/me/wallet/statement`, { headers: { authorization: `Bearer ${token}` } });
+  const response = await fetch(`${apiBase()}/me/wallet/statement`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
   const text = await response.text();
   if (!response.ok) {
     throw new ApiError(text.length > 0 ? text : 'That did not work', response.status);
@@ -253,7 +372,11 @@ export async function loadBills(token: string): Promise<Bill[]> {
 export async function loadChat(token: string): Promise<Chat> {
   const row = record(await request('/me/support', { method: 'GET', token }));
   return {
-    tickets: list(row.tickets).map((item) => ({ id: str(item, 'id'), subject: str(item, 'subject'), status: str(item, 'status') })),
+    tickets: list(row.tickets).map((item) => ({
+      id: str(item, 'id'),
+      subject: str(item, 'subject'),
+      status: str(item, 'status'),
+    })),
     messages: list(row.messages).map((item) => ({
       id: str(item, 'id'),
       direction: str(item, 'direction'),
@@ -287,7 +410,10 @@ export function setPin(token: string, pin: string, current?: string): Promise<un
   return request('/me/pin', { method: 'POST', token, body: current ? { pin, current } : { pin } });
 }
 
-export function setNotify(token: string, notify: { push: boolean; sms: boolean; whatsapp: boolean }): Promise<unknown> {
+export function setNotify(
+  token: string,
+  notify: { push: boolean; sms: boolean; whatsapp: boolean },
+): Promise<unknown> {
   return request('/me/notify', { method: 'PATCH', token, body: notify });
 }
 

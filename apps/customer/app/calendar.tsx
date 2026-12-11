@@ -1,58 +1,80 @@
 import { t } from '@zk/i18n';
-import { Body, Title } from '@zk/mobile-ui';
-import { useEffect, useState } from 'react';
-import { remember } from '../src/cache';
-import { authed, loadStops, type Stop } from '../src/client';
-import { Page } from '../src/frame';
-import { Back, fault, Go, useToken } from '../src/gate';
+import { AppBar, Badge, color, Row, Shell, T } from '@zk/mobile-ui';
+import { useRouter } from 'expo-router';
+import { Pressable, View } from 'react-native';
+import { loadStops } from '../src/client';
 import { statusLabel } from '../src/labels';
+import { useAuthed } from '../src/load';
 import { useLocale } from '../src/locale';
-import { deviceStore } from '../src/store';
+import { dayLabel } from '../src/pieces';
+import { qtyText, slotLabel, toneFor } from '../src/ui';
 
+// Delivery history and upcoming stops, reached from Track
 export default function CalendarScreen() {
+  const router = useRouter();
   const { locale } = useLocale();
-  const token = useToken();
-  const [rows, setRows] = useState<Stop[]>([]);
-  const [cached, setCached] = useState(false);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!token) {
-      return;
-    }
-    let active = true;
-    void remember(deviceStore(), 'calendar', () => authed(loadStops))
-      .then((result) => {
-        if (!active) {
-          return;
-        }
-        setRows(result.value);
-        setCached(result.cached);
-      })
-      .catch((caught: unknown) => {
-        if (active) {
-          setError(fault(caught));
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [token]);
+  const { data: rows, error } = useAuthed(loadStops);
 
   return (
-    <Page locale={locale}>
-      <Title>{t(locale, 'app.nav.calendar')}</Title>
-      {cached ? <Body>{t(locale, 'app.cached')}</Body> : null}
-      {rows.length === 0 ? <Body>{t(locale, 'app.noDelivery')}</Body> : null}
-      {rows.map((row) => (
-        <Go
-          key={row.id}
-          href={`/delivery/${row.id}`}
-          label={`${row.date} · ${row.product} · ${row.qty} · ${row.slot === 'EVENING' ? t(locale, 'app.evening') : t(locale, 'app.morning')} · ${statusLabel(locale, row.status)}`}
+    <Shell
+      locale={locale}
+      bar={
+        <AppBar
+          title={t(locale, 'app.nav.calendar')}
+          onBack={() => router.back()}
+          backLabel={t(locale, 'app.back')}
         />
-      ))}
-      {error.length > 0 ? <Body>{error}</Body> : null}
-      <Back locale={locale} />
-    </Page>
+      }
+    >
+      {rows && rows.length === 0 ? (
+        <T size={14} tint="muted">
+          {t(locale, 'app.noDelivery')}
+        </T>
+      ) : null}
+      {rows && rows.length > 0 ? (
+        <View
+          style={{
+            backgroundColor: color.white,
+            borderWidth: 1,
+            borderColor: color.line,
+            borderRadius: 14,
+            overflow: 'hidden',
+          }}
+        >
+          {rows.map((row, index) => (
+            <Pressable
+              key={row.id}
+              accessibilityRole="link"
+              onPress={() => router.push(`/delivery/${row.id}`)}
+            >
+              <Row
+                gap={12}
+                style={{
+                  paddingHorizontal: 14,
+                  paddingVertical: 12,
+                  borderBottomWidth: index === rows.length - 1 ? 0 : 1,
+                  borderBottomColor: color.subtle,
+                }}
+              >
+                <View style={{ flex: 1, gap: 2 }}>
+                  <T f="semibold" size={14}>
+                    {dayLabel(locale, row.date)}
+                  </T>
+                  <T size={12} tint="muted">
+                    {`${qtyText(row.qty, '', row.product)} · ${slotLabel(locale, row.slot)}`}
+                  </T>
+                </View>
+                <Badge label={statusLabel(locale, row.status)} tone={toneFor(row.status)} />
+              </Row>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      {error.length > 0 ? (
+        <T size={13} tint="danger">
+          {error}
+        </T>
+      ) : null}
+    </Shell>
   );
 }
