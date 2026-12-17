@@ -11,6 +11,7 @@ function harness(): {
   service: PrivacyService;
   customer: Customer;
   ledger: { id: string }[];
+  audit: unknown[];
 } {
   const customer: Customer = { id: 'cus_1', name: 'Sana', phone: '+923001110001', language: 'ur', status: 'ACTIVE' };
   const requests: RequestRow[] = [
@@ -20,7 +21,14 @@ function harness(): {
   const addresses: Address[] = [{ customerId: 'cus_1', label: 'Home', text: 'House 1' }];
   const subscriptions: Subscription[] = [{ customerId: 'cus_1', status: 'ACTIVE', qtyPerDay: 1, slot: 'MORNING' }];
   const ledger = [{ id: 'led_1' }];
+  const audit: unknown[] = [];
   const prisma = {
+    auditLog: {
+      create: async (args: { data: unknown }) => {
+        audit.push(args.data);
+      },
+    },
+    deviceToken: { deleteMany: async () => ({ count: 0 }) },
     dataRequest: {
       findUnique: async (args: { where: { id: string } }) => {
         const row = requests.find((item) => item.id === args.where.id);
@@ -73,7 +81,7 @@ function harness(): {
       }
     },
   };
-  return { service: new PrivacyService(prisma as never), customer, ledger };
+  return { service: new PrivacyService(prisma as never), customer, ledger, audit };
 }
 
 describe('privacy decisions', () => {
@@ -85,11 +93,12 @@ describe('privacy decisions', () => {
     await expect(service.decide('req_export', { decision: 'approve' })).rejects.toBeInstanceOf(ConflictException);
   });
 
-  it('downloads an export and marks the request done', async () => {
-    const { service } = harness();
+  it('sends a copy only after approval, and logs who read it', async () => {
+    const { service, audit } = harness();
+    await expect(service.download('req_export', 'staff_1')).rejects.toBeInstanceOf(NotFoundException);
     const result = await service.decide('req_export', { decision: 'approve' });
-    expect(result.status).toBe('DONE');
-    expect(result.export).toEqual({
+    expect(result).toEqual({ id: 'req_export', status: 'DONE' });
+    expect(await service.download('req_export', 'staff_1')).toEqual({
       name: 'Sana',
       phone: '+923001110001',
       language: 'ur',
@@ -98,6 +107,7 @@ describe('privacy decisions', () => {
       subscriptions: [{ status: 'ACTIVE', qtyPerDay: 1, slot: 'MORNING' }],
       balance: 500,
     });
+    expect(audit).toEqual([{ actorId: 'staff_1', action: 'GET requests.export', entity: 'privacy', entityId: 'req_export' }]);
     await expect(service.decide('req_export', { decision: 'approve' })).rejects.toBeInstanceOf(ConflictException);
   });
 

@@ -6,7 +6,8 @@ export { Prisma, PrismaClient };
 export { isSealed, open, openOutput, seal, sealInput } from './seal.js';
 
 export function createPrismaClient(databaseUrl: string, fieldKey?: string): PrismaClient {
-  const adapter = new PrismaPg({ connectionString: databaseUrl });
+  // Times are stored without a zone, as UTC. The ledger function uses now(), which follows the session zone.
+  const adapter = new PrismaPg({ connectionString: databaseUrl, options: '-c TimeZone=UTC' });
   const client = new PrismaClient({ adapter });
   if (!fieldKey) {
     return client;

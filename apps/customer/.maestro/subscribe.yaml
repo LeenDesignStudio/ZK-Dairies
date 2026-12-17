@@ -1,24 +1,37 @@
+# A new number: details, address, PIN, then the first plan. The pin starts on the map's default point, so drag it into a zone.
 appId: pk.zkpremier.customer.dev
 ---
 - launchApp:
     clearState: true
-- tapOn: "Start a subscription"
-- assertVisible: "Tell us your name, address, and when to start."
+- tapOn: "Get started"
 - tapOn:
-    id: "Name"
-- inputText: ${NAME}
-- tapOn:
-    id: "Phone number"
+    id: "Mobile number"
 - inputText: ${NEW_PHONE}
+- tapOn: "Send code"
 - tapOn:
-    id: "Address"
-- inputText: "House 12, DHA, Lahore"
+    id: "Code"
+- inputText: ${NEW_CODE}
 - tapOn:
-    id: "Map latitude"
-- inputText: ${LAT}
+    id: "Full name"
+- inputText: ${NAME}
+- tapOn: "I agree to the Terms and Privacy Policy"
+- tapOn: "Continue"
+- repeat:
+    times: 12
+    while:
+      visible: "Outside our delivery area"
+    commands:
+      - swipe:
+          start: 75%, 28%
+          end: 30%, 18%
 - tapOn:
-    id: "Map longitude"
-- inputText: ${LNG}
-- tapOn: "Check area"
-- tapOn: "Save"
-- assertVisible: "Enter the phone number on your milk subscription."
+    id: "House / flat"
+- inputText: "House 24, Street 7"
+- tapOn:
+    id: "Area"
+- inputText: "DHA Phase 5"
+- tapOn: "Save address"
+- tapOn: "Back to home"
+- tapOn: "New plan"
+- tapOn: "Start plan"
+- assertVisible: "My plans"

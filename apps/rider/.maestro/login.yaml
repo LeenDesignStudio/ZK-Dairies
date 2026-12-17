@@ -3,11 +3,13 @@ appId: pk.zkpremier.rider.dev
 - launchApp:
     clearState: true
 - tapOn:
-    id: "Phone"
+    id: "Mobile number"
 - inputText: ${PHONE}
 - tapOn: "Send code"
 - tapOn:
-    id: "Code"
+    id: "6-digit code"
 - inputText: ${CODE}
 - tapOn: "Sign in"
-- assertVisible: "Start shift"
+- extendedWaitUntil:
+    visible: "Start shift|End shift"
+    timeout: 10000

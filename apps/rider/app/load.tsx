@@ -1,102 +1,150 @@
 import { t } from '@zk/i18n';
-import { Body, Button, Field, Title } from '@zk/mobile-ui';
-import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { View } from 'react-native';
-import { ApiError, request } from '../src/api';
-import { Page } from '../src/frame';
+import { Badge, Banner, Btn, Card, Empty, Grow, Row, Segmented, Stepper, Txt, brand, edge, warning, white } from '@zk/mobile-ui';
+import { useRouter, type Href } from 'expo-router';
+import { Check, Package, TriangleAlert } from 'lucide-react-native';
+import { useState, type ReactNode } from 'react';
+import { Pressable, View } from 'react-native';
+import { ApiError } from '../src/api';
+import { currentRoute, type LoadLine, type Route } from '../src/day';
+import { Page, SyncPill, Waiting } from '../src/frame';
 import { useLocale } from '../src/locale';
-import { readSession } from '../src/session';
-import { deviceStore } from '../src/store';
-
-type Product = { productId: string; name: string };
-type Route = { id: string; slot: string; loaded: boolean; products: Product[] };
+import { useRun } from '../src/run';
+import { say, slotName } from '../src/text';
 
 export default function LoadScreen() {
+  const { locale } = useLocale();
+  const { day } = useRun();
+  const [chosen, setChosen] = useState<string | null>(null);
+  const routes = day?.routes ?? [];
+  const route = routes.find((row) => row.id === chosen) ?? currentRoute(routes);
+  if (!route) {
+    return (
+      <Page tab="load" title={t(locale, 'run.load.title')} right={<SyncPill />}>
+        {day ? <Empty icon={Package} title={t(locale, 'run.noRoute')} detail={t(locale, 'run.noRouteLead')} /> : <Waiting />}
+      </Page>
+    );
+  }
+  const tabs =
+    routes.length > 1 ? (
+      <Segmented options={routes.map((row) => ({ value: row.id, label: slotName(locale, row.slot) }))} value={route.id} onChange={setChosen} />
+    ) : null;
+  return <LoadForm key={`${route.id}:${route.loaded}`} route={route} tabs={tabs} />;
+}
+
+function LoadForm({ route, tabs }: { route: Route; tabs: ReactNode }) {
   const router = useRouter();
   const { locale } = useLocale();
-  const [routes, setRoutes] = useState<Route[]>([]);
-  const [counts, setCounts] = useState<Record<string, string>>({});
+  const { act } = useRun();
+  const [checked, setChecked] = useState<readonly string[]>([]);
+  const [short, setShort] = useState(false);
+  const [counts, setCounts] = useState<Record<string, number>>({});
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    void readSession(deviceStore())
-      .then(async (session) => {
-        if (!session) {
-          router.replace('/');
-          return;
-        }
-        const payload = await request('/run/route', 'GET', session.accessToken);
-        if (Array.isArray(payload)) {
-          setRoutes(payload.map(asRoute).filter((row): row is Route => row !== null));
-        }
-      })
-      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : t(locale, 'admin.error')));
-  }, [locale, router]);
+  const taken = (line: LoadLine) => (short ? (counts[line.productId] ?? line.qty) : line.qty);
+  const toggle = (id: string) => setChecked((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
 
-  const save = (route: Route) => {
-    const lines = route.products.map((product) => ({
-      productId: product.productId,
-      qty: Number(counts[`${route.id}:${product.productId}`] ?? ''),
-    }));
-    if (lines.some((line) => !Number.isInteger(line.qty) || line.qty < 0)) {
-      setError(t(locale, 'rider.load'));
-      return;
-    }
+  const confirm = () => {
+    setBusy(true);
     setError('');
-    void readSession(deviceStore())
-      .then((session) => request('/run/load', 'POST', session?.accessToken, { routeId: route.id, lines }))
-      .then(() => router.back())
-      .catch((caught: unknown) => setError(caught instanceof ApiError ? caught.message : t(locale, 'rider.offline')));
+    void act(
+      '/run/load',
+      { routeId: route.id, shortage: short, lines: route.load.map((line) => ({ productId: line.productId, qty: taken(line) })) },
+      { action: 'LOAD', name: slotName(locale, route.slot) },
+    )
+      .then(() => router.navigate('/route' as Href))
+      .catch((caught: unknown) => setError(caught instanceof ApiError && caught.message ? caught.message : t(locale, 'run.error')))
+      .finally(() => setBusy(false));
   };
 
+  const ready = route.load.length > 0 && route.load.every((line) => checked.includes(line.productId));
   return (
-    <Page locale={locale}>
-      <Title>{t(locale, 'rider.load')}</Title>
-      {routes.length === 0 ? <Body>{t(locale, 'rider.noRoute')}</Body> : null}
-      {routes.map((route) => (
-        <View key={route.id}>
-          <Body>{route.slot}</Body>
-          {route.products.map((product) => (
-            <Field
-              key={product.productId}
-              label={product.name}
-              value={counts[`${route.id}:${product.productId}`] ?? ''}
-              onChangeText={(text) => setCounts((current) => ({ ...current, [`${route.id}:${product.productId}`]: text }))}
-              keyboard="number-pad"
-            />
-          ))}
-          <Button label={t(locale, 'rider.save')} onPress={() => save(route)} disabled={route.products.length === 0} />
-        </View>
+    <Page
+      tab="load"
+      eyebrow={[t(locale, 'run.manifest'), route.zones.join(', '), slotName(locale, route.slot)].filter((text) => text.length > 0).join(' · ')}
+      title={t(locale, 'run.load.title')}
+      right={<SyncPill />}
+      footer={
+        route.loaded ? (
+          <Btn label={t(locale, 'run.load.go')} onPress={() => router.navigate('/route' as Href)} />
+        ) : (
+          <Btn label={t(locale, 'run.load.confirm')} onPress={confirm} disabled={!ready || busy} />
+        )
+      }
+    >
+      {tabs}
+      {route.loaded ? <Banner tone="success" icon={Check} text={t(locale, 'run.load.done')} /> : <Txt v="lead" style={{ fontSize: 14, lineHeight: 20 }}>{t(locale, 'run.load.lead')}</Txt>}
+      {route.load.map((line) => (
+        <LoadRow
+          key={line.productId}
+          line={line}
+          qty={route.loaded ? line.taken : taken(line)}
+          done={route.loaded}
+          checked={route.loaded || checked.includes(line.productId)}
+          editing={short && !route.loaded}
+          onToggle={() => toggle(line.productId)}
+          onChange={(qty) => setCounts((current) => ({ ...current, [line.productId]: qty }))}
+        />
       ))}
-      {error.length > 0 ? <Body>{error}</Body> : null}
-      <Button label={t(locale, 'rider.back')} onPress={() => router.back()} />
+      {route.loaded ? null : (
+        <Card style={{ gap: 10 }}>
+          <Row gap={8}>
+            <TriangleAlert size={18} color={warning} strokeWidth={2} />
+            <Txt v="strong">{t(locale, 'run.load.short')}</Txt>
+          </Row>
+          <Txt v="small">{t(locale, short ? 'run.load.shortOn' : 'run.load.shortLead')}</Txt>
+          <View style={{ alignItems: 'flex-start' }}>
+            <Btn
+              small
+              kind="secondary"
+              label={t(locale, short ? 'run.load.cancelShort' : 'run.load.report')}
+              onPress={() => {
+                setShort(!short);
+                setCounts({});
+              }}
+            />
+          </View>
+        </Card>
+      )}
+      {error.length > 0 ? <Banner tone="danger" text={error} /> : null}
     </Page>
   );
 }
 
-function asRoute(value: unknown): Route | null {
-  if (typeof value !== 'object' || value === null || !('id' in value) || !('stops' in value)) {
-    return null;
-  }
-  const row = value as { id: unknown; slot: unknown; loaded: unknown; stops: unknown };
-  if (typeof row.id !== 'string' || !Array.isArray(row.stops)) {
-    return null;
-  }
-  const products = new Map<string, string>();
-  for (const stop of row.stops) {
-    if (typeof stop !== 'object' || stop === null) {
-      continue;
-    }
-    const item = stop as { productId?: unknown; product?: unknown };
-    if (typeof item.productId === 'string' && typeof item.product === 'string') {
-      products.set(item.productId, item.product);
-    }
-  }
-  return {
-    id: row.id,
-    slot: typeof row.slot === 'string' ? row.slot : '',
-    loaded: row.loaded === true,
-    products: [...products.entries()].map(([productId, name]) => ({ productId, name })),
-  };
+function LoadRow({ line, qty, checked, done, editing, onToggle, onChange }: {
+  line: LoadLine;
+  qty: number;
+  checked: boolean;
+  done: boolean;
+  editing: boolean;
+  onToggle: () => void;
+  onChange: (qty: number) => void;
+}) {
+  const { locale } = useLocale();
+  const name = `${line.name} ${line.unit}`;
+  return (
+    <Card style={{ padding: 0, gap: 0, borderRadius: 12 }}>
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityLabel={`${name}, ${qty}`}
+        accessibilityState={{ checked, disabled: done }}
+        disabled={done}
+        onPress={onToggle}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 15 }}
+      >
+        <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: checked ? 0 : 1.5, borderColor: edge, backgroundColor: checked ? brand : white, alignItems: 'center', justifyContent: 'center' }}>
+          {checked ? <Check size={14} color={white} strokeWidth={3} /> : null}
+        </View>
+        <Grow>
+          <Txt>{name}</Txt>
+        </Grow>
+        {qty < line.qty ? <Badge tone="warning" label={say(locale, 'run.load.of', { taken: qty, planned: line.qty })} /> : <Txt v="strong">{String(qty)}</Txt>}
+      </Pressable>
+      {editing ? (
+        <View style={{ paddingHorizontal: 15, paddingBottom: 12 }}>
+          <Stepper value={qty} min={0} max={line.qty} onChange={onChange} less={`${t(locale, 'run.less')} ${name}`} more={`${t(locale, 'run.more')} ${name}`} />
+        </View>
+      ) : null}
+    </Card>
+  );
 }

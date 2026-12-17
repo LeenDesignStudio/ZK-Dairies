@@ -1,9 +1,13 @@
 export const WINDOW_DAYS = 7;
+export const MAX_WINDOW_DAYS = 14;
 
 const LOCKED = new Set(['OUT', 'DELIVERED', 'FAILED', 'MISSED']);
 
 export type SlotName = 'MORNING' | 'EVENING';
 export type DeliveryStatusName = 'SCHEDULED' | 'OUT' | 'DELIVERED' | 'FAILED' | 'SKIPPED' | 'MISSED';
+
+/** An empty zone list closes every zone. Only the listed slots stop. */
+export type PlanHoliday = { date: string; zoneIds: readonly string[]; slots: readonly SlotName[] };
 
 export type PlanPause = { fromDate: string; toDate: string };
 
@@ -16,6 +20,10 @@ export type PlanSubscription = {
   zoneId: string;
   zoneSlots: SlotName[];
   pauses: PlanPause[];
+  /** ISO weekdays, 1 is Monday. Left out means every day. */
+  days?: readonly number[];
+  /** A quantity for one date only. */
+  dayQty?: ReadonlyMap<string, number>;
 };
 
 export type ExistingDelivery = {
@@ -47,16 +55,29 @@ export function addIsoDays(iso: string, days: number): string {
   return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }
 
-export function windowDates(today: string): string[] {
-  return Array.from({ length: WINDOW_DAYS }, (_, index) => addIsoDays(today, index));
+export function windowDates(today: string, days = WINDOW_DAYS): string[] {
+  return Array.from({ length: days }, (_, index) => addIsoDays(today, index));
 }
 
 function keyOf(subscriptionId: string, date: string, slot: string): string {
   return `${subscriptionId}|${date}|${slot}`;
 }
 
-function covered(subscription: PlanSubscription, date: string, holidays: ReadonlySet<string>): boolean {
-  if (subscription.status === 'PAUSED' || holidays.has(date)) {
+export function isoWeekday(iso: string): number {
+  return new Date(`${iso}T00:00:00.000Z`).getUTCDay() || 7;
+}
+
+export function closedFor(holidays: readonly PlanHoliday[], place: { date: string; slot: SlotName; zoneId: string }): boolean {
+  return holidays.some(
+    (holiday) =>
+      holiday.date === place.date &&
+      holiday.slots.includes(place.slot) &&
+      (holiday.zoneIds.length === 0 || holiday.zoneIds.includes(place.zoneId)),
+  );
+}
+
+function covered(subscription: PlanSubscription, date: string, holidays: readonly PlanHoliday[]): boolean {
+  if (subscription.status === 'PAUSED' || closedFor(holidays, { date, slot: subscription.slot, zoneId: subscription.zoneId })) {
     return true;
   }
   return subscription.pauses.some((pause) => date >= pause.fromDate && date <= pause.toDate);
@@ -65,13 +86,21 @@ function covered(subscription: PlanSubscription, date: string, holidays: Readonl
 /** Deliveries the nightly job should write. Locked rows are left out so they are not overwritten. */
 export function planSchedule(input: {
   today: string;
-  holidays: readonly string[];
+  holidays: readonly PlanHoliday[];
   subscriptions: readonly PlanSubscription[];
   existing: readonly ExistingDelivery[];
+  /** Rows before this date are past the change cut-off, so they keep their quantity and slot. */
+  frozenBefore?: string;
+  /** Days to build ahead, today included. */
+  windowDays?: number;
 }): PlannedRow[] {
-  const dates = new Set(windowDates(input.today));
-  const holidays = new Set(input.holidays);
+  const dates = new Set(windowDates(input.today, input.windowDays));
   const existing = new Map(input.existing.map((row) => [keyOf(row.subscriptionId, row.date, row.slot), row]));
+  const frozen = new Map(
+    input.existing
+      .filter((row) => input.frozenBefore !== undefined && row.date < input.frozenBefore && row.status === 'SCHEDULED')
+      .map((row) => [`${row.subscriptionId}|${row.date}`, row]),
+  );
   const wanted = new Set<string>();
   const planned: PlannedRow[] = [];
 
@@ -80,10 +109,12 @@ export function planSchedule(input: {
       continue;
     }
     for (const date of dates) {
-      if (date < subscription.startDate) {
+      if (date < subscription.startDate || (subscription.days && !subscription.days.includes(isoWeekday(date)))) {
         continue;
       }
-      const key = keyOf(subscription.id, date, subscription.slot);
+      const held = frozen.get(`${subscription.id}|${date}`);
+      const slot = held?.slot ?? subscription.slot;
+      const key = keyOf(subscription.id, date, slot);
       wanted.add(key);
       const current = existing.get(key);
       if (current && LOCKED.has(current.status)) {
@@ -92,10 +123,10 @@ export function planSchedule(input: {
       planned.push({
         subscriptionId: subscription.id,
         date,
-        slot: subscription.slot,
+        slot,
         zoneId: subscription.zoneId,
-        qty: subscription.qtyPerDay,
-        status: covered(subscription, date, holidays) ? 'SKIPPED' : 'SCHEDULED',
+        qty: held?.qty ?? subscription.dayQty?.get(date) ?? subscription.qtyPerDay,
+        status: covered({ ...subscription, slot }, date, input.holidays) ? 'SKIPPED' : 'SCHEDULED',
         riderId: current?.riderId ?? null,
       });
     }

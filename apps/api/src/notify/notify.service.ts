@@ -1,6 +1,6 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { t, type Locale } from '@zk/i18n';
-import { PrismaClient } from '@zk/db';
+import { t, type Locale, type MessageKey } from '@zk/i18n';
+import { Prisma, PrismaClient } from '@zk/db';
 import { z } from 'zod';
 import { parseBody } from '../parse.js';
 import type { PushProvider, SmsProvider } from '../providers/types.js';
@@ -11,17 +11,21 @@ import {
   QUIET_END,
   QUIET_START,
   inQuietHours,
+  limitTo,
   parseClock,
   parseSendAt,
   pickChannel,
+  prefFor,
   referralWhere,
-  segmentWhere,
   templateName,
+  templateValues,
   winBackWhere,
   type CampaignKind,
   type Channel,
+  type ChannelPref,
   type NotifyEvent,
 } from './rules.js';
+import { segmentFilter } from './segments.js';
 
 const eventSchema = z.object({
   customerId: z.string().trim().min(1),
@@ -35,14 +39,47 @@ const campaignSchema = z.object({
   body: z.string().trim().min(1).max(1000),
   segmentId: z.string().trim().min(1).optional(),
   sendAt: z.string().trim().max(40).optional(),
+  channels: z.array(z.enum(['PUSH', 'SMS', 'WHATSAPP'])).max(3).optional(),
+  templateName: z.string().trim().min(1).max(80).optional(),
+  draft: z.boolean().optional(),
 });
+
+const reachSchema = z.object({
+  kind: z.enum(['MESSAGE', 'WINBACK', 'REFERRAL']),
+  segmentId: z.string().trim().min(1).optional(),
+  channels: z.array(z.enum(['PUSH', 'SMS', 'WHATSAPP'])).max(3).optional(),
+});
+
+const RESULT_DAYS = 7;
+
+export type Reach = { push: number; sms: number; whatsapp: number; none: number; total: number };
+export type CampaignRow = {
+  id: string;
+  name: string;
+  kind: string;
+  status: string;
+  sendAt: string | null;
+  segment: string | null;
+  segmentId: string | null;
+  body: string;
+  channels: string[];
+  templateName: string | null;
+  sent: number;
+  failed: number;
+  queued: number;
+  read: number;
+  readable: number;
+  /** What recipients did in the week after: topped up, resumed, or brought a friend. */
+  result: number;
+};
 
 type Audience = {
   id: string;
+  name: string;
   phone: string;
   language: 'EN' | 'UR';
   whatsappOptIn: boolean;
-  notifyPref: { push: boolean; sms: boolean; whatsapp: boolean } | null;
+  notifyPref: { push: boolean; sms: boolean; whatsapp: boolean; topics: unknown } | null;
   deviceTokens: { token: string }[];
   referralsMade: { code: string }[];
 };
@@ -57,13 +94,14 @@ type Stored = {
   body: string;
 };
 
-const copy: Record<NotifyEvent, { title: 'notify.orderTitle' | 'notify.deliveryTitle' | 'notify.walletTitle' | 'notify.paymentTitle' | 'notify.lowTitle' | 'notify.reminderTitle'; body: 'notify.orderBody' | 'notify.deliveryBody' | 'notify.walletBody' | 'notify.paymentBody' | 'notify.lowBody' | 'notify.reminderBody' }> = {
+const copy: Record<NotifyEvent, { title: MessageKey; body: MessageKey }> = {
   ORDER: { title: 'notify.orderTitle', body: 'notify.orderBody' },
   DELIVERY: { title: 'notify.deliveryTitle', body: 'notify.deliveryBody' },
   WALLET: { title: 'notify.walletTitle', body: 'notify.walletBody' },
   PAYMENT: { title: 'notify.paymentTitle', body: 'notify.paymentBody' },
   LOW_BALANCE: { title: 'notify.lowTitle', body: 'notify.lowBody' },
   REMINDER: { title: 'notify.reminderTitle', body: 'notify.reminderBody' },
+  DELAY: { title: 'notify.delayTitle', body: 'notify.delayBody' },
 };
 
 @Injectable()
@@ -75,28 +113,101 @@ export class NotifyService {
     @Inject(WhatsAppOutbound) private readonly whatsapp: WhatsAppOutbound,
   ) {}
 
-  async campaigns(): Promise<{ id: string; name: string; kind: string; status: string; sendAt: string | null; segment: string | null; sent: number; failed: number; queued: number }[]> {
+  async campaigns(): Promise<CampaignRow[]> {
     const rows = await this.prisma.campaign.findMany({
       orderBy: { createdAt: 'desc' },
       take: 50,
-      include: { segment: true, notifications: { select: { status: true } } },
+      include: { segment: true, notifications: { select: { status: true, channel: true, readAt: true, customerId: true } } },
     });
-    return rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      kind: row.kind,
-      status: row.status,
-      sendAt: row.sendAt ? row.sendAt.toISOString() : null,
-      segment: row.segment?.name ?? null,
-      sent: row.notifications.filter((note) => note.status === 'SENT').length,
-      failed: row.notifications.filter((note) => note.status === 'FAILED').length,
-      queued: row.notifications.filter((note) => note.status === 'QUEUED').length,
-    }));
+    return Promise.all(
+      rows.map(async (row) => {
+        const sent = row.notifications.filter((note) => note.status === 'SENT');
+        const readable = sent.filter((note) => note.channel === 'PUSH');
+        return {
+          id: row.id,
+          name: row.name,
+          kind: row.kind,
+          status: row.status,
+          sendAt: row.sendAt ? row.sendAt.toISOString() : null,
+          segment: row.segment?.name ?? null,
+          segmentId: row.segmentId,
+          body: row.body,
+          channels: row.channels,
+          templateName: row.templateName,
+          sent: sent.length,
+          failed: row.notifications.filter((note) => note.status === 'FAILED').length,
+          queued: row.notifications.filter((note) => note.status === 'QUEUED').length,
+          read: readable.filter((note) => note.readAt !== null).length,
+          readable: readable.length,
+          result: await this.outcome(row.kind, row.sendAt ?? row.createdAt, sent.flatMap((note) => (note.customerId ? [note.customerId] : []))),
+        };
+      }),
+    );
+  }
+
+  /** Approved WhatsApp templates, one line per name with the languages it is approved in. */
+  async templates(): Promise<{ name: string; languages: string[]; body: string | null }[]> {
+    const rows = await this.prisma.messageTemplate.findMany({ where: { approved: true }, orderBy: [{ name: 'asc' }, { language: 'asc' }] });
+    const byName = new Map<string, { name: string; languages: string[]; body: string | null }>();
+    for (const row of rows) {
+      const line = byName.get(row.name) ?? { name: row.name, languages: [], body: row.body };
+      line.languages.push(row.language);
+      byName.set(row.name, line);
+    }
+    return [...byName.values()];
+  }
+
+  /** How many people each channel would reach. Nothing is sent. */
+  async reach(query: unknown): Promise<Reach> {
+    const input = parseBody(reachSchema, query);
+    const where = await this.audience(input.kind, input.segmentId);
+    const customers = await this.prisma.customer.findMany({
+      where,
+      select: { whatsappOptIn: true, notifyPref: true, _count: { select: { deviceTokens: true } } },
+    });
+    const reach: Reach = { push: 0, sms: 0, whatsapp: 0, none: 0, total: customers.length };
+    for (const customer of customers) {
+      const pref = prefFor(
+        prefOf({ ...customer, deviceTokens: customer._count.deviceTokens > 0 ? [{ token: '' }] : [] }),
+        customer.notifyPref?.topics,
+        'CAMPAIGN',
+      );
+      const channel = pickChannel(limitTo(pref, input.channels ?? []));
+      reach[channel === 'PUSH' ? 'push' : channel === 'SMS' ? 'sms' : channel === 'WHATSAPP' ? 'whatsapp' : 'none'] += 1;
+    }
+    return reach;
   }
 
   async create(body: unknown, now = new Date()): Promise<{ id: string }> {
+    const { data, future } = await this.campaignData(body, now);
+    const campaign = await this.prisma.campaign.create({ data });
+    if (data.status === 'DRAFT' && !future && !isDraft(body)) {
+      await this.fanOut(campaign.id, now);
+    }
+    return { id: campaign.id };
+  }
+
+  /** Change a campaign that has not gone out. Saving it without the draft flag schedules or sends it. */
+  async update(id: string, body: unknown, now = new Date()): Promise<{ id: string }> {
+    const campaign = await this.prisma.campaign.findUnique({ where: { id }, include: { _count: { select: { notifications: true } } } });
+    if (!campaign) {
+      throw new NotFoundException('Not found');
+    }
+    if (campaign.status === 'SENT' || campaign._count.notifications > 0) {
+      throw new BadRequestException('This campaign has already gone out');
+    }
+    const { data, future } = await this.campaignData(body, now);
+    await this.prisma.campaign.update({ where: { id }, data });
+    if (data.status === 'DRAFT' && !future && !isDraft(body)) {
+      await this.fanOut(id, now);
+    }
+    return { id };
+  }
+
+  private async campaignData(body: unknown, now: Date): Promise<{ data: Prisma.CampaignUncheckedCreateInput; future: boolean }> {
     const input = parseBody(campaignSchema, body);
-    if (input.kind === 'MESSAGE' && !input.segmentId) {
+    const draft = input.draft === true;
+    if (input.kind === 'MESSAGE' && !input.segmentId && !draft) {
       throw new BadRequestException('Choose a segment');
     }
     const sendAt = input.sendAt ? parseSendAt(input.sendAt) : null;
@@ -109,21 +220,57 @@ export class NotifyService {
         throw new NotFoundException('Not found');
       }
     }
+    if (input.templateName) {
+      const approved = await this.prisma.messageTemplate.count({ where: { name: input.templateName, approved: true } });
+      if (approved === 0) {
+        throw new BadRequestException('Template is not approved');
+      }
+    }
     const future = sendAt !== null && sendAt.getTime() > now.getTime();
-    const campaign = await this.prisma.campaign.create({
+    return {
+      future,
       data: {
         name: input.name,
         kind: input.kind,
         body: input.body,
-        segmentId: input.kind === 'MESSAGE' ? input.segmentId : null,
+        segmentId: input.kind === 'MESSAGE' ? (input.segmentId ?? null) : null,
         sendAt,
-        status: future ? 'SCHEDULED' : 'DRAFT',
+        status: future && !draft ? 'SCHEDULED' : 'DRAFT',
+        ...(input.channels ? { channels: input.channels } : {}),
+        ...(input.templateName ? { templateName: input.templateName } : {}),
       },
-    });
-    if (!future) {
-      await this.fanOut(campaign.id, now);
+    };
+  }
+
+  private async audience(kind: CampaignKind, segmentId: string | undefined | null): Promise<Prisma.CustomerWhereInput> {
+    if (kind === 'WINBACK') {
+      return winBackWhere();
     }
-    return { id: campaign.id };
+    if (kind === 'REFERRAL') {
+      return referralWhere();
+    }
+    const segment = segmentId ? await this.prisma.segment.findUnique({ where: { id: segmentId } }) : null;
+    return segmentFilter(this.prisma, segment?.rule);
+  }
+
+  private async outcome(kind: string, from: Date, customerIds: string[]): Promise<number> {
+    if (customerIds.length === 0) {
+      return 0;
+    }
+    const window = { gte: from, lte: new Date(from.getTime() + RESULT_DAYS * 24 * 60 * 60 * 1000) };
+    if (kind === 'REFERRAL') {
+      return this.prisma.referral.count({ where: { referrerId: { in: customerIds }, referee: { is: { createdAt: window } } } });
+    }
+    if (kind === 'WINBACK') {
+      const rows = await this.prisma.subscriptionChange.findMany({
+        where: { status: 'ACTIVE', createdAt: window, subscription: { customerId: { in: customerIds } } },
+        select: { subscription: { select: { customerId: true } } },
+      });
+      return new Set(rows.map((row) => row.subscription.customerId)).size;
+    }
+    return this.prisma.wallet.count({
+      where: { customerId: { in: customerIds }, topUps: { some: { status: 'CONFIRMED', createdAt: window } } },
+    });
   }
 
   async run(now = new Date()): Promise<{ sent: number }> {
@@ -166,7 +313,8 @@ export class NotifyService {
     return this.sendEvent({ customerId: input.customerId, event: input.event, detail: input.detail, now });
   }
 
-  async sendEvent(input: { customerId: string; event: NotifyEvent; detail?: string; now?: Date }): Promise<{ id: string; status: string }> {
+  /** `chat` is a fuller WhatsApp message for the same event. It is tried before SMS and answers whether it went out. */
+  async sendEvent(input: { customerId: string; event: NotifyEvent; detail?: string; now?: Date; chat?: () => Promise<boolean> }): Promise<{ id: string; status: string }> {
     const now = input.now ?? new Date();
     const customer = await this.loadOne(input.customerId);
     if (!customer) {
@@ -183,6 +331,7 @@ export class NotifyService {
       body,
       campaignId: null,
       now,
+      chat: input.chat,
     });
     return saved;
   }
@@ -193,7 +342,7 @@ export class NotifyService {
       return;
     }
     const kind = campaignKind(campaign.kind);
-    const where = kind === 'WINBACK' ? winBackWhere() : kind === 'REFERRAL' ? referralWhere() : segmentWhere(campaign.segment?.rule);
+    const where = kind === 'MESSAGE' ? await segmentFilter(this.prisma, campaign.segment?.rule, now) : await this.audience(kind, null);
     let cursor: string | undefined;
     for (;;) {
       const customers = await this.prisma.customer.findMany({
@@ -213,7 +362,7 @@ export class NotifyService {
       for (const customer of customers) {
         const code = customer.referralsMade[0]?.code;
         const body = kind === 'REFERRAL' && code ? `${campaign.body} ${code}` : campaign.body;
-        await this.deliver({ customer, event: 'CAMPAIGN', title: campaign.name, body, campaignId: campaign.id, now });
+        await this.deliver({ customer, event: 'CAMPAIGN', title: campaign.name, body, campaignId: campaign.id, now, channels: campaign.channels, templateName: campaign.templateName });
       }
       const last = customers[customers.length - 1];
       if (!last || customers.length < SEND_BATCH) {
@@ -236,16 +385,15 @@ export class NotifyService {
     body: string;
     campaignId: string | null;
     now: Date;
+    channels?: readonly string[];
+    templateName?: string | null;
+    chat?: () => Promise<boolean>;
   }): Promise<{ id: string; status: string }> {
-    const channel = pickChannel({
-      push: input.customer.notifyPref?.push ?? true,
-      sms: input.customer.notifyPref?.sms ?? true,
-      whatsapp: input.customer.notifyPref?.whatsapp ?? true,
-      whatsappOptIn: input.customer.whatsappOptIn,
-      hasPushToken: input.customer.deviceTokens.length > 0,
-    });
-    const quiet = channel !== null && (await this.quiet(input.now));
-    const status = channel === null ? 'FAILED' : quiet ? 'QUEUED' : await this.send(input.customer, channel, input.event, input.title, input.body, input.now);
+    const picked = pickChannel(limitTo(prefFor(prefOf(input.customer), input.customer.notifyPref?.topics, input.event), input.channels ?? []));
+    const quiet = picked !== null && (await this.quiet(input.now));
+    const chatted = picked !== 'PUSH' && !quiet && input.chat !== undefined && (await input.chat());
+    const channel = chatted ? 'WHATSAPP' : picked;
+    const status = chatted ? 'SENT' : channel === null ? 'FAILED' : quiet ? 'QUEUED' : await this.send(input.customer, channel, input.event, input.title, input.body, input.now, input.templateName);
     const saved = await this.prisma.notification.create({
       data: {
         customerId: input.customer.id,
@@ -266,18 +414,19 @@ export class NotifyService {
       return 'FAILED';
     }
     const customer = await this.loadOne(row.customerId);
-    const allowed = customer ? pickChannel(prefOf(customer)) : null;
+    const event = isEvent(row.event) ? row.event : 'CAMPAIGN';
+    const campaign = row.campaignId ? await this.prisma.campaign.findUnique({ where: { id: row.campaignId }, select: { channels: true, templateName: true } }) : null;
+    const allowed = customer ? pickChannel(limitTo(prefFor(prefOf(customer), customer.notifyPref?.topics, event), campaign?.channels ?? [])) : null;
     if (!customer || allowed !== row.channel) {
       await this.prisma.notification.update({ where: { id: row.id }, data: { status: 'FAILED' } });
       return 'FAILED';
     }
-    const event = isEvent(row.event) ? row.event : 'CAMPAIGN';
-    const status = await this.send(customer, row.channel, event, row.title, row.body, now);
+    const status = await this.send(customer, row.channel, event, row.title, row.body, now, campaign?.templateName);
     await this.prisma.notification.update({ where: { id: row.id }, data: { status } });
     return status;
   }
 
-  private async send(customer: Audience, channel: Channel, event: NotifyEvent | 'CAMPAIGN', title: string, body: string, now: Date): Promise<'SENT' | 'FAILED'> {
+  private async send(customer: Audience, channel: Channel, event: NotifyEvent | 'CAMPAIGN', title: string, body: string, now: Date, template?: string | null): Promise<'SENT' | 'FAILED'> {
     try {
       if (channel === 'PUSH') {
         let delivered = false;
@@ -292,7 +441,10 @@ export class NotifyService {
         return 'SENT';
       }
       const locale: Locale = customer.language === 'UR' ? 'ur' : 'en';
-      await this.whatsapp.send({ kind: 'template', to: customer.phone, name: templateName(event), language: locale, variables: [body] }, now);
+      const name = template ?? templateName(event);
+      const stored = template ? await this.prisma.messageTemplate.findFirst({ where: { name: template, language: customer.language } }) : null;
+      const variables = stored ? templateValues(stored.variables, customer.name.split(' ')[0] ?? customer.name, body) : [body];
+      await this.whatsapp.send({ kind: 'template', to: customer.phone, name, language: locale, variables }, now);
       return 'SENT';
     } catch (error) {
       console.error(`Notify ${channel}: ${error instanceof Error ? error.message : 'failed'}`);
@@ -323,7 +475,7 @@ export class NotifyService {
   }
 }
 
-function prefOf(customer: Audience): { push: boolean; sms: boolean; whatsapp: boolean; whatsappOptIn: boolean; hasPushToken: boolean } {
+function prefOf(customer: Pick<Audience, 'notifyPref' | 'whatsappOptIn' | 'deviceTokens'>): ChannelPref {
   return {
     push: customer.notifyPref?.push ?? true,
     sms: customer.notifyPref?.sms ?? true,
@@ -345,5 +497,9 @@ function isChannel(value: string | null): value is Channel {
 }
 
 function isEvent(value: string | null): value is NotifyEvent | 'CAMPAIGN' {
-  return value === 'ORDER' || value === 'DELIVERY' || value === 'WALLET' || value === 'PAYMENT' || value === 'LOW_BALANCE' || value === 'REMINDER' || value === 'CAMPAIGN';
+  return value === 'ORDER' || value === 'DELIVERY' || value === 'WALLET' || value === 'PAYMENT' || value === 'LOW_BALANCE' || value === 'REMINDER' || value === 'DELAY' || value === 'CAMPAIGN';
+}
+
+function isDraft(body: unknown): boolean {
+  return typeof body === 'object' && body !== null && 'draft' in body && body.draft === true;
 }

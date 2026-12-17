@@ -5,6 +5,8 @@ export type LimitDecision = { allowed: boolean; remaining: number; retryAfterSec
 const AUTH_POSTS = new Set([
   '/auth/login',
   '/auth/refresh',
+  '/auth/password/forgot',
+  '/auth/password/reset',
   '/auth/otp',
   '/auth/otp/verify',
   '/auth/otp/refresh',
@@ -14,6 +16,7 @@ const AUTH_POSTS = new Set([
   '/auth/rider/otp',
   '/auth/rider/otp/verify',
   '/auth/rider/refresh',
+  '/auth/rider/device',
 ]);
 
 export function limitGroup(method: string, path: string): 'auth' | 'webhook' | null {

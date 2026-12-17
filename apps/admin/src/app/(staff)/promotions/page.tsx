@@ -1,149 +1,181 @@
 'use client';
 
-import { formatPaisa } from '@zk/shared';
-import { Stack } from '@zk/ui';
-import { useEffect, useState } from 'react';
-import { PageHeader, Panel } from '@/components/screen';
-import { Button } from '@/components/ui/button';
+import Link from 'next/link';
+import { useState } from 'react';
+import { Dialog } from '@/components/dialog';
+import { Badge, DataTable, Notice, TextField, buttons } from '@/components/kit';
+import { PromoHeader } from '@/components/promo-header';
+import { Panel, StatCard, panel } from '@/components/screen';
 import { rupeesToPaisa } from '@/lib/money';
-import { useLocale } from '@/lib/locale';
-import { messageFrom, useSession } from '@/lib/session';
+import { useAct, useCan, useLoad, useWords, type Words } from '@/lib/page';
 
-const box = 'h-10 w-full rounded-xl border border-[#E2E9E5] bg-white px-3 text-sm';
+type Promo = {
+  id: string;
+  code: string;
+  kind: 'PERCENT' | 'FIXED';
+  amount: number;
+  minTopUp: number;
+  perUserLimit: number;
+  totalLimit: number | null;
+  firstTopUpOnly: boolean;
+  endsAt: string | null;
+  active: boolean;
+  maxCredit?: number | null;
+  used: number;
+  zones: string[];
+  ended: boolean;
+};
+type Summary = { activeCodes: number; redeemedThisMonth: number; referralSignUps: number; flagged: number };
+type Rules = { cashbackPercent: number; referralPaisa: number; velocityPerDay: number };
+type Loyalty = { id: string; name: string; everyN: number; creditAmount: number; active: boolean };
 
-type Promo = { id: string; code: string; kind: 'PERCENT' | 'FIXED'; amount: number; active: boolean };
-type Rule = { id: string; name: string; everyN: number; creditAmount: number; active: boolean };
-type Review = { id: string; kind: string; amount: number; reason: string; status: string };
-type Settings = { cashbackPercent: number; referralPaisa: number };
+function ruleText(promo: Promo, { w, money, day }: Words): string {
+  return [
+    promo.firstTopUpOnly ? w('ops.promo.rule.first') : '',
+    promo.minTopUp > 0 ? w('ops.promo.rule.min', { amount: money(promo.minTopUp) }) : '',
+    promo.maxCredit ? w('ops.promo.rule.max', { amount: money(promo.maxCredit) }) : '',
+    promo.zones.length > 0 ? w('ops.promo.rule.zones', { zones: promo.zones.join(', ') }) : '',
+    w('ops.promo.rule.each', { count: promo.perUserLimit }),
+    promo.endsAt && !promo.ended ? w('ops.promo.rule.until', { date: day(promo.endsAt) }) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
 
 export default function PromotionsPage() {
-  const { call, session } = useSession();
-  const { locale, t } = useLocale();
-  const money = (paisa: number) => formatPaisa(paisa, locale === 'ur' ? 'ur' : 'en');
-  const canWrite = session?.user.permissions.includes('billing.write') ?? false;
-  const [promos, setPromos] = useState<Promo[]>([]);
-  const [rules, setRules] = useState<Rule[]>([]);
-  const [reviews, setReviews] = useState<Review[]>([]);
-  const [settings, setSettings] = useState<Settings>({ cashbackPercent: 0, referralPaisa: 0 });
-  const [code, setCode] = useState('');
-  const [kind, setKind] = useState<'PERCENT' | 'FIXED'>('PERCENT');
-  const [amount, setAmount] = useState('');
-  const [ruleName, setRuleName] = useState('');
-  const [everyN, setEveryN] = useState('10');
-  const [credit, setCredit] = useState('');
-  const [cashback, setCashback] = useState('0');
-  const [referral, setReferral] = useState('0');
-  const [error, setError] = useState('');
-
-  async function load(): Promise<void> {
-    const [promoRes, ruleRes, reviewRes, settingRes] = await Promise.all([
-      call('/promos'),
-      call('/loyalty/rules'),
-      call('/rewards/reviews'),
-      call('/rewards/settings'),
-    ]);
-    const promoBody: unknown = await promoRes.json().catch(() => null);
-    const ruleBody: unknown = await ruleRes.json().catch(() => null);
-    const reviewBody: unknown = await reviewRes.json().catch(() => null);
-    const settingBody: unknown = await settingRes.json().catch(() => null);
-    if (!promoRes.ok || !ruleRes.ok || !reviewRes.ok || !settingRes.ok) {
-      setError(messageFrom(locale, promoBody));
-      return;
+  const words = useWords();
+  const { w, money, number, day } = words;
+  const canWrite = useCan('billing.write');
+  const promos = useLoad<Promo[]>('/promos');
+  const summary = useLoad<Summary>('/rewards/summary');
+  const rules = useLoad<Rules>('/rewards/settings');
+  const loyalty = useLoad<Loyalty[]>('/loyalty/rules');
+  const { busy, error, act } = useAct();
+  const [editing, setEditing] = useState(false);
+  const loyal = loyalty.data?.find((rule) => rule.active);
+  const toggle = async (promo: Promo) => {
+    if (await act('PATCH', `/promos/${promo.id}`, { active: !promo.active })) {
+      await Promise.all([promos.reload(), summary.reload()]);
     }
-    setError('');
-    setPromos(Array.isArray(promoBody) ? (promoBody as Promo[]) : []);
-    setRules(Array.isArray(ruleBody) ? (ruleBody as Rule[]) : []);
-    setReviews(Array.isArray(reviewBody) ? (reviewBody as Review[]) : []);
-    if (isSettings(settingBody)) {
-      setSettings(settingBody);
-      setCashback(String(settingBody.cashbackPercent));
-      setReferral(String(settingBody.referralPaisa / 100));
-    }
-  }
-
-  useEffect(() => {
-    void load();
-  }, []);
-
-  async function send(path: string, method: 'POST' | 'PATCH', body: unknown): Promise<void> {
-    const response = await call(path, { method, body: JSON.stringify(body) });
-    const payload: unknown = await response.json().catch(() => null);
-    if (!response.ok) {
-      setError(messageFrom(locale, payload));
-      return;
-    }
-    await load();
-  }
-
-  const percent = Number(amount);
-  const promoAmount = kind === 'PERCENT' ? (Number.isInteger(percent) ? percent : null) : rupeesToPaisa(amount);
-  const creditPaisa = rupeesToPaisa(credit);
-  const referralPaisa = rupeesToPaisa(referral);
+  };
 
   return (
-    <Stack>
-      <PageHeader title={t('admin.nav.promotions')} />
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      <Panel title={t('admin.ops.promo')}>
-        {promos.map((promo) => (
-          <div key={promo.id} className="mb-2 flex flex-wrap items-center gap-2 text-sm">
-            <span>{promo.code} · {promo.kind} · {promo.kind === 'FIXED' ? money(promo.amount) : `${promo.amount}%`} · {promo.active ? t('admin.ops.active') : ''}</span>
-            {canWrite ? <Button variant="outline" onClick={() => void send(`/promos/${promo.id}`, 'PATCH', { active: !promo.active })}>{t('admin.ops.active')}</Button> : null}
-          </div>
-        ))}
-        {canWrite ? (
-          <div className="mt-3 grid max-w-md gap-2">
-            <input className={box} value={code} onChange={(event) => setCode(event.target.value)} placeholder={t('admin.ops.promo')} />
-            <select className={box} value={kind} onChange={(event) => setKind(event.target.value === 'FIXED' ? 'FIXED' : 'PERCENT')}>
-              <option value="PERCENT">PERCENT</option>
-              <option value="FIXED">FIXED</option>
-            </select>
-            <input className={box} value={amount} onChange={(event) => setAmount(event.target.value)} placeholder={kind === 'PERCENT' ? t('admin.ops.cashback') : t('admin.ops.amount')} />
-            <Button disabled={!/^[A-Za-z0-9]{3,20}$/.test(code) || promoAmount === null || promoAmount < 1} onClick={() => void send('/promos', 'POST', { code, kind, amount: promoAmount })}>{t('admin.ops.save')}</Button>
-          </div>
-        ) : null}
-      </Panel>
-      <Panel title={t('admin.ops.loyalty')}>
-        {rules.map((rule) => (
-          <p key={rule.id} className="text-sm">{rule.name} · {rule.everyN} · {money(rule.creditAmount)} · {rule.active ? t('admin.ops.active') : ''}</p>
-        ))}
-        {canWrite ? (
-          <div className="mt-3 grid max-w-md gap-2">
-            <input className={box} value={ruleName} onChange={(event) => setRuleName(event.target.value)} placeholder={t('admin.ops.name')} />
-            <input className={box} value={everyN} onChange={(event) => setEveryN(event.target.value)} placeholder={t('admin.ops.loyalty')} />
-            <input className={box} value={credit} onChange={(event) => setCredit(event.target.value)} placeholder={t('admin.ops.amount')} />
-            <Button disabled={ruleName.trim().length === 0 || !Number.isInteger(Number(everyN)) || creditPaisa === null || creditPaisa < 1} onClick={() => void send('/loyalty/rules', 'POST', { name: ruleName, everyN: Number(everyN), creditAmount: creditPaisa })}>{t('admin.ops.save')}</Button>
-          </div>
-        ) : null}
-      </Panel>
-      <Panel title={t('admin.ops.cashback')}>
-        <p className="text-sm">{settings.cashbackPercent}% · {money(settings.referralPaisa)}</p>
-        {canWrite ? (
-          <div className="mt-3 grid max-w-md gap-2">
-            <input className={box} value={cashback} onChange={(event) => setCashback(event.target.value)} placeholder={t('admin.ops.cashback')} />
-            <input className={box} value={referral} onChange={(event) => setReferral(event.target.value)} placeholder={t('admin.ops.referral')} />
-            <Button disabled={!/^\d+$/.test(cashback) || referralPaisa === null} onClick={() => void send('/rewards/settings', 'PATCH', { cashbackPercent: Number(cashback), referralPaisa })}>{t('admin.ops.save')}</Button>
-          </div>
-        ) : null}
-      </Panel>
-      <Panel title={t('admin.ops.review')}>
-        {reviews.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.ops.empty')}</p> : null}
-        {reviews.map((review) => (
-          <div key={review.id} className="mb-2 flex flex-wrap items-center gap-2 text-sm">
-            <span>{review.kind} · {money(review.amount)} · {review.reason} · {review.status}</span>
-            {canWrite && review.status === 'PENDING' ? (
-              <>
-                <Button onClick={() => void send(`/rewards/reviews/${review.id}`, 'POST', { decision: 'approve' })}>{t('admin.ops.approve')}</Button>
-                <Button variant="outline" onClick={() => void send(`/rewards/reviews/${review.id}`, 'POST', { decision: 'reject' })}>{t('admin.ops.reject')}</Button>
-              </>
-            ) : null}
-          </div>
-        ))}
-      </Panel>
-    </Stack>
+    <div className="space-y-5">
+      <PromoHeader active="/promotions">
+        {canWrite ? <Link href="/promotions/new" className={buttons.primary}>{w('ops.promo.new')}</Link> : null}
+      </PromoHeader>
+      {promos.error || error ? <Notice tone="danger">{promos.error || error}</Notice> : null}
+      {summary.data ? (
+        <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard label={w('ops.promo.activeCodes')} value={number(summary.data.activeCodes)} />
+          <StatCard label={w('ops.promo.redeemed')} value={number(summary.data.redeemedThisMonth)} />
+          <StatCard label={w('ops.promo.signups')} value={number(summary.data.referralSignUps)} />
+          <StatCard label={w('ops.promo.flagged')} value={number(summary.data.flagged)} tone={summary.data.flagged > 0 ? 'amber' : undefined} />
+        </div>
+      ) : null}
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <Panel title={w('ops.promo.codes')}>
+          <DataTable
+            rows={promos.data ?? []}
+            rowKey={(row) => row.id}
+            empty={w('ops.none')}
+            columns={[
+              { key: 'code', label: w('ops.promo.code'), cell: (row) => <span className="font-bold" dir="ltr">{row.code}</span> },
+              { key: 'offer', label: w('ops.promo.offer'), cell: (row) => w(`ops.promo.offer.${row.kind}`, { amount: row.kind === 'PERCENT' ? row.amount : money(row.amount) }) },
+              { key: 'rules', label: w('ops.promo.rules'), cell: (row) => <span className="text-[#4A5A52]">{ruleText(row, words)}</span> },
+              { key: 'used', label: w('ops.promo.used'), end: true, cell: (row) => <span className="whitespace-nowrap" dir="ltr">{row.totalLimit ? `${number(row.used)} / ${number(row.totalLimit)}` : number(row.used)}</span> },
+              {
+                key: 'status',
+                label: w('ops.status'),
+                cell: (row) => (
+                  <span title={row.endsAt ? day(row.endsAt) : undefined}>
+                    <Badge tone={row.ended || !row.active ? 'neutral' : 'success'}>{w(row.ended ? 'ops.promo.ended' : row.active ? 'ops.active' : 'ops.off')}</Badge>
+                  </span>
+                ),
+              },
+              ...(canWrite
+                ? [{
+                    key: 'action',
+                    label: '',
+                    end: true,
+                    cell: (row: Promo) =>
+                      row.ended ? null : (
+                        <button type="button" className={`${row.active ? buttons.dangerLink : buttons.link} whitespace-nowrap`} disabled={busy} onClick={() => void toggle(row)}>
+                          {w(row.active ? 'ops.promo.turnOff' : 'ops.promo.turnOn')}
+                        </button>
+                      ),
+                  }]
+                : []),
+            ]}
+          />
+        </Panel>
+        <section className={`${panel} space-y-4`}>
+          <h2 className="text-base font-semibold text-[#0E2218]">{w('ops.promo.rewards')}</h2>
+          {rules.data ? (
+            <>
+              <Rule title={w('ops.promo.referral')} text={w('ops.promo.referralLead', { amount: money(rules.data.referralPaisa) })} />
+              {loyal ? <Rule title={w('ops.promo.loyalty')} text={w('ops.promo.loyaltyLead', { amount: money(loyal.creditAmount), count: loyal.everyN })} /> : null}
+              <Rule title={w('ops.promo.cashback')} text={w('ops.promo.cashbackLead', { percent: rules.data.cashbackPercent })} />
+              <Rule title={w('ops.promo.fraud')} text={w('ops.promo.fraudLead', { count: rules.data.velocityPerDay })} />
+              {canWrite ? <button type="button" className={`${buttons.secondary} w-full`} onClick={() => setEditing(true)}>{w('ops.promo.edit')}</button> : null}
+            </>
+          ) : null}
+        </section>
+      </div>
+      {editing && rules.data ? (
+        <EditRules
+          rules={rules.data}
+          onClose={() => setEditing(false)}
+          onDone={() => {
+            setEditing(false);
+            void rules.reload();
+          }}
+        />
+      ) : null}
+    </div>
   );
 }
 
-function isSettings(value: unknown): value is Settings {
-  return typeof value === 'object' && value !== null && 'cashbackPercent' in value && 'referralPaisa' in value;
+function Rule({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="border-b border-[#E2E9E5] pb-3.5 last-of-type:border-0 last-of-type:pb-0">
+      <p className="text-sm font-semibold text-[#0E2218]">{title}</p>
+      <p className="mt-0.5 text-sm text-[#4A5A52]">{text}</p>
+    </div>
+  );
+}
+
+function EditRules({ rules, onClose, onDone }: { rules: Rules; onClose: () => void; onDone: () => void }) {
+  const { w } = useWords();
+  const { busy, error, setError, act } = useAct();
+  const [referral, setReferral] = useState(String(rules.referralPaisa / 100));
+  const [cashback, setCashback] = useState(String(rules.cashbackPercent));
+  const [velocity, setVelocity] = useState(String(rules.velocityPerDay));
+  const save = async () => {
+    const referralPaisa = rupeesToPaisa(referral);
+    if (referralPaisa === null || referralPaisa < 0) {
+      setError(w('ops.wallet.badAmount'));
+      return;
+    }
+    if (await act('PATCH', '/rewards/settings', { referralPaisa, cashbackPercent: Number(cashback), velocityPerDay: Number(velocity) })) {
+      onDone();
+    }
+  };
+  return (
+    <Dialog
+      title={w('ops.promo.edit')}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className={buttons.secondary} onClick={onClose}>{w('ops.cancel')}</button>
+          <button type="button" className={buttons.primary} disabled={busy} onClick={() => void save()}>{w('ops.save')}</button>
+        </>
+      }
+    >
+      <TextField label={w('ops.promo.referralAmount')} inputMode="decimal" value={referral} onChange={(event) => setReferral(event.target.value)} />
+      <TextField label={w('ops.promo.cashbackPercent')} type="number" min={0} max={100} value={cashback} onChange={(event) => setCashback(event.target.value)} />
+      <TextField label={w('ops.promo.velocity')} type="number" min={1} max={100} value={velocity} onChange={(event) => setVelocity(event.target.value)} />
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+    </Dialog>
+  );
 }

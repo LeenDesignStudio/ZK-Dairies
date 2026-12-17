@@ -1,153 +1,162 @@
 'use client';
 
-import { formatPaisa } from '@zk/shared';
-import { Stack } from '@zk/ui';
+import Link from 'next/link';
 import { useState } from 'react';
-import { PageHeader, Panel, StatCard } from '@/components/screen';
-import { Button } from '@/components/ui/button';
-import { rupeesToPaisa } from '@/lib/money';
-import { useLocale } from '@/lib/locale';
-import { messageFrom, useSession } from '@/lib/session';
+import { Dialog } from '@/components/dialog';
+import { Badge, DataTable, Facts, Notice, TextField, buttons } from '@/components/kit';
+import { PageHeader, Panel, StatCard, panel } from '@/components/screen';
+import { WalletRequest } from '@/components/wallet-request';
+import { reasonText } from '@/lib/flags';
+import { entryBy, entryText, methodName, type LedgerLine } from '@/lib/ledger';
+import { useAct, useCan, useLoad, useWords } from '@/lib/page';
 
-const box = 'h-10 w-full rounded-xl border border-[#E2E9E5] bg-white px-3 text-sm';
-
-type WalletRow = { id: string; name: string; phone: string; balance: number; status: string };
-type Wallet = WalletRow & {
-  entries: { id: string; amount: number; type: string; at: string }[];
-  approvals: { id: string; kind: string; status: string; amount: number | null; reason: string; requestedBy: string }[];
-  refunds: { id: string; amount: number; status: string; reason: string; dispute: boolean }[];
+type Approval = { id: string; kind: string; walletId: string; customer: string; amount: number; reason: string; requestedBy: string; role: string; at: string; mine: boolean };
+type Console = {
+  balance: number;
+  topUps: { total: number; methods: { method: string; amount: number }[] };
+  belowMinimum: number;
+  autoPaused: number;
+  approvals: Approval[];
+  flagged: { id: string; customer: string; reason: string; at: string }[];
+  activity: (LedgerLine & { customer: string })[];
 };
-type Hit = { ref: string; flag: string; fileAmount: number | null; recordedAmount: number | null };
+type Choice = { row: Approval; decision: 'approve' | 'reject' };
 
-export default function WalletPage() {
-  const { call, session } = useSession();
-  const { locale, t } = useLocale();
-  const money = (paisa: number) => formatPaisa(paisa, locale === 'ur' ? 'ur' : 'en');
-  const [query, setQuery] = useState('');
-  const [rows, setRows] = useState<WalletRow[]>([]);
-  const [wallet, setWallet] = useState<Wallet | null>(null);
-  const [amount, setAmount] = useState('');
-  const [reason, setReason] = useState('');
-  const [dispute, setDispute] = useState(false);
-  const [csv, setCsv] = useState('gatewayRef,amount\n');
-  const [hits, setHits] = useState<Hit[]>([]);
-  const [error, setError] = useState('');
-  const canWrite = session?.user.permissions.includes('billing.write') ?? false;
-
-  async function search(): Promise<void> {
-    const response = await call(`/ops/wallets?q=${encodeURIComponent(query)}`);
-    const body: unknown = await response.json().catch(() => null);
-    if (!response.ok || !Array.isArray(body)) {
-      setError(messageFrom(locale, body));
-      return;
-    }
-    setError('');
-    setRows(body as WalletRow[]);
-  }
-
-  async function open(id: string): Promise<void> {
-    const response = await call(`/ops/wallets/${id}`);
-    const body: unknown = await response.json().catch(() => null);
-    if (!response.ok || typeof body !== 'object' || body === null) {
-      setError(messageFrom(locale, body));
-      return;
-    }
-    setError('');
-    setWallet(body as Wallet);
-  }
-
-  async function post(path: string, body: unknown): Promise<void> {
-    const response = await call(path, { method: 'POST', body: JSON.stringify(body) });
-    const payload: unknown = await response.json().catch(() => null);
-    if (!response.ok) {
-      setError(messageFrom(locale, payload));
-      return;
-    }
-    setError('');
-    if (wallet) {
-      await open(wallet.id);
-    }
-  }
-
-  async function settle(): Promise<void> {
-    const response = await call('/ops/settlements', { method: 'POST', body: JSON.stringify({ csv }) });
-    const payload: unknown = await response.json().catch(() => null);
-    if (!response.ok || typeof payload !== 'object' || payload === null || !('hits' in payload) || !Array.isArray(payload.hits)) {
-      setError(messageFrom(locale, payload));
-      return;
-    }
-    setError('');
-    setHits(payload.hits as Hit[]);
-  }
-
-  const paisa = rupeesToPaisa(amount);
+export default function WalletConsolePage() {
+  const words = useWords();
+  const { w, money, number, signed } = words;
+  const canWrite = useCan('billing.write');
+  const { data, error, reload } = useLoad<Console>('/ops/wallet-console');
+  const [asking, setAsking] = useState(false);
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const [note, setNote] = useState('');
+  const split = data?.topUps.methods.map((row) => `${methodName(row.method, words)} ${Math.round((row.amount / Math.max(1, data.topUps.total)) * 100)}%`).join(' · ');
 
   return (
-    <Stack>
-      <PageHeader title={t('admin.nav.wallet')} />
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      <form className="flex max-w-xl gap-2" onSubmit={(event) => { event.preventDefault(); void search(); }}>
-        <input className={box} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('admin.ops.search')} />
-        <Button type="submit">{t('admin.ops.search')}</Button>
-      </form>
-      <div className="flex flex-wrap gap-2">
-        {rows.map((row) => (
-          <Button key={row.id} variant="outline" onClick={() => void open(row.id)}>{row.name} · {money(row.balance)}</Button>
-        ))}
-      </div>
-      {wallet ? (
+    <div className="space-y-5">
+      <PageHeader title={w('ops.wallet.title')} lead={w('ops.wallet.lead')}>
+        <Link href="/wallet/reconciliation" className={buttons.secondary}>{w('ops.wallet.reconcile')}</Link>
+        {canWrite ? <button type="button" className={buttons.primary} onClick={() => setAsking(true)}>{w('ops.wallet.new')}</button> : null}
+      </PageHeader>
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+      {note ? <Notice tone="success">{note}</Notice> : null}
+      {data ? (
         <>
-          <div className="flex flex-wrap gap-3">
-            <StatCard label={wallet.name} value={money(wallet.balance)} />
-            <StatCard label={wallet.phone} value={wallet.status} />
+          <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard label={w('ops.wallet.total')} value={money(data.balance)} />
+            <StatCard label={w('ops.wallet.topups')} value={money(data.topUps.total)} detail={split} />
+            <StatCard label={w('ops.wallet.below')} value={number(data.belowMinimum)} detail={w('ops.wallet.belowLead')} />
+            <StatCard label={w('ops.wallet.paused')} value={number(data.autoPaused)} detail={w('ops.wallet.pausedLead')} />
           </div>
-          <Panel title={t('admin.ops.walletLedger')}>
-            {wallet.entries.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.ops.empty')}</p> : null}
-            {wallet.entries.map((entry) => (
-              <p key={entry.id} className="text-sm">{entry.at.slice(0, 16).replace('T', ' ')} · {entry.type} · {money(entry.amount)}</p>
-            ))}
-          </Panel>
-          {canWrite ? (
-            <Panel title={t('admin.ops.adjust')}>
-              <div className="grid max-w-md gap-2">
-                <input className={box} value={amount} onChange={(event) => setAmount(event.target.value)} placeholder={t('admin.ops.amount')} />
-                <input className={box} value={reason} onChange={(event) => setReason(event.target.value)} placeholder={t('admin.ops.reason')} />
-                <div className="flex flex-wrap gap-2">
-                  <Button disabled={paisa === null || paisa === 0 || reason.trim().length === 0} onClick={() => void post(`/ops/wallets/${wallet.id}/adjustments`, { amount: paisa, reason })}>{t('admin.ops.adjust')}</Button>
-                  <Button disabled={paisa === null || paisa < 1 || reason.trim().length === 0} onClick={() => void post(`/ops/wallets/${wallet.id}/refunds`, { amount: paisa, reason, dispute })}>{dispute ? t('admin.ops.dispute') : t('admin.ops.refund')}</Button>
-                </div>
-                <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" checked={dispute} onChange={(event) => setDispute(event.target.checked)} />
-                  {t('admin.ops.dispute')}
-                </label>
-              </div>
+          <div className="grid items-start gap-4 xl:grid-cols-[420px_minmax(0,1fr)]">
+            <section className={`${panel} space-y-3`}>
+              <h2 className="flex items-center justify-between text-base font-semibold text-[#0E2218]">
+                {w('ops.wallet.waiting')}
+                <Badge tone={data.approvals.length > 0 ? 'warning' : 'neutral'}>{data.approvals.length}</Badge>
+              </h2>
+              {data.approvals.length === 0 ? <p className="text-sm text-[#4A5A52]">{w('ops.wallet.waitingNone')}</p> : null}
+              {data.approvals.map((row) => (
+                <article key={row.id} className="space-y-1.5 rounded-xl border border-[#E2E9E5] p-3.5 text-sm">
+                  <p className="flex justify-between gap-3 font-semibold text-[#0E2218]">
+                    <span>{w(row.kind === 'REFUND' ? 'ops.entry.REFUND' : 'ops.entry.ADJUSTMENT')} · {row.customer}</span>
+                    <span className="whitespace-nowrap">{row.kind === 'REFUND' ? money(row.amount) : signed(row.amount)}</span>
+                  </p>
+                  <p>{row.reason}</p>
+                  <p className="text-[#4A5A52]">{w('ops.wallet.requested', { name: row.requestedBy, role: row.role })}</p>
+                  {row.mine ? <p className="text-xs text-[#7C3A06]">{w('ops.wallet.own')}</p> : null}
+                  <div className="flex items-center gap-3 pt-1.5">
+                    {canWrite ? (
+                      <>
+                        <button type="button" className={buttons.primary} disabled={row.mine} onClick={() => setChoice({ row, decision: 'approve' })}>{w('ops.approve')}</button>
+                        <button type="button" className={buttons.secondary} disabled={row.mine} onClick={() => setChoice({ row, decision: 'reject' })}>{w('ops.reject')}</button>
+                      </>
+                    ) : null}
+                    <Link href={`/wallet/${row.walletId}`} className={buttons.link}>{w('ops.wallet.ledger')}</Link>
+                  </div>
+                </article>
+              ))}
+              {data.flagged.map((row) => (
+                <article key={row.id} className="rounded-xl bg-[#FEF3C7] p-3.5 text-sm text-[#7C3A06]">
+                  <p className="font-semibold">{w('ops.wallet.flagged', { name: row.customer })}</p>
+                  <p className="mt-1">{reasonText(row.reason, words)}</p>
+                </article>
+              ))}
+              {data.flagged.length > 0 ? <Link href="/security" className={buttons.link}>{w('ops.wallet.review')}</Link> : null}
+            </section>
+            <Panel title={w('ops.wallet.activity')}>
+              <DataTable
+                rows={data.activity}
+                rowKey={(row) => row.id}
+                empty={w('ops.none')}
+                columns={[
+                  { key: 'time', label: w('ops.time'), cell: (row) => <span className="whitespace-nowrap text-[#4A5A52]">{words.when(row.at)}</span> },
+                  { key: 'customer', label: w('ops.customer'), cell: (row) => <Link href={`/wallet/${row.walletId}`} className="font-semibold hover:underline">{row.customer}</Link> },
+                  { key: 'type', label: w('ops.wallet.type'), cell: (row) => entryText(row, words) },
+                  { key: 'amount', label: w('ops.amount'), end: true, cell: (row) => <span className={`font-semibold whitespace-nowrap ${row.amount > 0 ? 'text-[#14532D]' : ''}`} dir="ltr">{signed(row.amount)}</span> },
+                  { key: 'by', label: w('ops.wallet.by'), cell: (row) => entryBy(row, words) },
+                ]}
+              />
             </Panel>
-          ) : null}
-          <Panel title={t('admin.ops.approve')}>
-            {wallet.approvals.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.ops.empty')}</p> : null}
-            {wallet.approvals.map((approval) => (
-              <div key={approval.id} className="mb-2 flex flex-wrap items-center gap-2 text-sm">
-                <span>{approval.kind} · {approval.status} · {approval.amount === null ? '' : money(approval.amount)} · {approval.reason}</span>
-                {canWrite && approval.status === 'PENDING' ? (
-                  <>
-                    <Button onClick={() => void post(`/ops/approvals/${approval.id}`, { decision: 'approve' })}>{t('admin.ops.approve')}</Button>
-                    <Button variant="outline" onClick={() => void post(`/ops/approvals/${approval.id}`, { decision: 'reject' })}>{t('admin.ops.reject')}</Button>
-                  </>
-                ) : null}
-              </div>
-            ))}
-          </Panel>
+          </div>
         </>
       ) : null}
-      {canWrite ? (
-        <Panel title={t('admin.ops.settlement')}>
-          <textarea className="min-h-28 w-full rounded-xl border border-[#E2E9E5] p-3 text-sm" value={csv} onChange={(event) => setCsv(event.target.value)} />
-          <Button className="mt-2" onClick={() => void settle()}>{t('admin.ops.settlement')}</Button>
-          {hits.map((hit) => (
-            <p key={`${hit.ref}-${hit.flag}`} className="mt-2 text-sm">{hit.ref} · {hit.flag} · {hit.fileAmount ?? ''} · {hit.recordedAmount ?? ''}</p>
-          ))}
-        </Panel>
+      {asking ? (
+        <WalletRequest
+          onClose={() => setAsking(false)}
+          onSent={() => {
+            setAsking(false);
+            setNote(w('ops.wallet.sent'));
+            void reload();
+          }}
+        />
       ) : null}
-    </Stack>
+      {choice ? (
+        <Decide
+          choice={choice}
+          onClose={() => setChoice(null)}
+          onDone={() => {
+            setChoice(null);
+            void reload();
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function Decide({ choice: { row, decision }, onClose, onDone }: { choice: Choice; onClose: () => void; onDone: () => void }) {
+  const { w, money, signed, when } = useWords();
+  const { busy, error, act } = useAct();
+  const [note, setNote] = useState('');
+  const refund = row.kind === 'REFUND';
+  const decide = async (answer: 'approve' | 'reject') => {
+    if (await act('POST', `/ops/approvals/${row.id}`, { decision: answer, ...(note.trim() ? { note: note.trim() } : {}) })) {
+      onDone();
+    }
+  };
+  return (
+    <Dialog
+      title={w(refund ? 'ops.wallet.approveRefund' : 'ops.wallet.approveAdjustment')}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className={decision === 'reject' ? buttons.danger : buttons.dangerOutline} disabled={busy} onClick={() => void decide('reject')}>{w('ops.reject')}</button>
+          <button type="button" className={buttons.primary} disabled={busy} onClick={() => void decide('approve')}>{w(refund ? 'ops.wallet.approveRefund' : 'ops.wallet.approveAdjustment')}</button>
+        </>
+      }
+    >
+      <Facts
+        rows={[
+          { label: w('ops.customer'), value: row.customer },
+          { label: w('ops.amount'), value: refund ? money(row.amount) : signed(row.amount) },
+          { label: w('ops.reason'), value: row.reason },
+          { label: w('ops.wallet.requestedBy'), value: `${row.requestedBy} · ${row.role} · ${when(row.at)}` },
+          ...(refund ? [{ label: w('ops.wallet.refundTo'), value: w('ops.wallet.wallet') }] : []),
+        ]}
+      />
+      <Notice>{w('ops.wallet.own')}</Notice>
+      <TextField label={w('ops.wallet.note')} maxLength={300} value={note} onChange={(event) => setNote(event.target.value)} />
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+    </Dialog>
   );
 }

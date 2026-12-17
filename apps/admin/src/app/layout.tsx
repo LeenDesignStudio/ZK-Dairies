@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 import { t } from '@zk/i18n';
 import { LocaleProvider } from '@/lib/locale';
 import { SessionProvider } from '@/lib/session';
+import '@fontsource-variable/inter';
+import '@fontsource-variable/plus-jakarta-sans';
 import './globals.css';
 
 export const metadata: Metadata = {

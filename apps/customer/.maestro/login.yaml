@@ -2,12 +2,14 @@ appId: pk.zkpremier.customer.dev
 ---
 - launchApp:
     clearState: true
+- tapOn: "Get started"
 - tapOn:
-    id: "Phone number"
+    id: "Mobile number"
 - inputText: ${PHONE}
 - tapOn: "Send code"
 - tapOn:
     id: "Code"
 - inputText: ${CODE}
-- tapOn: "Verify"
-- assertVisible: "Today's delivery"
+- extendedWaitUntil:
+    visible: "Wallet balance"
+    timeout: 10000

@@ -1,57 +1,50 @@
-import { t } from '@zk/i18n';
-import { Body, Button, Field, Title } from '@zk/mobile-ui';
+import { Btn, Scaffold, Txt, fill, muted, white } from '@zk/mobile-ui';
 import { useRouter } from 'expo-router';
+import { Milk } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Pressable, Text } from 'react-native';
-import { requestCode } from '../src/api';
-import { Page } from '../src/frame';
-import { useLocale } from '../src/locale';
+import { View } from 'react-native';
+import { LanguageLine } from '../src/language';
 import { readSession } from '../src/session';
 import { deviceStore } from '../src/store';
+import { useGo, useWords } from '../src/ui';
 
-export default function PhoneScreen() {
+export default function WelcomeScreen() {
+  const { locale, w } = useWords();
   const router = useRouter();
-  const { locale, toggle } = useLocale();
-  const [phone, setPhone] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const go = useGo();
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     void readSession(deviceStore()).then((session) => {
       if (session) {
         router.replace('/home');
+      } else {
+        setReady(true);
       }
     });
   }, [router]);
 
-  const send = () => {
-    setBusy(true);
-    setError('');
-    void requestCode(phone)
-      .then(() => {
-        router.push({ pathname: '/code', params: { phone } });
-      })
-      .catch((caught: unknown) => {
-        setError(caught instanceof Error ? caught.message : t(locale, 'app.error'));
-      })
-      .finally(() => {
-        setBusy(false);
-      });
-  };
-
+  if (!ready) {
+    return null;
+  }
   return (
-    <Page locale={locale}>
-      <Pressable accessibilityRole="button" onPress={toggle} style={{ marginBottom: 24 }}>
-        <Text style={{ fontSize: 18, color: '#00803A' }}>
-          {locale === 'en' ? t(locale, 'app.language') : t(locale, 'app.languageEn')}
-        </Text>
-      </Pressable>
-      <Title>{t(locale, 'app.brand')}</Title>
-      <Body>{t(locale, 'app.phoneLead')}</Body>
-      <Field label={t(locale, 'app.phone')} value={phone} onChangeText={setPhone} keyboard="phone-pad" />
-      {error.length > 0 ? <Body>{error}</Body> : null}
-      <Button label={t(locale, 'app.sendCode')} onPress={send} disabled={busy || phone.trim().length < 10} />
-      <Button label={t(locale, 'app.onboard')} onPress={() => router.push('/onboard')} />
-    </Page>
+    <Scaffold
+      locale={locale}
+      surface={white}
+      footer={
+        <>
+          <Btn label={w('cust.welcome.start')} onPress={() => go('/phone')} />
+          <Btn kind="secondary" label={w('cust.welcome.whatsapp')} onPress={() => go('/phone')} />
+          <LanguageLine />
+        </>
+      }
+    >
+      {/* The finished illustration replaces this tile. */}
+      <View accessibilityLabel={w('cust.welcome.picture')} style={{ flexGrow: 1, minHeight: 300, borderRadius: 22, backgroundColor: fill, alignItems: 'center', justifyContent: 'center' }}>
+        <Milk size={72} color={muted} strokeWidth={1.25} />
+      </View>
+      <Txt v="display" center>{w('cust.welcome.title')}</Txt>
+      <Txt v="lead" center>{w('cust.welcome.lead')}</Txt>
+    </Scaffold>
   );
 }

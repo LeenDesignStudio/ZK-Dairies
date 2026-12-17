@@ -17,6 +17,28 @@
         ]
       }
     },
+    "/audit/export": {
+      "get": {
+        "summary": "GET /audit/export",
+        "description": "Staff sign-in, audit.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/auth/backup-codes": {
+      "post": {
+        "summary": "POST /auth/backup-codes",
+        "description": "Staff sign-in, dashboard.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/auth/customer": {
       "get": {
         "summary": "GET /auth/customer",
@@ -34,6 +56,13 @@
     "/auth/customer/export": {
       "post": {
         "summary": "POST /auth/customer/export",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/auth/lead": {
+      "post": {
+        "summary": "POST /auth/lead",
         "description": "Open gate",
         "security": []
       }
@@ -91,9 +120,30 @@
         "security": []
       }
     },
+    "/auth/password/forgot": {
+      "post": {
+        "summary": "POST /auth/password/forgot",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/auth/password/reset": {
+      "post": {
+        "summary": "POST /auth/password/reset",
+        "description": "Open gate",
+        "security": []
+      }
+    },
     "/auth/refresh": {
       "post": {
         "summary": "POST /auth/refresh",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/auth/rider/device": {
+      "post": {
+        "summary": "POST /auth/rider/device",
         "description": "Open gate",
         "security": []
       }
@@ -117,6 +167,17 @@
         "summary": "POST /auth/rider/refresh",
         "description": "Open gate",
         "security": []
+      }
+    },
+    "/auth/security": {
+      "get": {
+        "summary": "GET /auth/security",
+        "description": "Staff sign-in, dashboard.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/auth/totp/confirm": {
@@ -196,10 +257,43 @@
         ]
       }
     },
+    "/billing/invoices": {
+      "get": {
+        "summary": "GET /billing/invoices",
+        "description": "Staff sign-in, billing.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/billing/invoices/{id}": {
+      "get": {
+        "summary": "GET /billing/invoices/:id",
+        "description": "Staff sign-in, billing.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/billing/invoices/{id}/pdf": {
       "get": {
         "summary": "GET /billing/invoices/:id/pdf",
         "description": "Staff sign-in, billing.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/billing/invoices/{id}/send": {
+      "post": {
+        "summary": "POST /billing/invoices/:id/send",
+        "description": "Staff sign-in, billing.write",
         "security": [
           {
             "bearer": []
@@ -218,10 +312,65 @@
         ]
       }
     },
+    "/billing/payers": {
+      "get": {
+        "summary": "GET /billing/payers",
+        "description": "Staff sign-in, billing.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/billing/payments": {
       "post": {
         "summary": "POST /billing/payments",
         "description": "Staff sign-in, billing.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/billing/payments/{id}/approve": {
+      "post": {
+        "summary": "POST /billing/payments/:id/approve",
+        "description": "Staff sign-in, billing.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/billing/payments/{id}/proof": {
+      "get": {
+        "summary": "GET /billing/payments/:id/proof",
+        "description": "Staff sign-in, billing.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/billing/payments/{id}/reject": {
+      "post": {
+        "summary": "POST /billing/payments/:id/reject",
+        "description": "Staff sign-in, billing.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/billing/preview": {
+      "get": {
+        "summary": "GET /billing/preview",
+        "description": "Staff sign-in, billing.read",
         "security": [
           {
             "bearer": []
@@ -258,6 +407,13 @@
         "security": []
       }
     },
+    "/catalog/contact": {
+      "get": {
+        "summary": "GET /catalog/contact",
+        "description": "Open gate",
+        "security": []
+      }
+    },
     "/catalog/products": {
       "get": {
         "summary": "GET /catalog/products",
@@ -269,6 +425,15 @@
       "get": {
         "summary": "GET /customers",
         "description": "Staff sign-in, support.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "POST /customers",
+        "description": "Staff sign-in, support.write",
         "security": [
           {
             "bearer": []
@@ -302,6 +467,61 @@
       "post": {
         "summary": "POST /customers/import",
         "description": "Staff sign-in, users.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/customers/leads": {
+      "get": {
+        "summary": "GET /customers/leads",
+        "description": "Staff sign-in, support.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/customers/leads/{id}": {
+      "patch": {
+        "summary": "PATCH /customers/leads/:id",
+        "description": "Staff sign-in, support.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/customers/leads/{id}/convert": {
+      "post": {
+        "summary": "POST /customers/leads/:id/convert",
+        "description": "Staff sign-in, support.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/customers/leads/export": {
+      "get": {
+        "summary": "GET /customers/leads/export",
+        "description": "Staff sign-in, support.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/customers/options": {
+      "get": {
+        "summary": "GET /customers/options",
+        "description": "Staff sign-in, support.read",
         "security": [
           {
             "bearer": []
@@ -408,6 +628,13 @@
         ]
       }
     },
+    "/files/{token}": {
+      "get": {
+        "summary": "GET /files/:token",
+        "description": "Open gate",
+        "security": []
+      }
+    },
     "/handover/export": {
       "get": {
         "summary": "GET /handover/export",
@@ -424,6 +651,46 @@
         "summary": "GET /health",
         "description": "Open gate",
         "security": []
+      }
+    },
+    "/holidays": {
+      "get": {
+        "summary": "GET /holidays",
+        "description": "Staff sign-in, deliveries.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "POST /holidays",
+        "description": "Staff sign-in, deliveries.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/holidays/{id}": {
+      "delete": {
+        "summary": "DELETE /holidays/:id",
+        "description": "Staff sign-in, deliveries.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "PUT /holidays/:id",
+        "description": "Staff sign-in, deliveries.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/inventory": {
@@ -526,6 +793,11 @@
       }
     },
     "/me/addresses/{id}": {
+      "delete": {
+        "summary": "DELETE /me/addresses/:id",
+        "description": "Open gate",
+        "security": []
+      },
       "patch": {
         "summary": "PATCH /me/addresses/:id",
         "description": "Open gate",
@@ -577,11 +849,30 @@
         "summary": "DELETE /me/family/:id",
         "description": "Open gate",
         "security": []
+      },
+      "patch": {
+        "summary": "PATCH /me/family/:id",
+        "description": "Open gate",
+        "security": []
       }
     },
     "/me/invoices": {
       "get": {
         "summary": "GET /me/invoices",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/me/lead": {
+      "post": {
+        "summary": "POST /me/lead",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/me/links": {
+      "post": {
+        "summary": "POST /me/links",
         "description": "Open gate",
         "security": []
       }
@@ -593,7 +884,26 @@
         "security": []
       }
     },
+    "/me/notifications": {
+      "get": {
+        "summary": "GET /me/notifications",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/me/notifications/read": {
+      "post": {
+        "summary": "POST /me/notifications/read",
+        "description": "Open gate",
+        "security": []
+      }
+    },
     "/me/notify": {
+      "get": {
+        "summary": "GET /me/notify",
+        "description": "Open gate",
+        "security": []
+      },
       "patch": {
         "summary": "PATCH /me/notify",
         "description": "Open gate",
@@ -612,9 +922,51 @@
         "security": []
       }
     },
+    "/me/orders/{id}/cancel": {
+      "post": {
+        "summary": "POST /me/orders/:id/cancel",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/me/photo": {
+      "post": {
+        "summary": "POST /me/photo",
+        "description": "Open gate",
+        "security": []
+      }
+    },
     "/me/pin": {
       "post": {
         "summary": "POST /me/pin",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/me/profile": {
+      "get": {
+        "summary": "GET /me/profile",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/me/promo": {
+      "post": {
+        "summary": "POST /me/promo",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/me/referral": {
+      "get": {
+        "summary": "GET /me/referral",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/me/statements": {
+      "get": {
+        "summary": "GET /me/statements",
         "description": "Open gate",
         "security": []
       }
@@ -634,6 +986,13 @@
     "/me/subscriptions/{id}": {
       "patch": {
         "summary": "PATCH /me/subscriptions/:id",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/me/subscriptions/{id}/cancel": {
+      "post": {
+        "summary": "POST /me/subscriptions/:id/cancel",
         "description": "Open gate",
         "security": []
       }
@@ -659,13 +1018,6 @@
         "security": []
       }
     },
-    "/me/subscriptions/{id}/vacation": {
-      "post": {
-        "summary": "POST /me/subscriptions/:id/vacation",
-        "description": "Open gate",
-        "security": []
-      }
-    },
     "/me/support": {
       "get": {
         "summary": "GET /me/support",
@@ -678,7 +1030,31 @@
         "security": []
       }
     },
+    "/me/support/{id}": {
+      "get": {
+        "summary": "GET /me/support/:id",
+        "description": "Open gate",
+        "security": []
+      },
+      "post": {
+        "summary": "POST /me/support/:id",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/me/vacation": {
+      "post": {
+        "summary": "POST /me/vacation",
+        "description": "Open gate",
+        "security": []
+      }
+    },
     "/me/wallet": {
+      "get": {
+        "summary": "GET /me/wallet",
+        "description": "Open gate",
+        "security": []
+      },
       "patch": {
         "summary": "PATCH /me/wallet",
         "description": "Open gate",
@@ -699,9 +1075,23 @@
         "security": []
       }
     },
+    "/me/wallet/topups/{id}": {
+      "get": {
+        "summary": "GET /me/wallet/topups/:id",
+        "description": "Open gate",
+        "security": []
+      }
+    },
     "/me/wallet/topups/bank": {
       "post": {
         "summary": "POST /me/wallet/topups/bank",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/me/wallet/transactions": {
+      "get": {
+        "summary": "GET /me/wallet/transactions",
         "description": "Open gate",
         "security": []
       }
@@ -757,10 +1147,32 @@
         ]
       }
     },
+    "/notify/campaigns/{id}": {
+      "patch": {
+        "summary": "PATCH /notify/campaigns/:id",
+        "description": "Staff sign-in, support.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/notify/events": {
       "post": {
         "summary": "POST /notify/events",
         "description": "Staff sign-in, support.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/notify/reach": {
+      "get": {
+        "summary": "GET /notify/reach",
+        "description": "Staff sign-in, support.read",
         "security": [
           {
             "bearer": []
@@ -779,10 +1191,96 @@
         ]
       }
     },
+    "/notify/templates": {
+      "get": {
+        "summary": "GET /notify/templates",
+        "description": "Staff sign-in, support.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/analytics": {
+      "get": {
+        "summary": "GET /ops/analytics",
+        "description": "Staff sign-in, dashboard.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/ops/approvals/{id}": {
       "post": {
         "summary": "POST /ops/approvals/:id",
         "description": "Staff sign-in, billing.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/customers/{id}": {
+      "get": {
+        "summary": "GET /ops/customers/:id",
+        "description": "Staff sign-in, support.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "summary": "PATCH /ops/customers/:id",
+        "description": "Staff sign-in, support.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/customers/{id}/pause": {
+      "post": {
+        "summary": "POST /ops/customers/:id/pause",
+        "description": "Staff sign-in, support.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/customers/{id}/resume": {
+      "post": {
+        "summary": "POST /ops/customers/:id/resume",
+        "description": "Staff sign-in, support.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/devices": {
+      "get": {
+        "summary": "GET /ops/devices",
+        "description": "Staff sign-in, deliveries.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/devices/{id}": {
+      "post": {
+        "summary": "POST /ops/devices/:id",
+        "description": "Staff sign-in, deliveries.write",
         "security": [
           {
             "bearer": []
@@ -824,9 +1322,9 @@
       }
     },
     "/ops/payouts": {
-      "post": {
-        "summary": "POST /ops/payouts",
-        "description": "Staff sign-in, deliveries.write",
+      "get": {
+        "summary": "GET /ops/payouts",
+        "description": "Staff sign-in, billing.read",
         "security": [
           {
             "bearer": []
@@ -834,9 +1332,20 @@
         ]
       }
     },
-    "/ops/payouts/{id}/paid": {
+    "/ops/payouts/extras": {
       "post": {
-        "summary": "POST /ops/payouts/:id/paid",
+        "summary": "POST /ops/payouts/extras",
+        "description": "Staff sign-in, billing.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/payouts/paid": {
+      "post": {
+        "summary": "POST /ops/payouts/paid",
         "description": "Staff sign-in, billing.write",
         "security": [
           {
@@ -876,10 +1385,43 @@
         ]
       }
     },
+    "/ops/products/{id}/prices": {
+      "post": {
+        "summary": "POST /ops/products/:id/prices",
+        "description": "Staff sign-in, inventory.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/products/{id}/prices/{priceId}": {
+      "delete": {
+        "summary": "DELETE /ops/products/:id/prices/:priceId",
+        "description": "Staff sign-in, inventory.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/ops/products/{id}/stock": {
       "post": {
         "summary": "POST /ops/products/:id/stock",
         "description": "Staff sign-in, inventory.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/reconciliation": {
+      "get": {
+        "summary": "GET /ops/reconciliation",
+        "description": "Staff sign-in, billing.read",
         "security": [
           {
             "bearer": []
@@ -927,11 +1469,20 @@
             "bearer": []
           }
         ]
+      },
+      "patch": {
+        "summary": "PATCH /ops/riders/:id",
+        "description": "Staff sign-in, deliveries.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
       }
     },
-    "/ops/riders/{id}/rate": {
+    "/ops/riders/{id}/delay": {
       "post": {
-        "summary": "POST /ops/riders/:id/rate",
+        "summary": "POST /ops/riders/:id/delay",
         "description": "Staff sign-in, deliveries.write",
         "security": [
           {
@@ -960,10 +1511,83 @@
         ]
       }
     },
+    "/ops/segments/{id}": {
+      "delete": {
+        "summary": "DELETE /ops/segments/:id",
+        "description": "Staff sign-in, support.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "summary": "PATCH /ops/segments/:id",
+        "description": "Staff sign-in, support.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/segments/count": {
+      "get": {
+        "summary": "GET /ops/segments/count",
+        "description": "Staff sign-in, support.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/ops/settlements": {
       "post": {
         "summary": "POST /ops/settlements",
         "description": "Staff sign-in, billing.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/slots": {
+      "get": {
+        "summary": "GET /ops/slots",
+        "description": "Staff sign-in, deliveries.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "PUT /ops/slots",
+        "description": "Staff sign-in, deliveries.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/topups/{id}/check": {
+      "post": {
+        "summary": "POST /ops/topups/:id/check",
+        "description": "Staff sign-in, billing.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/wallet-console": {
+      "get": {
+        "summary": "GET /ops/wallet-console",
+        "description": "Staff sign-in, billing.read",
         "security": [
           {
             "bearer": []
@@ -1004,10 +1628,32 @@
         ]
       }
     },
+    "/ops/wallets/{id}/ledger": {
+      "get": {
+        "summary": "GET /ops/wallets/:id/ledger",
+        "description": "Staff sign-in, billing.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/ops/wallets/{id}/refunds": {
       "post": {
         "summary": "POST /ops/wallets/:id/refunds",
         "description": "Staff sign-in, billing.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/wallets/{id}/statement": {
+      "get": {
+        "summary": "GET /ops/wallets/:id/statement",
+        "description": "Staff sign-in, billing.read",
         "security": [
           {
             "bearer": []
@@ -1036,9 +1682,40 @@
       }
     },
     "/ops/zones/{id}": {
+      "delete": {
+        "summary": "DELETE /ops/zones/:id",
+        "description": "Staff sign-in, deliveries.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
       "patch": {
         "summary": "PATCH /ops/zones/:id",
         "description": "Staff sign-in, deliveries.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/zones/inside": {
+      "get": {
+        "summary": "GET /ops/zones/inside",
+        "description": "Staff sign-in, deliveries.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/privacy/flags": {
+      "get": {
+        "summary": "GET /privacy/flags",
+        "description": "Staff sign-in, users.read",
         "security": [
           {
             "bearer": []
@@ -1060,6 +1737,17 @@
     "/privacy/requests/{id}": {
       "post": {
         "summary": "POST /privacy/requests/:id",
+        "description": "Staff sign-in, users.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/privacy/requests/{id}/export": {
+      "get": {
+        "summary": "GET /privacy/requests/:id/export",
         "description": "Staff sign-in, users.write",
         "security": [
           {
@@ -1114,6 +1802,17 @@
       "patch": {
         "summary": "PATCH /promos/:id",
         "description": "Staff sign-in, billing.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/promos/zones": {
+      "get": {
+        "summary": "GET /promos/zones",
+        "description": "Staff sign-in, billing.read",
         "security": [
           {
             "bearer": []
@@ -1187,6 +1886,17 @@
         ]
       }
     },
+    "/rewards/referrals": {
+      "get": {
+        "summary": "GET /rewards/referrals",
+        "description": "Staff sign-in, billing.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/rewards/reviews": {
       "get": {
         "summary": "GET /rewards/reviews",
@@ -1222,6 +1932,17 @@
       "patch": {
         "summary": "PATCH /rewards/settings",
         "description": "Staff sign-in, billing.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/rewards/summary": {
+      "get": {
+        "summary": "GET /rewards/summary",
+        "description": "Staff sign-in, billing.read",
         "security": [
           {
             "bearer": []
@@ -1270,6 +1991,11 @@
       }
     },
     "/run/cash": {
+      "get": {
+        "summary": "GET /run/cash",
+        "description": "Open gate",
+        "security": []
+      },
       "post": {
         "summary": "POST /run/cash",
         "description": "Open gate",
@@ -1293,6 +2019,13 @@
     "/run/location": {
       "post": {
         "summary": "POST /run/location",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/run/profile": {
+      "get": {
+        "summary": "GET /run/profile",
         "description": "Open gate",
         "security": []
       }
@@ -1353,6 +2086,20 @@
         "security": []
       }
     },
+    "/run/stops/{id}/later": {
+      "post": {
+        "summary": "POST /run/stops/:id/later",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/run/stops/{id}/map": {
+      "get": {
+        "summary": "GET /run/stops/:id/map",
+        "description": "Open gate",
+        "security": []
+      }
+    },
     "/run/stops/{id}/retry": {
       "post": {
         "summary": "POST /run/stops/:id/retry",
@@ -1365,6 +2112,26 @@
         "summary": "POST /run/topup",
         "description": "Open gate",
         "security": []
+      }
+    },
+    "/settings/business": {
+      "get": {
+        "summary": "GET /settings/business",
+        "description": "Staff sign-in, users.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "summary": "PUT /settings/business",
+        "description": "Staff sign-in, users.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/support": {
@@ -1400,6 +2167,17 @@
         ]
       }
     },
+    "/support/conversations/{id}/resolve": {
+      "post": {
+        "summary": "POST /support/conversations/:id/resolve",
+        "description": "Staff sign-in, support.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/support/conversations/{id}/return": {
       "post": {
         "summary": "POST /support/conversations/:id/return",
@@ -1411,7 +2189,49 @@
         ]
       }
     },
+    "/support/customers/{id}/deliveries": {
+      "get": {
+        "summary": "GET /support/customers/:id/deliveries",
+        "description": "Staff sign-in, support.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/support/deliveries/{id}/credit": {
+      "post": {
+        "summary": "POST /support/deliveries/:id/credit",
+        "description": "Staff sign-in, support.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/support/deliveries/{id}/reschedule": {
+      "post": {
+        "summary": "POST /support/deliveries/:id/reschedule",
+        "description": "Staff sign-in, support.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/support/tickets": {
+      "get": {
+        "summary": "GET /support/tickets",
+        "description": "Staff sign-in, support.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
       "post": {
         "summary": "POST /support/tickets",
         "description": "Staff sign-in, support.write",
@@ -1453,6 +2273,17 @@
         ]
       }
     },
+    "/support/tickets/{id}/replies": {
+      "post": {
+        "summary": "POST /support/tickets/:id/replies",
+        "description": "Staff sign-in, support.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/users": {
       "get": {
         "summary": "GET /users",
@@ -1476,6 +2307,28 @@
     "/users/{id}": {
       "patch": {
         "summary": "PATCH /users/:id",
+        "description": "Staff sign-in, users.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/users/{id}/invite": {
+      "post": {
+        "summary": "POST /users/:id/invite",
+        "description": "Staff sign-in, users.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/users/invite": {
+      "post": {
+        "summary": "POST /users/invite",
         "description": "Staff sign-in, users.write",
         "security": [
           {

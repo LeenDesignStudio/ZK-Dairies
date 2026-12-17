@@ -9,6 +9,7 @@ import { ScheduleService } from '../schedule/schedule.service.js';
 import { TopUpService } from '../topups/topup.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
 import { MeService } from './me.service.js';
+import type { PlansService } from './plans.service.js';
 
 const box = {
   type: 'Polygon',
@@ -23,11 +24,10 @@ const box = {
   ],
 };
 
-function harness(): {
+function harness(planned = true): {
   service: MeService;
   addresses: { id: string; customerId: string }[];
   orders: { id: string; status: string; total: number }[];
-  pauses: { fromDate: Date; toDate: Date; reason: string | null }[];
   ratings: { stars: number }[];
   confirms: string[];
   generated: number;
@@ -37,7 +37,6 @@ function harness(): {
     { id: 'addr_1', customerId: 'cus_1', zoneId: 'zone_1', lat: { toString: () => '31.500000' }, lng: { toString: () => '74.500000' } },
   ];
   const orders: { id: string; status: string; total: number }[] = [];
-  const pauses: { fromDate: Date; toDate: Date; reason: string | null }[] = [];
   const ratings: { deliveryId: string; stars: number }[] = [];
   const family: { phone: string }[] = [];
   const confirms: string[] = [];
@@ -53,6 +52,7 @@ function harness(): {
       findUnique: async () => zone,
     },
     address: {
+      count: async () => addresses.length,
       findFirst: async (args: { where: { id: string; customerId: string } }) =>
         addresses.find((row) => row.id === args.where.id && row.customerId === args.where.customerId) ?? null,
       create: async (args: { data: { customerId: string } }) => {
@@ -100,14 +100,11 @@ function harness(): {
           ? { id: 'sub_1', status: 'ACTIVE', qtyPerDay: 1, slot: 'MORNING', address: { zoneId: 'zone_1' } }
           : null,
     },
-    pause: {
-      create: async (args: { data: { fromDate: Date; toDate: Date; reason: string | null } }) => {
-        pauses.push(args.data);
-        return { id: 'pause_1' };
-      },
-    },
     delivery: {
-      findFirst: async (args: { where: { id: string; subscription: { customerId: string } } }) => {
+      findFirst: async (args: { where: { id?: string; date?: Date; subscription: { customerId: string; addressId?: string } } }) => {
+        if (args.where.date) {
+          return args.where.subscription.addressId === 'addr_1' && planned ? { id: 'del_planned' } : null;
+        }
         const row = deliveries.find(
           (item) => item.id === args.where.id && item.customerId === args.where.subscription.customerId,
         );
@@ -138,14 +135,15 @@ function harness(): {
   };
   const service = new MeService(
     prisma as unknown as PrismaClient,
-    { customerId: async () => 'cus_1' } as unknown as CustomerAuthService,
+    { customerId: async () => 'cus_1', signUpPhone: async () => '+923001110001' } as unknown as CustomerAuthService,
     { hash: async (pin: string) => pin, verify: async (_hash: string, pin: string) => pin === '1234' } as Passwords,
     { confirmOrder: async (id: string) => { confirms.push(id); } } as unknown as WalletService,
     {} as TopUpService,
     { generate: async () => { generated += 1; return { written: 1 }; } } as unknown as ScheduleService,
     { name: 'fake', put: async () => ({ key: 'k' }), signedUrl: async (key: string) => key } as StorageProvider,
+    { openDay: async (day?: string) => day ?? addIsoDays(businessDateIso(new Date()), 1) } as PlansService,
   );
-  return { service, addresses, orders, pauses, ratings, confirms, get generated() { return generated; }, family };
+  return { service, addresses, orders, ratings, confirms, get generated() { return generated; }, family };
 }
 
 describe('customer app', () => {
@@ -174,8 +172,18 @@ describe('customer app', () => {
     expect(orders).toHaveLength(0);
     await expect(
       service.placeOrder('token', { addressId: 'addr_1', date: tomorrow, pin: '1234', lines: [{ productId: 'milk', qty: 2 }] }),
-    ).resolves.toEqual({ id: 'ord_1', total: 50_000, status: 'CONFIRMED' });
+    ).resolves.toMatchObject({ id: 'ord_1', total: 50_000, status: 'CONFIRMED' });
     expect(confirms).toEqual(['ord_1']);
+  });
+
+  it('does not charge for an add-on that no delivery can carry', async () => {
+    const { service, orders, confirms } = harness(false);
+    const tomorrow = addIsoDays(businessDateIso(new Date()), 1);
+    await expect(
+      service.placeOrder('token', { addressId: 'addr_1', date: tomorrow, pin: '1234', lines: [{ productId: 'milk', qty: 1 }] }),
+    ).rejects.toThrow('No delivery is planned there on that day');
+    expect(orders).toHaveLength(0);
+    expect(confirms).toEqual([]);
   });
 
   it('rates only the customer’s own delivered stop, and keeps the first rating', async () => {
@@ -186,11 +194,8 @@ describe('customer app', () => {
     expect(ratings).toHaveLength(1);
   });
 
-  it('skips a day by recording a pause and limits family contacts', async () => {
-    const { service, pauses, family } = harness();
-    const tomorrow = addIsoDays(businessDateIso(new Date()), 1);
-    await service.skip('token', 'sub_1', { date: tomorrow });
-    expect(pauses[0]?.reason).toBe('skip');
+  it('limits family contacts', async () => {
+    const { service, family } = harness();
     await expect(service.addFamily('token', { name: 'Me', phone: '03001110001' })).rejects.toThrow(
       'That is already your number',
     );
@@ -206,19 +211,8 @@ describe('customer app', () => {
   it('writes a statement in paisa and will not open a second account for the same phone', async () => {
     const { service } = harness();
     await expect(service.statement('token')).resolves.toBe('date,type,amount\n2026-12-07T00:00:00.000Z,TOPUP,50000');
-    const tomorrow = addIsoDays(businessDateIso(new Date()), 1);
     await expect(
-      service.onboard({
-        name: 'Ali',
-        phone: '03001110001',
-        address: 'Street 1 DHA',
-        lat: 31.5,
-        lng: 74.5,
-        productId: 'milk',
-        qty: 1,
-        slot: 'MORNING',
-        startDate: tomorrow,
-      }),
+      service.onboard({ signUpToken: 'x'.repeat(20), name: 'Ali', label: 'Home', text: 'Street 1 DHA', lat: 31.5, lng: 74.5 }),
     ).rejects.toThrow('This phone already has an account');
   });
 });

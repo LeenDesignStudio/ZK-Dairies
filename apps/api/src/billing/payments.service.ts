@@ -1,9 +1,11 @@
 import { BadRequestException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import { businessDateIso } from '@zk/shared';
+import { t } from '@zk/i18n';
+import { businessDateIso, formatPaisa } from '@zk/shared';
 import { Prisma, PrismaClient } from '@zk/db';
 import { balanceDue } from '../customers/balance.js';
 import type { StorageProvider } from '../providers/types.js';
 import { STORAGE } from '../providers/tokens.js';
+import { WhatsAppUpdates } from '../whatsapp/updates.service.js';
 import { NotifyService } from '../notify/notify.service.js';
 import { WhatsAppOutbound } from '../whatsapp/outbound.js';
 import { allocate, allocationTargets, dueReminderOffsets, reminderDayList, statementDue, weekStart } from './payments.js';
@@ -56,6 +58,7 @@ export class PaymentsService {
     @Inject(STORAGE) private readonly storage: StorageProvider,
     @Inject(WhatsAppOutbound) private readonly outbound: WhatsAppOutbound,
     @Optional() @Inject(NotifyService) private readonly notify?: NotifyService,
+    @Optional() @Inject(WhatsAppUpdates) private readonly updates?: WhatsAppUpdates,
   ) {}
 
   async summary(): Promise<MoneySummary> {
@@ -164,14 +167,88 @@ export class PaymentsService {
       }
       return created;
     });
-    if (this.notify) {
-      try {
-        await this.notify.sendEvent({ customerId: customer.id, event: 'PAYMENT' });
-      } catch (error) {
-        console.error(`Notify: ${error instanceof Error ? error.message : 'failed'}`);
-      }
-    }
+    // A rider's receipt goes out from the rider app, so the fuller message is for payments staff record.
+    await this.tellPaid(customer.id, input.riderId ? null : (ids[0] ?? null));
     return { ids, balance: await this.balanceOf(customer.id) };
+  }
+
+  /** Accept a slip for the amount it claims. Money beyond its invoice goes to the next oldest, then stays as credit. */
+  async approve(id: string): Promise<{ id: string; status: 'CONFIRMED'; balance: number }> {
+    const payment = await this.pending(id);
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.payment.updateMany({ where: { id, status: 'PENDING' }, data: { status: 'CONFIRMED' } });
+      if (claimed.count !== 1) {
+        throw new BadRequestException('That payment was already checked');
+      }
+      const open = await tx.invoice.findMany({
+        where: { customerId: payment.customerId, carriedAt: null, kind: 'INVOICE', status: 'ISSUED' },
+        include: { payments: { where: { status: 'CONFIRMED', NOT: { id } }, select: { amount: true } } },
+        orderBy: [{ periodStart: 'asc' }, { createdAt: 'asc' }],
+      });
+      const remaining = open
+        .map((invoice) => ({ id: invoice.id, remaining: invoice.total - invoice.payments.reduce((sum, row) => sum + row.amount, 0) }))
+        .sort((a, b) => Number(b.id === payment.invoiceId) - Number(a.id === payment.invoiceId));
+      const { slices, unallocated } = allocate(payment.amount, remaining);
+      const parts = [...slices, ...(unallocated > 0 ? [{ invoiceId: null, amount: unallocated }] : [])];
+      for (const [index, part] of parts.entries()) {
+        if (index === 0) {
+          await tx.payment.update({ where: { id }, data: part });
+        } else {
+          await tx.payment.create({
+            data: {
+              ...part,
+              customerId: payment.customerId,
+              method: payment.method,
+              reference: payment.reference,
+              status: 'CONFIRMED',
+              proofFileId: payment.proofFileId,
+            },
+          });
+        }
+        if (part.invoiceId && remaining.find((row) => row.id === part.invoiceId)?.remaining === part.amount) {
+          await tx.invoice.update({ where: { id: part.invoiceId }, data: { status: 'PAID' } });
+        }
+      }
+    });
+    await this.tellPaid(payment.customerId, id);
+    return { id, status: 'CONFIRMED', balance: await this.balanceOf(payment.customerId) };
+  }
+
+  async reject(id: string, reason: string): Promise<{ id: string; status: 'REJECTED'; told: boolean }> {
+    const payment = await this.pending(id);
+    const claimed = await this.prisma.payment.updateMany({ where: { id, status: 'PENDING' }, data: { status: 'REJECTED' } });
+    if (claimed.count !== 1) {
+      throw new BadRequestException('That payment was already checked');
+    }
+    const customer = await this.prisma.customer.findUniqueOrThrow({ where: { id: payment.customerId } });
+    const body = t(customer.language === 'UR' ? 'ur' : 'en', 'desk.billing.slipRejected').replaceAll('{reason}', reason);
+    try {
+      await this.outbound.send({ kind: 'text', to: customer.phone, body });
+      return { id, status: 'REJECTED', told: true };
+    } catch {
+      return { id, status: 'REJECTED', told: false };
+    }
+  }
+
+  private async pending(id: string) {
+    const payment = await this.prisma.payment.findUnique({ where: { id } });
+    if (!payment) {
+      throw new NotFoundException('Payment not found');
+    }
+    if (payment.status !== 'PENDING') {
+      throw new BadRequestException('That payment was already checked');
+    }
+    return payment;
+  }
+
+  private async tellPaid(customerId: string, paymentId: string | null): Promise<void> {
+    const updates = this.updates;
+    const chat = updates && paymentId ? () => updates.paymentConfirmed(paymentId) : undefined;
+    try {
+      await this.notify?.sendEvent({ customerId, event: 'PAYMENT', chat });
+    } catch (error) {
+      console.error(`Notify: ${error instanceof Error ? error.message : 'failed'}`);
+    }
   }
 
   async remind(today: string): Promise<{ reminders: number; statements: number }> {
@@ -216,14 +293,15 @@ export class PaymentsService {
           balance,
         });
         for (const offset of due) {
-          if (await this.sendTemplate(customer.phone, REMINDER)) {
+          const facts = { name: customer.name.split(' ')[0] ?? customer.name, invoice: `INV-${String(invoice.number).padStart(4, '0')}`, amount: formatPaisa(invoice.total - paid) };
+          if (await this.sendTemplate(customer.phone, REMINDER, facts)) {
             await this.prisma.paymentReminder.create({ data: { invoiceId: invoice.id, dayOffset: offset } });
             reminders += 1;
           }
         }
       }
       const sent = customer.statements.some((statement) => iso(statement.weekStart) === week);
-      if (statementDue(weekday, today, balance, sent) && (await this.sendTemplate(customer.phone, STATEMENT))) {
+      if (statementDue(weekday, today, balance, sent) && (await this.sendTemplate(customer.phone, STATEMENT, { name: customer.name.split(' ')[0] ?? customer.name, amount: formatPaisa(balance) }))) {
         await this.prisma.statementSend.create({ data: { customerId: customer.id, weekStart: asDate(week) } });
         statements += 1;
       }
@@ -271,13 +349,16 @@ export class PaymentsService {
     });
   }
 
-  private async sendTemplate(phone: string, name: string): Promise<boolean> {
+  /** Fills the variables the stored template names. One without variables is sent as it is. */
+  private async sendTemplate(phone: string, name: string, facts: Readonly<Record<string, string>>): Promise<boolean> {
     const template = await this.prisma.messageTemplate.findUnique({ where: { name_language: { name, language: 'EN' } } });
     if (!template?.approved) {
       return false;
     }
+    const wanted = Array.isArray(template.variables) ? template.variables.filter((item): item is string => typeof item === 'string') : [];
+    const variables = wanted.map((item) => facts[item] ?? '-');
     try {
-      await this.outbound.send({ kind: 'template', to: phone, name, language: 'en', variables: [] });
+      await this.outbound.send({ kind: 'template', to: phone, name, language: 'en', variables });
       return true;
     } catch {
       return false;

@@ -7,7 +7,9 @@ import {
 } from '@nestjs/common';
 import { PrismaClient } from '@zk/db';
 import { isStaffRole, type StaffRole } from '@zk/shared';
+import { randomBytes } from 'node:crypto';
 import { PASSWORDS, type Passwords } from '../auth/passwords.js';
+import { RecoveryService } from '../auth/recovery.service.js';
 
 export type PublicUser = {
   id: string;
@@ -15,6 +17,8 @@ export type PublicUser = {
   name: string;
   active: boolean;
   totpEnabled: boolean;
+  /** Set until the person picks a password from the invite email. */
+  invited: boolean;
   lastActive: string | null;
   roles: StaffRole[];
   team: string | null;
@@ -32,6 +36,7 @@ type UserRow = {
   name: string;
   active: boolean;
   totpEnabled: boolean;
+  invitedAt: Date | null;
   team: string | null;
   branch: string | null;
   roles: { role: { code: string } }[];
@@ -43,6 +48,7 @@ export class UsersService {
   constructor(
     @Inject(PrismaClient) private readonly prisma: PrismaClient,
     @Inject(PASSWORDS) private readonly passwords: Passwords,
+    @Inject(RecoveryService) private readonly recovery: RecoveryService,
   ) {}
 
   async list(): Promise<PublicUser[]> {
@@ -63,6 +69,7 @@ export class UsersService {
     name: string;
     password: string;
     role: StaffRole;
+    invitedAt?: Date;
   }): Promise<PublicUser> {
     const role = await this.roleByCode(input.role);
     try {
@@ -71,6 +78,7 @@ export class UsersService {
           email: input.email,
           name: input.name,
           passwordHash: await this.passwords.hash(input.password),
+          invitedAt: input.invitedAt ?? null,
           roles: { create: { roleId: role.id } },
         },
         include: includeRoles,
@@ -81,6 +89,31 @@ export class UsersService {
         throw new ConflictException('Email already exists');
       }
       throw error;
+    }
+  }
+
+  /** The account gets a password nobody knows. The email link lets the person choose their own. */
+  async invite(input: { email: string; name: string; role: StaffRole }): Promise<PublicUser> {
+    const user = await this.create({ ...input, password: randomBytes(32).toString('base64url'), invitedAt: new Date() });
+    await this.sendInvite(user);
+    return user;
+  }
+
+  async inviteAgain(id: string): Promise<PublicUser> {
+    const user = await this.get(id);
+    if (!user.invited || !user.active) {
+      throw new BadRequestException('That person has already signed up');
+    }
+    await this.sendInvite(user);
+    return user;
+  }
+
+  private async sendInvite(user: PublicUser): Promise<void> {
+    try {
+      await this.recovery.invite(user);
+    } catch (error) {
+      console.error(`Invite email: ${error instanceof Error ? error.message : 'failed'}`);
+      throw new BadRequestException('The person was added, but the invite email could not be sent. Send it again.');
     }
   }
 
@@ -122,6 +155,7 @@ function toPublic(user: UserRow): PublicUser {
     name: user.name,
     active: user.active,
     totpEnabled: user.totpEnabled,
+    invited: user.invitedAt !== null,
     lastActive: user.refreshTokens[0]?.createdAt.toISOString() ?? null,
     roles: user.roles.map((row) => row.role.code).filter(isStaffRole),
     team: user.team,

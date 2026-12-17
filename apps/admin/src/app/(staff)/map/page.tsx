@@ -2,8 +2,11 @@
 
 import { LIVE_REFRESH_MS, formatPaisa } from '@zk/shared';
 import { useEffect, useMemo, useState } from 'react';
+import { FleetTabs } from '@/components/fleet-header';
+import { Notice, buttons } from '@/components/kit';
 import { StreetMap, TONE, type MapRider, type MapZone, type RiderTone } from '@/components/street-map';
 import { useLocale } from '@/lib/locale';
+import { useAct, useCan, useWords } from '@/lib/page';
 import { messageFrom, useSession } from '@/lib/session';
 
 type Rider = {
@@ -17,6 +20,8 @@ type Rider = {
   delivered: number;
   failed: number;
   open: number;
+  lateMinutes: number | null;
+  customersTold: boolean;
 };
 type Zone = { id: string; name: string; active: boolean; polygon: unknown };
 
@@ -50,12 +55,16 @@ function toneOf(rider: Rider, now: number): RiderTone {
   if (rider.at === null || now - new Date(rider.at).getTime() > OFFLINE_AFTER_MS) {
     return 'offline';
   }
-  return 'onTime';
+  return rider.lateMinutes === null ? 'onTime' : 'late';
 }
 
 export default function LiveMapPage() {
   const { call } = useSession();
   const { locale, t } = useLocale();
+  const { w } = useWords();
+  const canWrite = useCan('deliveries.write');
+  const { busy, error: failed, act } = useAct();
+  const [note, setNote] = useState('');
   const [riders, setRiders] = useState<Rider[]>([]);
   const [zones, setZones] = useState<Zone[]>([]);
   const [filter, setFilter] = useState<string | null>(null);
@@ -127,6 +136,14 @@ export default function LiveMapPage() {
     [shownRiders, now],
   );
 
+  const tell = async (rider: Rider) => {
+    const sent = await act<{ told: number }>('POST', `/ops/riders/${rider.id}/delay`);
+    if (sent) {
+      setNote(w('ops.fleet.toldCount', { count: sent.told }));
+      setRiders((rows) => rows.map((row) => (row.id === rider.id ? { ...row, customersTold: true } : row)));
+    }
+  };
+
   const ago = (iso: string): string => {
     const seconds = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
     return seconds < 60
@@ -162,7 +179,9 @@ export default function LiveMapPage() {
           })}
         </div>
       </header>
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      <FleetTabs active="/map" />
+      {error || failed ? <Notice tone="danger">{error || failed}</Notice> : null}
+      {note ? <Notice tone="success">{note}</Notice> : null}
       <div className="flex min-h-0 flex-1 gap-4">
         <StreetMap className="min-w-0 flex-1 border border-[#E2E9E5]" center={LAHORE} zones={mapZones} riders={pins} fitKey={filter ?? 'all'}>
           <div className="pointer-events-none absolute bottom-[15px] start-[15px] z-10 flex items-center gap-3.5 rounded-[10px] bg-white px-3 py-2.5">
@@ -196,12 +215,15 @@ export default function LiveMapPage() {
                 <div className="flex items-center gap-2">
                   <p className="min-w-0 truncate text-sm font-bold text-[#0E2218]">{zone ? `${rider.name} · ${zone}` : rider.name}</p>
                   <span className="flex-1" />
-                  <p className={`shrink-0 text-xs font-semibold ${STATUS_TEXT[tone]}`}>{statusLabel[tone]}</p>
+                  <p className={`shrink-0 text-xs font-semibold ${STATUS_TEXT[tone]}`}>{tone === 'late' && rider.lateMinutes !== null ? w('ops.fleet.late', { minutes: rider.lateMinutes }) : statusLabel[tone]}</p>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-[3px] bg-[#E2E9E5]">
                   <div className="h-1.5 rounded-[3px]" style={{ width: `${share}%`, backgroundColor: TONE[tone] }} />
                 </div>
-                <p className="text-xs text-[#4A5A52]">{detail}</p>
+                <p className="text-xs text-[#4A5A52]">{tone === 'late' && rider.customersTold ? `${stops} · ${w('ops.fleet.told')}` : detail}</p>
+                {rider.lateMinutes !== null && !rider.customersTold && canWrite ? (
+                  <button type="button" className={`${buttons.link} self-start text-xs`} disabled={busy} onClick={() => void tell(rider)}>{w('ops.fleet.tell')}</button>
+                ) : null}
               </article>
             );
           })}

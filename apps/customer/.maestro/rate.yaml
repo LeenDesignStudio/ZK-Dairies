@@ -1,14 +1,11 @@
+# Needs a delivery that has already arrived today.
 appId: pk.zkpremier.customer.dev
 ---
 - runFlow: login.yaml
-- tapOn: "Rider"
 - tapOn:
-    id: "Rate"
-- inputText: "5"
+    id: "tab-track"
 - tapOn:
-    id: "Comment"
-- inputText: "On time"
-- tapOn:
-    text: "Rate"
-    index: 1
-- assertVisible: "Rate 5"
+    id: "star-5"
+- tapOn: "On time"
+- tapOn: "Submit rating"
+- assertVisible: "Thanks for your rating"

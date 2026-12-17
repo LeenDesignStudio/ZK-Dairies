@@ -62,7 +62,8 @@ describe('rider sign-in', () => {
 
   it('holds a new device until dispatch approves it, then signs the rider in', async () => {
     const auth = service();
-    await expect(auth.verify('03001110001', '123456', 'device-1234')).resolves.toEqual({ status: 'PENDING' });
+    const held = await auth.verify('03001110001', '123456', 'device-1234');
+    expect(held).toEqual({ status: 'PENDING', pendingToken: expect.any(String) });
     expect(sessions).toHaveLength(0);
     await expect(auth.approve('dev_1')).resolves.toEqual({ id: 'dev_1', approved: true });
     const session = await auth.verify('03001110001', '123456', 'device-1234');

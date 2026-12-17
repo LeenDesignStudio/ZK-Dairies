@@ -7,7 +7,7 @@ import { HomePin, RiderPin, type TrackPoint } from './track-map.shared';
 export type { TrackPoint } from './track-map.shared';
 
 /** Google Maps colours from the design: mint land, white roads, soft parks. Apple Maps on iOS ignores custom colours. */
-const designStyle: MapStyleElement[] = [
+export const designStyle: MapStyleElement[] = [
   { elementType: 'geometry', stylers: [{ color: MAP_COLORS.land }] },
   { elementType: 'labels.icon', stylers: [{ visibility: 'off' }] },
   { elementType: 'labels.text.fill', stylers: [{ color: MAP_COLORS.label }] },

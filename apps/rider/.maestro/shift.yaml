@@ -2,6 +2,6 @@ appId: pk.zkpremier.rider.dev
 ---
 - runFlow: login.yaml
 - tapOn: "Start shift"
-- assertVisible: "ZK Rider collects your location every minute while your shift is on, so dispatch can see the route. Location stops when the shift ends. You can refuse, and the shift will not start."
-- tapOn: "Allow location"
-- assertVisible: "Today's route"
+- assertVisible: "ZK Rider uses your location during your shift"
+- tapOn: "Continue"
+- assertVisible: "On shift"

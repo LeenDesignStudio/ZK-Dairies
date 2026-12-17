@@ -4,8 +4,10 @@ import { Prisma, PrismaClient } from '@zk/db';
 import { formatPaisa } from '@zk/shared';
 import type { PushProvider, WhatsAppOutbound as OutboundPayload } from '../providers/types.js';
 import { PUSH } from '../providers/tokens.js';
+import { pickChannel, prefFor, type Channel, type ChannelPref } from '../notify/rules.js';
 import { WhatsAppOutbound } from '../whatsapp/outbound.js';
 import {
+  alertLine,
   balanceFloor,
   crossedBelow,
   decidePost,
@@ -96,6 +98,21 @@ function isShort(error: unknown): boolean {
 
 function localeOf(language: string): Locale {
   return language === 'UR' ? 'ur' : 'en';
+}
+
+function lowBalancePref(
+  customer: { whatsappOptIn: boolean; notifyPref?: { push: boolean; sms: boolean; whatsapp: boolean; topics: unknown } | null },
+  hasPushToken: boolean,
+): ChannelPref {
+  const row = customer.notifyPref;
+  const overall = {
+    push: row?.push ?? true,
+    sms: row?.sms ?? true,
+    whatsapp: row?.whatsapp ?? true,
+    whatsappOptIn: customer.whatsappOptIn,
+    hasPushToken,
+  };
+  return prefFor(overall, row?.topics, 'LOW_BALANCE');
 }
 
 @Injectable()
@@ -508,46 +525,73 @@ export class WalletService {
     autoTopUp: boolean,
     now: Date,
   ): Promise<void> {
-    if (wrote && crossedBelow(previous, next, await this.settingNumber('wallet.lowBalancePaisa', LOW_BALANCE_PAISA))) {
-      await this.alertLow({ customerId, balance: next, autoTopUp, now });
+    if (wrote && next < previous) {
+      const [wallet, businessLine] = await Promise.all([
+        this.prisma.wallet.findUnique({ where: { customerId } }),
+        this.settingNumber('wallet.lowBalancePaisa', LOW_BALANCE_PAISA),
+      ]);
+      if (crossedBelow(previous, next, alertLine(wallet, businessLine))) {
+        await this.alertLow({ customerId, balance: next, topUp: autoTopUp ? { amount: wallet?.autoTopUpAmount ?? null } : null, now });
+      }
     }
     await this.syncPause(customerId, now);
   }
 
-  private async alertLow(input: { customerId: string; balance: number; autoTopUp: boolean; now: Date }): Promise<void> {
+  private async alertLow(input: { customerId: string; balance: number; topUp: { amount: number | null } | null; now: Date }): Promise<void> {
     try {
-      const customer = await this.prisma.customer.findUnique({ where: { id: input.customerId } });
+      const customer = await this.prisma.customer.findUnique({ where: { id: input.customerId }, include: { notifyPref: true } });
       if (!customer) {
         return;
       }
       const locale = localeOf(customer.language);
-      const body = this.alertBody(locale, input.balance, input.autoTopUp);
+      const body = this.alertBody(locale, input.balance, input.topUp);
       const title = t(locale, 'wallet.lowTitle');
-      let delivered = false;
       const tokens = await this.prisma.deviceToken.findMany({ where: { customerId: input.customerId } });
-      for (const device of tokens) {
-        try {
-          await this.push.send({ token: device.token, title, body });
-          delivered = true;
-        } catch (error) {
-          console.error(`Wallet push: ${error instanceof Error ? error.message : 'failed'}`);
-        }
+      const pref = lowBalancePref(customer, tokens.length > 0);
+      let channel: Channel | null = null;
+      if (pref.push && (await this.sendPush(tokens, title, body))) {
+        channel = 'PUSH';
       }
-      if (customer.whatsappOptIn) {
-        const sent = await this.sendWhatsApp(customer.phone, locale, body, input.balance, input.now);
-        delivered = delivered || sent;
+      if (pref.whatsapp && pref.whatsappOptIn && (await this.sendWhatsApp(customer.phone, locale, body, input.balance, input.now))) {
+        channel ??= 'WHATSAPP';
       }
+      // Nothing reached the customer yet: the notification job retries it, unless every channel is switched off.
+      const waiting = channel ? null : pickChannel(pref);
       await this.prisma.notification.create({
-        data: { customerId: input.customerId, title, body, status: delivered ? 'SENT' : 'QUEUED' },
+        data: {
+          customerId: input.customerId,
+          event: 'LOW_BALANCE',
+          channel: channel ?? waiting,
+          title,
+          body,
+          status: channel ? 'SENT' : waiting ? 'QUEUED' : 'FAILED',
+        },
       });
     } catch (error) {
       console.error(`Wallet alert: ${error instanceof Error ? error.message : 'failed'}`);
     }
   }
 
-  private alertBody(locale: Locale, balance: number, autoTopUp: boolean): string {
+  private async sendPush(tokens: readonly { token: string }[], title: string, body: string): Promise<boolean> {
+    let delivered = false;
+    for (const device of tokens) {
+      try {
+        await this.push.send({ token: device.token, title, body });
+        delivered = true;
+      } catch (error) {
+        console.error(`Wallet push: ${error instanceof Error ? error.message : 'failed'}`);
+      }
+    }
+    return delivered;
+  }
+
+  private alertBody(locale: Locale, balance: number, topUp: { amount: number | null } | null): string {
     const text = `${t(locale, 'wallet.lowBody')} ${formatPaisa(balance, locale)}`;
-    return autoTopUp ? `${text} ${t(locale, 'wallet.topUpReminder')}` : text;
+    if (!topUp) {
+      return text;
+    }
+    const chosen = topUp.amount ? ` ${t(locale, 'wallet.topUpChosen').replace('{amount}', formatPaisa(topUp.amount, locale))}` : '';
+    return `${text} ${t(locale, 'wallet.topUpReminder')}${chosen}`;
   }
 
   private async sendWhatsApp(phone: string, locale: Locale, body: string, balance: number, now: Date): Promise<boolean> {

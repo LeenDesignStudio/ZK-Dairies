@@ -2,7 +2,7 @@ import { PrismaClient } from '@zk/db';
 import { describe, expect, it } from 'vitest';
 import { CustomerAuthService } from '../customer-auth/customer-auth.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
-import { RewardsService } from './rewards.service.js';
+import { RewardsService, promoCredit } from './rewards.service.js';
 
 type Customer = { id: string; phone: string };
 type Promo = {
@@ -172,13 +172,19 @@ function harness(): {
             row.createdAt > args.where.createdAt.gt,
         ).length,
     },
+    zone: { count: async (args: { where: { id: { in: string[] } } }) => args.where.id.in.filter((id) => id.startsWith('zone_')).length },
+    address: {
+      count: async (args: { where: { customerId: string; zoneId: { in: string[] } } }) =>
+        args.where.customerId === 'cus_1' && args.where.zoneId.in.includes('zone_dha') ? 1 : 0,
+    },
     rewardReview: {
       findUnique: async (args: { where: { idempotencyKey?: string; id?: string } }) =>
         reviews.find((row) => row.idempotencyKey === args.where.idempotencyKey || row.id === args.where.id) ?? null,
       findMany: async () =>
         reviews
           .filter((row) => row.status === 'PENDING')
-          .sort((left, right) => left.createdAt.getTime() - right.createdAt.getTime()),
+          .sort((left, right) => left.createdAt.getTime() - right.createdAt.getTime())
+          .map((row) => ({ ...row, customer: { name: row.customerId } })),
       count: async (args: { where: { customerId: string; status: string; createdAt: { gt: Date } } }) =>
         reviews.filter(
           (row) =>
@@ -503,5 +509,36 @@ describe('rewards', () => {
     expect(await service.listReviews()).toEqual([
       expect.objectContaining({ customerId: 'cus_1', amount: 500, status: 'PENDING' }),
     ]);
+  });
+
+  it('caps a percent promo at its maximum credit', async () => {
+    const { service, topUps, entries } = harness();
+    await service.createPromo({ code: 'winter15', kind: 'PERCENT', amount: 15, maxCredit: 50_000 });
+    confirmed(topUps, 'top_big', 'wal_1', 1_000_000, 'WINTER15');
+    await service.onTopUp('top_big');
+    expect(entries[0]?.amount).toBe(50_000);
+    expect(promoCredit({ kind: 'PERCENT', amount: 15, maxCredit: 50_000 }, 100_000)).toBe(15_000);
+    expect(promoCredit({ kind: 'FIXED', amount: 80_000, maxCredit: 50_000 }, 100_000)).toBe(50_000);
+  });
+
+  it('keeps a zone promo to customers with an address in that zone', async () => {
+    const { service, topUps, entries } = harness();
+    await service.createPromo({ code: 'dha50', kind: 'FIXED', amount: 5_000, zoneIds: ['zone_dha'] });
+    await expect(service.createPromo({ code: 'nowhere', kind: 'FIXED', amount: 5_000, zoneIds: ['gone'] })).rejects.toThrow('Choose a zone from the list');
+    await expect(service.checkCode('cus_2', 'dha50', 20_000)).rejects.toThrow('This promo is not for your area');
+    await expect(service.checkCode('cus_1', 'dha50', 20_000)).resolves.toBe('DHA50');
+    confirmed(topUps, 'top_out', 'wal_2', 20_000, 'DHA50');
+    await service.onTopUp('top_out');
+    expect(entries).toHaveLength(0);
+  });
+
+  it('closes a flagged refund without posting money', async () => {
+    const { service, reviews, entries } = harness();
+    reviews.push({
+      id: 'rev_flag', customerId: 'cus_1', kind: 'REFUND', amount: 0, reason: 'A refund followed a promo', status: 'PENDING',
+      refType: 'Approval', refId: 'apr_1', idempotencyKey: 'refund-promo:apr_1', decidedBy: null, createdAt: new Date(), decidedAt: null,
+    });
+    await expect(service.decide('rev_flag', { decision: 'approve' }, 'staff_1')).resolves.toEqual({ status: 'APPROVED' });
+    expect(entries).toHaveLength(0);
   });
 });

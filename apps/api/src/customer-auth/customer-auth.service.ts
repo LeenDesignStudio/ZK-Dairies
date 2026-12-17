@@ -16,6 +16,7 @@ import {
   decideSend,
   decideVerify,
   hashOtp,
+  otpLocked,
   otpMatches,
   withinWindow,
 } from './otp.js';
@@ -47,6 +48,11 @@ export type CustomerSessionResult = {
   customer: CustomerView;
 };
 
+/** A new number that proved it owns the phone. The token is the only way to open an account. */
+export type SignUpResult = { signUpToken: string; phone: string };
+
+const SIGN_UP_TTL_SECONDS = 30 * 60;
+
 export const OTP_CODE = Symbol('OTP_CODE');
 
 @Injectable()
@@ -68,7 +74,7 @@ export class CustomerAuthService {
     this.reviewer = reviewerLogin(env.REVIEWER_CUSTOMER_PHONE, env.REVIEWER_CUSTOMER_CODE, 'REVIEWER_CUSTOMER');
   }
 
-  async requestCode(rawPhone: string, ip: string): Promise<{ sent: true }> {
+  async requestCode(rawPhone: string, ip: string, signUp = false): Promise<{ sent: true }> {
     const phone = customerPhone(rawPhone);
     if (phone === null) {
       throw new HttpException('Enter a valid phone number', 400);
@@ -79,7 +85,7 @@ export class CustomerAuthService {
       throw this.sendError(decision.reason);
     }
     const customer = await this.prisma.customer.findUnique({ where: { phone } });
-    if (!customer || customer.status !== 'ACTIVE') {
+    if (customer ? customer.status !== 'ACTIVE' : !signUp) {
       this.markProbe(`phone:${phone}`, now.getTime());
       this.markProbe(`ip:${ip}`, now.getTime());
       throw new NotFoundException('This phone is not registered');
@@ -99,12 +105,20 @@ export class CustomerAuthService {
         ip,
       },
     });
-    const locale = customer.language === 'UR' ? 'ur' : 'en';
+    const locale = customer?.language === 'UR' ? 'ur' : 'en';
     await this.sms.send({ to: phone, body: smsBody(locale, code) });
     return { sent: true };
   }
 
   async verify(rawPhone: string, code: string): Promise<CustomerSessionResult> {
+    const result = await this.verifyOrSignUp(rawPhone, code);
+    if ('signUpToken' in result) {
+      throw new NotFoundException('This phone is not registered');
+    }
+    return result;
+  }
+
+  async verifyOrSignUp(rawPhone: string, code: string): Promise<CustomerSessionResult | SignUpResult> {
     const phone = customerPhone(rawPhone);
     if (phone === null || !/^\d{6}$/.test(code)) {
       throw new UnauthorizedException('The code is not valid');
@@ -145,6 +159,31 @@ export class CustomerAuthService {
       data: { consumedAt: now },
     });
     const customer = await this.prisma.customer.findUnique({ where: { phone }, include: customerInclude });
+    if (!customer) {
+      return { signUpToken: await this.signUpToken(phone), phone };
+    }
+    if (customer.status !== 'ACTIVE') {
+      throw new NotFoundException('This phone is not registered');
+    }
+    return this.issue(customer);
+  }
+
+  /** The phone a sign-up token was issued for. */
+  async signUpPhone(token: string): Promise<string> {
+    try {
+      const { payload } = await jwtVerify(token, this.accessKey, { audience: 'signup' });
+      if (typeof payload.sub === 'string') {
+        return payload.sub;
+      }
+    } catch {
+      // Fall through to the same answer for an old, edited, or missing token.
+    }
+    throw new UnauthorizedException('Confirm your phone number again');
+  }
+
+  /** Sign in an account that was just opened with a verified phone. */
+  async open(customerId: string): Promise<CustomerSessionResult> {
+    const customer = await this.prisma.customer.findUnique({ where: { id: customerId }, include: customerInclude });
     if (!customer || customer.status !== 'ACTIVE') {
       throw new NotFoundException('This phone is not registered');
     }
@@ -247,6 +286,9 @@ export class CustomerAuthService {
     const probeAt = this.latestProbe(`phone:${phone}`);
     const dbAt = latest ? latest.createdAt.getTime() : null;
     const lastSentAt = dbAt === null && probeAt === null ? null : Math.max(dbAt ?? 0, probeAt ?? 0);
+    if (otpLocked(latest, now.getTime())) {
+      return { ok: false, reason: 'locked' } as const;
+    }
     return decideSend({
       lastSentAt,
       phoneSends: phoneSends + this.probeCount(`phone:${phone}`, now.getTime()),
@@ -297,6 +339,17 @@ export class CustomerAuthService {
     return raw;
   }
 
+  private signUpToken(phone: string): Promise<string> {
+    const issuedAt = Math.floor(this.now().getTime() / 1000);
+    return new SignJWT({})
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(phone)
+      .setAudience('signup')
+      .setIssuedAt(issuedAt)
+      .setExpirationTime(issuedAt + SIGN_UP_TTL_SECONDS)
+      .sign(this.accessKey);
+  }
+
   private signAccess(customerId: string): Promise<string> {
     const issuedAt = Math.floor(this.now().getTime() / 1000);
     return new SignJWT({})
@@ -331,7 +384,10 @@ export class CustomerAuthService {
     return createHmac('sha256', this.refreshSecret).update(`customer:${raw}`).digest('hex');
   }
 
-  private sendError(reason: 'cooldown' | 'phone' | 'ip'): HttpException {
+  private sendError(reason: 'locked' | 'cooldown' | 'phone' | 'ip'): HttpException {
+    if (reason === 'locked') {
+      return new HttpException('Too many wrong codes. Try again in 15 minutes.', 429);
+    }
     if (reason === 'cooldown') {
       return new HttpException('Wait a minute before asking for another code', 429);
     }

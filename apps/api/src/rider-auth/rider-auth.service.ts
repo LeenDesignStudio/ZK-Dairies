@@ -32,7 +32,13 @@ export type RiderSessionResult = {
   rider: RiderView;
 };
 
-export type RiderVerifyResult = RiderSessionResult | { status: 'PENDING' };
+/** The token lets this phone ask again without a new code. It opens nothing until staff approve the phone. */
+export type RiderVerifyResult = RiderSessionResult | { status: 'PENDING'; pendingToken: string };
+
+export type DeviceDetails = { model?: string; platform?: string };
+
+const PENDING_AUDIENCE = 'rider-pending';
+const PENDING_TTL_SECONDS = 24 * 60 * 60;
 
 @Injectable()
 export class RiderAuthService {
@@ -85,7 +91,7 @@ export class RiderAuthService {
     return { sent: true };
   }
 
-  async verify(rawPhone: string, code: string, deviceId: string): Promise<RiderVerifyResult> {
+  async verify(rawPhone: string, code: string, deviceId: string, details: DeviceDetails = {}): Promise<RiderVerifyResult> {
     const phone = customerPhone(rawPhone);
     if (phone === null || !/^\d{6}$/.test(code) || !validDevice(deviceId)) {
       throw new UnauthorizedException('The code is not valid');
@@ -97,8 +103,8 @@ export class RiderAuthService {
       }
       await this.prisma.riderDevice.upsert({
         where: { riderId_deviceId: { riderId: rider.id, deviceId } },
-        create: { riderId: rider.id, deviceId, approved: true },
-        update: { approved: true },
+        create: { riderId: rider.id, deviceId, approved: true, ...details },
+        update: { approved: true, revokedAt: null, ...details },
       });
       return this.issue(rider);
     }
@@ -133,16 +139,32 @@ export class RiderAuthService {
     }
     const device = await this.prisma.riderDevice.upsert({
       where: { riderId_deviceId: { riderId: rider.id, deviceId } },
-      create: { riderId: rider.id, deviceId, approved: false },
-      update: {},
+      create: { riderId: rider.id, deviceId, approved: false, lastSeenAt: now, ...details },
+      update: { lastSeenAt: now, ...details },
     });
-    if (!device.approved) {
-      return { status: 'PENDING' };
+    if (!device.approved || device.revokedAt) {
+      return { status: 'PENDING', pendingToken: await this.signPending(rider.id, deviceId) };
     }
     return this.issue(rider);
   }
 
-  async refresh(raw: string): Promise<RiderSessionResult> {
+  /** A waiting phone asks whether staff have approved it. */
+  async checkDevice(pendingToken: string): Promise<RiderVerifyResult> {
+    const { riderId, deviceId } = await this.readPending(pendingToken);
+    const device = await this.prisma.riderDevice.findUnique({
+      where: { riderId_deviceId: { riderId, deviceId } },
+      include: { rider: true },
+    });
+    if (!device || !device.rider.active) {
+      throw new UnauthorizedException('Sign in required');
+    }
+    if (!device.approved || device.revokedAt) {
+      return { status: 'PENDING', pendingToken };
+    }
+    return this.issue(device.rider);
+  }
+
+  async refresh(raw: string, deviceId?: string): Promise<RiderSessionResult> {
     const row = await this.prisma.riderSession.findUnique({ where: { tokenHash: this.hashRefresh(raw) } });
     if (!row || row.revokedAt || row.expiresAt.getTime() <= this.now().getTime()) {
       if (row?.revokedAt) {
@@ -157,6 +179,7 @@ export class RiderAuthService {
     if (!rider || !rider.active) {
       throw new UnauthorizedException('Sign in required');
     }
+    await this.seenDevice(rider.id, deviceId);
     const nextRaw = randomBytes(32).toString('base64url');
     const nextId = randomUUID();
     await this.prisma.$transaction([
@@ -179,12 +202,12 @@ export class RiderAuthService {
     };
   }
 
-  async approve(id: string): Promise<{ id: string; approved: true }> {
+  async approve(id: string, staffId?: string): Promise<{ id: string; approved: true }> {
     const device = await this.prisma.riderDevice.findUnique({ where: { id } });
     if (!device) {
       throw new NotFoundException('Device not found');
     }
-    await this.prisma.riderDevice.update({ where: { id }, data: { approved: true } });
+    await this.prisma.riderDevice.update({ where: { id }, data: { approved: true, approvedAt: this.now(), approvedById: staffId ?? null, revokedAt: null } });
     return { id, approved: true };
   }
 
@@ -205,6 +228,39 @@ export class RiderAuthService {
       }
       throw new UnauthorizedException('Sign in required');
     }
+  }
+
+  /** Note that the phone is in use. A phone staff have revoked cannot renew its session. */
+  private async seenDevice(riderId: string, deviceId: string | undefined): Promise<void> {
+    if (!deviceId) {
+      return;
+    }
+    const device = await this.prisma.riderDevice.findUnique({ where: { riderId_deviceId: { riderId, deviceId } } });
+    if (!device?.approved || device.revokedAt) {
+      throw new UnauthorizedException('Sign in required');
+    }
+    await this.prisma.riderDevice.update({ where: { id: device.id }, data: { lastSeenAt: this.now() } });
+  }
+
+  private signPending(riderId: string, deviceId: string): Promise<string> {
+    const issuedAt = Math.floor(this.now().getTime() / 1000);
+    return new SignJWT({ deviceId })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject(riderId)
+      .setAudience(PENDING_AUDIENCE)
+      .setIssuedAt(issuedAt)
+      .setExpirationTime(issuedAt + PENDING_TTL_SECONDS)
+      .sign(this.accessKey);
+  }
+
+  private async readPending(token: string): Promise<{ riderId: string; deviceId: string }> {
+    const verified = await jwtVerify(token, this.accessKey, { audience: PENDING_AUDIENCE }).catch(() => null);
+    const riderId = verified?.payload.sub;
+    const deviceId = verified?.payload.deviceId;
+    if (typeof riderId !== 'string' || typeof deviceId !== 'string') {
+      throw new UnauthorizedException('Sign in required');
+    }
+    return { riderId, deviceId };
   }
 
   private async issue(rider: RiderView): Promise<RiderSessionResult> {

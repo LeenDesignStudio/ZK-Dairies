@@ -24,11 +24,10 @@ export class PaymentsJob implements OnModuleInit, OnModuleDestroy {
       console.info('Payment reminders: inline');
       return;
     }
-    const hour = await this.hour();
     const connection: ConnectionOptions = { url: redisUrl, maxRetriesPerRequest: null };
     this.queue = new Queue(QUEUE, { connection });
     this.queue.on('error', (error: Error) => console.error(`Payment reminders: ${error.message}`));
-    await this.queue.upsertJobScheduler('daily', { pattern: `0 ${hour} * * *`, tz: 'Asia/Karachi' }, { name: 'run' });
+    await this.reschedule();
     this.worker = new Worker(
       QUEUE,
       async () => {
@@ -38,6 +37,11 @@ export class PaymentsJob implements OnModuleInit, OnModuleDestroy {
     );
     this.worker.on('error', (error: Error) => console.error(`Payment reminders worker: ${error.message}`));
     console.info('Payment reminders: bullmq');
+  }
+
+  /** Called at start and after the reminder hour is changed in settings. */
+  async reschedule(): Promise<void> {
+    await this.queue?.upsertJobScheduler('daily', { pattern: `0 ${await this.hour()} * * *`, tz: 'Asia/Karachi' }, { name: 'run' });
   }
 
   async onModuleDestroy(): Promise<void> {

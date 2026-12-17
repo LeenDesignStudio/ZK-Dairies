@@ -18,3 +18,27 @@ export function refundReview(promoInTheLastWeek: boolean): string | null {
 export function promoBlocked(sharedDeviceAlreadyRedeemed: boolean): boolean {
   return sharedDeviceAlreadyRedeemed;
 }
+
+const BROWSERS: readonly [RegExp, string][] = [
+  [/Edg\//, 'Edge'],
+  [/OPR\//, 'Opera'],
+  [/Firefox\//, 'Firefox'],
+  [/Chrome\//, 'Chrome'],
+  [/Safari\//, 'Safari'],
+];
+const SYSTEMS: readonly [RegExp, string][] = [
+  [/iPhone|iPad/, 'iOS'],
+  [/Android/, 'Android'],
+  [/Windows/, 'Windows'],
+  [/Mac OS X/, 'macOS'],
+  [/Linux/, 'Linux'],
+];
+
+/** "Chrome · Windows" from a browser's own description. */
+export function deviceName(userAgent: string | null): string | null {
+  if (!userAgent) {
+    return null;
+  }
+  const names = [BROWSERS, SYSTEMS].flatMap((list) => list.find(([pattern]) => pattern.test(userAgent))?.[1] ?? []);
+  return names.length === 0 ? null : names.join(' · ');
+}

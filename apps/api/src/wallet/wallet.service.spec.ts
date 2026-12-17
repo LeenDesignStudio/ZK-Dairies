@@ -596,4 +596,37 @@ describe('wallet service', () => {
     expect(sent).toHaveLength(0);
     expect(data.notifications[0]?.status).toBe('SENT');
   });
+
+  it('uses the line and amount the customer chose once auto top-up is on', async () => {
+    const { service, data, push } = harness();
+    Object.assign(data.wallet, { balance: 100_000, autoTopUp: true, autoTopUpBelow: 80_000, autoTopUpAmount: 300_000 });
+    await service.debit({ customerId: 'cus_1', amount: 10_000, idempotencyKey: 'above' });
+    expect(push.sent).toHaveLength(0);
+    await service.debit({ customerId: 'cus_1', amount: 15_000, idempotencyKey: 'below' });
+    expect(push.sent[0]?.body).toContain('3,000');
+    expect(data.notifications[0]).toMatchObject({ event: 'LOW_BALANCE', channel: 'PUSH', status: 'SENT' });
+
+    const off = harness();
+    Object.assign(off.data.wallet, { balance: 100_000, autoTopUp: false, autoTopUpBelow: 80_000 });
+    await off.service.debit({ customerId: 'cus_1', amount: 30_000, idempotencyKey: 'off' });
+    expect(off.push.sent).toHaveLength(0);
+  });
+
+  it('keeps to the low-balance switches the customer set', async () => {
+    const { service, data, push, sent } = harness();
+    data.wallet.balance = 25_000;
+    Object.assign(data.customer, { notifyPref: { push: true, sms: true, whatsapp: true, topics: { LOW_BALANCE: { push: false, sms: false, whatsapp: true } } } });
+    await service.debit({ customerId: 'cus_1', amount: 10_000, idempotencyKey: 'wa' });
+    expect(push.sent).toHaveLength(0);
+    expect(sent).toHaveLength(1);
+    expect(data.notifications[0]).toMatchObject({ event: 'LOW_BALANCE', channel: 'WHATSAPP', status: 'SENT' });
+
+    const muted = harness();
+    muted.data.wallet.balance = 25_000;
+    Object.assign(muted.data.customer, { notifyPref: { push: true, sms: true, whatsapp: true, topics: { LOW_BALANCE: { push: false, sms: false, whatsapp: false } } } });
+    await muted.service.debit({ customerId: 'cus_1', amount: 10_000, idempotencyKey: 'muted' });
+    expect(muted.push.sent).toHaveLength(0);
+    expect(muted.sent).toHaveLength(0);
+    expect(muted.data.notifications[0]).toMatchObject({ event: 'LOW_BALANCE', channel: null, status: 'FAILED' });
+  });
 });

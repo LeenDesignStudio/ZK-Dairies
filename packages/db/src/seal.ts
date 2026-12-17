@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac } from 'node:crypto';
 
 const PREFIX = 'zk1.';
-const SENSITIVE = new Set(['phone', 'addressText', 'text', 'reference', 'gatewayRef']);
+const SENSITIVE = new Set(['phone', 'addressText', 'text', 'reference', 'gatewayRef', 'contactEmail']);
 
 export function isSealed(value: string): boolean {
   return value.startsWith(PREFIX);

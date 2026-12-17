@@ -7,9 +7,12 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | Method | Path | Access |
 | --- | --- | --- |
 | GET | /audit | Staff sign-in, audit.read |
+| GET | /audit/export | Staff sign-in, audit.read |
+| POST | /auth/backup-codes | Staff sign-in, dashboard.read |
 | GET | /auth/customer | Open gate |
 | POST | /auth/customer/deletion | Open gate |
 | POST | /auth/customer/export | Open gate |
+| POST | /auth/lead | Open gate |
 | POST | /auth/login | Open gate |
 | POST | /auth/logout | Open gate |
 | GET | /auth/me | Staff sign-in, dashboard.read |
@@ -17,10 +20,14 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | POST | /auth/otp | Open gate |
 | POST | /auth/otp/refresh | Open gate |
 | POST | /auth/otp/verify | Open gate |
+| POST | /auth/password/forgot | Open gate |
+| POST | /auth/password/reset | Open gate |
 | POST | /auth/refresh | Open gate |
+| POST | /auth/rider/device | Open gate |
 | POST | /auth/rider/otp | Open gate |
 | POST | /auth/rider/otp/verify | Open gate |
 | POST | /auth/rider/refresh | Open gate |
+| GET | /auth/security | Staff sign-in, dashboard.read |
 | POST | /auth/totp/confirm | Staff sign-in, dashboard.read |
 | POST | /auth/totp/disable | Staff sign-in, dashboard.read |
 | POST | /auth/totp/setup | Staff sign-in, dashboard.read |
@@ -28,16 +35,31 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | POST | /billing/adjustments | Staff sign-in, billing.write |
 | POST | /billing/adjustments/:id/approve | Staff sign-in, billing.write |
 | POST | /billing/credit-notes | Staff sign-in, billing.write |
+| GET | /billing/invoices | Staff sign-in, billing.read |
+| GET | /billing/invoices/:id | Staff sign-in, billing.read |
 | GET | /billing/invoices/:id/pdf | Staff sign-in, billing.read |
+| POST | /billing/invoices/:id/send | Staff sign-in, billing.write |
 | POST | /billing/mode | Staff sign-in, billing.write |
+| GET | /billing/payers | Staff sign-in, billing.read |
 | POST | /billing/payments | Staff sign-in, billing.write |
+| POST | /billing/payments/:id/approve | Staff sign-in, billing.write |
+| GET | /billing/payments/:id/proof | Staff sign-in, billing.read |
+| POST | /billing/payments/:id/reject | Staff sign-in, billing.write |
+| GET | /billing/preview | Staff sign-in, billing.read |
 | POST | /billing/reminders | Staff sign-in, billing.write |
 | POST | /billing/run | Staff sign-in, billing.write |
 | POST | /catalog/check | Open gate |
+| GET | /catalog/contact | Open gate |
 | GET | /catalog/products | Open gate |
 | GET | /customers | Staff sign-in, support.read |
+| POST | /customers | Staff sign-in, support.write |
 | GET | /customers/export | Staff sign-in, support.read |
 | POST | /customers/import | Staff sign-in, users.write |
+| GET | /customers/leads | Staff sign-in, support.read |
+| GET | /customers/leads/export | Staff sign-in, support.read |
+| PATCH | /customers/leads/:id | Staff sign-in, support.write |
+| POST | /customers/leads/:id/convert | Staff sign-in, support.write |
+| GET | /customers/options | Staff sign-in, support.read |
 | GET | /customers/:id | Staff sign-in, support.read |
 | GET | /deliveries | Staff sign-in, deliveries.read |
 | POST | /deliveries/generate | Staff sign-in, deliveries.write |
@@ -48,8 +70,13 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | GET | /dispatch/manifests/:id/pdf | Staff sign-in, deliveries.read |
 | POST | /dispatch/routes | Staff sign-in, deliveries.write |
 | POST | /dispatch/stops/:id | Staff sign-in, deliveries.write |
+| GET | /files/:token | Open gate |
 | GET | /handover/export | Staff sign-in, users.write |
 | GET | /health | Open gate |
+| GET | /holidays | Staff sign-in, deliveries.read |
+| POST | /holidays | Staff sign-in, deliveries.write |
+| DELETE | /holidays/:id | Staff sign-in, deliveries.write |
+| PUT | /holidays/:id | Staff sign-in, deliveries.write |
 | GET | /inventory | Staff sign-in, inventory.read |
 | POST | /inventory/batches | Staff sign-in, inventory.write |
 | POST | /inventory/movements | Staff sign-in, inventory.write |
@@ -61,6 +88,7 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | PATCH | /me | Open gate |
 | GET | /me/addresses | Open gate |
 | POST | /me/addresses | Open gate |
+| DELETE | /me/addresses/:id | Open gate |
 | PATCH | /me/addresses/:id | Open gate |
 | GET | /me/deliveries | Open gate |
 | GET | /me/deliveries/:id | Open gate |
@@ -69,63 +97,110 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | GET | /me/family | Open gate |
 | POST | /me/family | Open gate |
 | DELETE | /me/family/:id | Open gate |
+| PATCH | /me/family/:id | Open gate |
 | GET | /me/invoices | Open gate |
+| POST | /me/lead | Open gate |
+| POST | /me/links | Open gate |
 | GET | /me/map-tiles/:z/:x/:y | Open gate |
+| GET | /me/notifications | Open gate |
+| POST | /me/notifications/read | Open gate |
+| GET | /me/notify | Open gate |
 | PATCH | /me/notify | Open gate |
 | GET | /me/orders | Open gate |
 | POST | /me/orders | Open gate |
+| POST | /me/orders/:id/cancel | Open gate |
+| POST | /me/photo | Open gate |
 | POST | /me/pin | Open gate |
+| GET | /me/profile | Open gate |
+| POST | /me/promo | Open gate |
+| GET | /me/referral | Open gate |
+| GET | /me/statements | Open gate |
 | GET | /me/subscriptions | Open gate |
 | POST | /me/subscriptions | Open gate |
 | PATCH | /me/subscriptions/:id | Open gate |
+| POST | /me/subscriptions/:id/cancel | Open gate |
 | POST | /me/subscriptions/:id/pause | Open gate |
 | POST | /me/subscriptions/:id/resume | Open gate |
 | POST | /me/subscriptions/:id/skip | Open gate |
-| POST | /me/subscriptions/:id/vacation | Open gate |
 | GET | /me/support | Open gate |
 | POST | /me/support | Open gate |
+| GET | /me/support/:id | Open gate |
+| POST | /me/support/:id | Open gate |
+| POST | /me/vacation | Open gate |
+| GET | /me/wallet | Open gate |
 | PATCH | /me/wallet | Open gate |
 | GET | /me/wallet/statement | Open gate |
 | POST | /me/wallet/topups | Open gate |
 | POST | /me/wallet/topups/bank | Open gate |
+| GET | /me/wallet/topups/:id | Open gate |
+| GET | /me/wallet/transactions | Open gate |
 | GET | /message-templates | Staff sign-in, support.read |
 | POST | /message-templates | Staff sign-in, support.write |
 | PATCH | /message-templates/:id | Staff sign-in, support.write |
 | GET | /notify/campaigns | Staff sign-in, support.read |
 | POST | /notify/campaigns | Staff sign-in, support.write |
+| PATCH | /notify/campaigns/:id | Staff sign-in, support.write |
 | POST | /notify/events | Staff sign-in, support.write |
+| GET | /notify/reach | Staff sign-in, support.read |
 | POST | /notify/run | Staff sign-in, support.write |
+| GET | /notify/templates | Staff sign-in, support.read |
+| GET | /ops/analytics | Staff sign-in, dashboard.read |
 | POST | /ops/approvals/:id | Staff sign-in, billing.write |
+| GET | /ops/customers/:id | Staff sign-in, support.read |
+| PATCH | /ops/customers/:id | Staff sign-in, support.write |
+| POST | /ops/customers/:id/pause | Staff sign-in, support.write |
+| POST | /ops/customers/:id/resume | Staff sign-in, support.write |
+| GET | /ops/devices | Staff sign-in, deliveries.read |
+| POST | /ops/devices/:id | Staff sign-in, deliveries.write |
 | GET | /ops/live | Staff sign-in, deliveries.read |
 | GET | /ops/map | Staff sign-in, deliveries.read |
 | GET | /ops/map-tiles/:z/:x/:y | Staff sign-in, deliveries.read |
-| POST | /ops/payouts | Staff sign-in, deliveries.write |
-| POST | /ops/payouts/:id/paid | Staff sign-in, billing.write |
+| GET | /ops/payouts | Staff sign-in, billing.read |
+| POST | /ops/payouts/extras | Staff sign-in, billing.write |
+| POST | /ops/payouts/paid | Staff sign-in, billing.write |
 | GET | /ops/products | Staff sign-in, inventory.read |
 | POST | /ops/products | Staff sign-in, inventory.write |
 | PATCH | /ops/products/:id | Staff sign-in, inventory.write |
+| POST | /ops/products/:id/prices | Staff sign-in, inventory.write |
+| DELETE | /ops/products/:id/prices/:priceId | Staff sign-in, inventory.write |
 | POST | /ops/products/:id/stock | Staff sign-in, inventory.write |
+| GET | /ops/reconciliation | Staff sign-in, billing.read |
 | GET | /ops/reports | Staff sign-in, deliveries.read |
 | GET | /ops/riders | Staff sign-in, deliveries.read |
 | POST | /ops/riders | Staff sign-in, deliveries.write |
 | GET | /ops/riders/:id | Staff sign-in, deliveries.read |
-| POST | /ops/riders/:id/rate | Staff sign-in, deliveries.write |
+| PATCH | /ops/riders/:id | Staff sign-in, deliveries.write |
+| POST | /ops/riders/:id/delay | Staff sign-in, deliveries.write |
 | GET | /ops/segments | Staff sign-in, support.read |
 | POST | /ops/segments | Staff sign-in, support.write |
+| GET | /ops/segments/count | Staff sign-in, support.read |
+| DELETE | /ops/segments/:id | Staff sign-in, support.write |
+| PATCH | /ops/segments/:id | Staff sign-in, support.write |
 | POST | /ops/settlements | Staff sign-in, billing.write |
+| GET | /ops/slots | Staff sign-in, deliveries.read |
+| PUT | /ops/slots | Staff sign-in, deliveries.write |
+| POST | /ops/topups/:id/check | Staff sign-in, billing.write |
+| GET | /ops/wallet-console | Staff sign-in, billing.read |
 | GET | /ops/wallets | Staff sign-in, billing.read |
 | GET | /ops/wallets/:id | Staff sign-in, billing.read |
 | POST | /ops/wallets/:id/adjustments | Staff sign-in, billing.write |
+| GET | /ops/wallets/:id/ledger | Staff sign-in, billing.read |
 | POST | /ops/wallets/:id/refunds | Staff sign-in, billing.write |
+| GET | /ops/wallets/:id/statement | Staff sign-in, billing.read |
 | GET | /ops/zones | Staff sign-in, deliveries.read |
 | POST | /ops/zones | Staff sign-in, deliveries.write |
+| GET | /ops/zones/inside | Staff sign-in, deliveries.read |
+| DELETE | /ops/zones/:id | Staff sign-in, deliveries.write |
 | PATCH | /ops/zones/:id | Staff sign-in, deliveries.write |
+| GET | /privacy/flags | Staff sign-in, users.read |
 | GET | /privacy/requests | Staff sign-in, users.read |
 | POST | /privacy/requests/:id | Staff sign-in, users.write |
+| GET | /privacy/requests/:id/export | Staff sign-in, users.write |
 | GET | /privacy/sessions | Staff sign-in, users.read |
 | POST | /privacy/sessions/:id/revoke | Staff sign-in, users.write |
 | GET | /promos | Staff sign-in, billing.read |
 | POST | /promos | Staff sign-in, billing.write |
+| GET | /promos/zones | Staff sign-in, billing.read |
 | PATCH | /promos/:id | Staff sign-in, billing.write |
 | GET | /reconciliation | Staff sign-in, billing.read |
 | POST | /reconciliation/close | Staff sign-in, billing.write |
@@ -133,18 +208,22 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | GET | /reports/today | Staff sign-in, dashboard.read |
 | GET | /reports/:name | Staff sign-in, dashboard.read |
 | GET | /reports/:name/export | Staff sign-in, dashboard.read |
+| GET | /rewards/referrals | Staff sign-in, billing.read |
 | GET | /rewards/reviews | Staff sign-in, billing.read |
 | POST | /rewards/reviews/:id | Staff sign-in, billing.write |
 | GET | /rewards/settings | Staff sign-in, billing.read |
 | PATCH | /rewards/settings | Staff sign-in, billing.write |
+| GET | /rewards/summary | Staff sign-in, billing.read |
 | POST | /riders/devices/:id/approve | Staff sign-in, deliveries.write |
 | GET | /roles | Staff sign-in, roles.read |
 | PUT | /roles/:code/permissions | Staff sign-in, roles.write |
 | GET | /run | Open gate |
+| GET | /run/cash | Open gate |
 | POST | /run/cash | Open gate |
 | POST | /run/handover | Open gate |
 | POST | /run/load | Open gate |
 | POST | /run/location | Open gate |
+| GET | /run/profile | Open gate |
 | POST | /run/report | Open gate |
 | GET | /run/route | Open gate |
 | POST | /run/shift | Open gate |
@@ -153,19 +232,31 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | POST | /run/stops/:id/code | Open gate |
 | POST | /run/stops/:id/deliver | Open gate |
 | POST | /run/stops/:id/fail | Open gate |
+| POST | /run/stops/:id/later | Open gate |
+| GET | /run/stops/:id/map | Open gate |
 | POST | /run/stops/:id/retry | Open gate |
 | POST | /run/topup | Open gate |
+| GET | /settings/business | Staff sign-in, users.read |
+| PUT | /settings/business | Staff sign-in, users.write |
 | GET | /support | Staff sign-in, support.read |
 | GET | /support/conversations/:id | Staff sign-in, support.read |
 | POST | /support/conversations/:id/reply | Staff sign-in, support.write |
+| POST | /support/conversations/:id/resolve | Staff sign-in, support.write |
 | POST | /support/conversations/:id/return | Staff sign-in, support.write |
+| GET | /support/customers/:id/deliveries | Staff sign-in, support.read |
+| POST | /support/deliveries/:id/credit | Staff sign-in, support.write |
+| POST | /support/deliveries/:id/reschedule | Staff sign-in, support.write |
+| GET | /support/tickets | Staff sign-in, support.read |
 | POST | /support/tickets | Staff sign-in, support.write |
 | GET | /support/tickets/:id | Staff sign-in, support.read |
 | PATCH | /support/tickets/:id | Staff sign-in, support.write |
 | POST | /support/tickets/:id/notes | Staff sign-in, support.write |
+| POST | /support/tickets/:id/replies | Staff sign-in, support.write |
 | GET | /users | Staff sign-in, users.read |
 | POST | /users | Staff sign-in, users.write |
+| POST | /users/invite | Staff sign-in, users.write |
 | PATCH | /users/:id | Staff sign-in, users.write |
+| POST | /users/:id/invite | Staff sign-in, users.write |
 | POST | /wallet/referral | Open gate |
 | POST | /wallet/referral/claim | Open gate |
 | POST | /wallet/topups | Open gate |

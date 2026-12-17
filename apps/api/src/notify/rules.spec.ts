@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inQuietHours, parseSendAt, pickChannel, referralWhere, segmentWhere, templateName, winBackWhere } from './rules.js';
+import { inQuietHours, parseSendAt, pickChannel, prefFor, referralWhere, segmentWhere, templateName, winBackWhere } from './rules.js';
 
 describe('notification rules', () => {
   it('holds sends from 21:00 until 08:00 Karachi and allows the end of the window', () => {
@@ -27,5 +27,13 @@ describe('notification rules', () => {
     expect(segmentWhere({})).toEqual({ id: { in: [] } });
     expect(winBackWhere()).toEqual({ OR: [{ status: 'INACTIVE' }, { subscriptions: { some: { status: 'PAUSED' } } }] });
     expect(referralWhere()).toEqual({ status: 'ACTIVE', subscriptions: { some: { status: 'ACTIVE' } } });
+  });
+
+  it('turns one topic off without touching the others', () => {
+    const on = { push: false, sms: true, whatsapp: true, whatsappOptIn: true, hasPushToken: false };
+    const topics = { OFFERS: { push: true, sms: false, whatsapp: false } };
+    expect(pickChannel(prefFor(on, topics, 'CAMPAIGN'))).toBeNull();
+    expect(pickChannel(prefFor(on, topics, 'DELIVERY'))).toBe('SMS');
+    expect(pickChannel(prefFor(on, 'broken', 'CAMPAIGN'))).toBe('SMS');
   });
 });

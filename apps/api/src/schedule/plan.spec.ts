@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { planSchedule, type ExistingDelivery, type PlanSubscription } from './plan.js';
 
+type Holidays = Parameters<typeof planSchedule>[0]['holidays'];
+
 const active: PlanSubscription = {
   id: 'sub_01',
   slot: 'MORNING',
@@ -56,7 +58,7 @@ describe('delivery schedule', () => {
   it('skips a holiday for every subscription and keeps the rider already assigned', () => {
     const planned = planSchedule({
       today: '2026-12-05',
-      holidays: ['2026-12-07'],
+      holidays: [{ date: '2026-12-07', zoneIds: [], slots: ['MORNING', 'EVENING'] }] satisfies Holidays,
       subscriptions: [active],
       existing: [scheduled('2026-12-07')],
     });
@@ -69,7 +71,7 @@ describe('delivery schedule', () => {
   it('does not overwrite a delivery that is already out', () => {
     const planned = planSchedule({
       today: '2026-12-05',
-      holidays: ['2026-12-05'],
+      holidays: [{ date: '2026-12-05', zoneIds: [], slots: ['MORNING', 'EVENING'] }] satisfies Holidays,
       subscriptions: [active],
       existing: [scheduled('2026-12-05', 'OUT')],
     });
@@ -106,7 +108,7 @@ describe('delivery schedule', () => {
   it('is idempotent when the same window is planned again', () => {
     const input = {
       today: '2026-12-05',
-      holidays: ['2026-12-07'],
+      holidays: [{ date: '2026-12-07', zoneIds: [], slots: ['MORNING', 'EVENING'] }] satisfies Holidays,
       subscriptions: [{ ...active, pauses: [{ fromDate: '2026-12-06', toDate: '2026-12-06' }] }],
       existing: [scheduled('2026-12-05', 'OUT'), scheduled('2026-12-08')],
     };
@@ -116,5 +118,41 @@ describe('delivery schedule', () => {
       ...first.map((row, index) => ({ ...row, id: `next_${index}` })),
     ];
     expect(planSchedule({ ...input, existing })).toEqual(first);
+  });
+
+  it('closes only the zones and slots a holiday names', () => {
+    const run = (holiday: { zoneIds: string[]; slots: ('MORNING' | 'EVENING')[] }) =>
+      planSchedule({ today: '2026-12-05', holidays: [{ date: '2026-12-07', ...holiday }], subscriptions: [active], existing: [] }).find(
+        (row) => row.date === '2026-12-07',
+      )?.status;
+    expect(run({ zoneIds: ['zone_dha'], slots: ['MORNING'] })).toBe('SKIPPED');
+    expect(run({ zoneIds: ['zone_gulberg'], slots: ['MORNING'] })).toBe('SCHEDULED');
+    expect(run({ zoneIds: [], slots: ['EVENING'] })).toBe('SCHEDULED');
+  });
+
+  it('plans only the chosen weekdays and uses a one-day quantity on its own date', () => {
+    const planned = planSchedule({
+      today: '2026-12-07',
+      holidays: [],
+      subscriptions: [{ ...active, days: [1, 3], dayQty: new Map([['2026-12-09', 3]]) }],
+      existing: [],
+    });
+    expect(planned.map((row) => [row.date, row.qty])).toEqual([
+      ['2026-12-07', 1],
+      ['2026-12-09', 3],
+    ]);
+  });
+
+  it('keeps a day past the cut-off at its old quantity and slot after the plan changes', () => {
+    const planned = planSchedule({
+      today: '2026-12-05',
+      frozenBefore: '2026-12-07',
+      holidays: [],
+      subscriptions: [{ ...active, slot: 'EVENING', qtyPerDay: 3 }],
+      existing: [scheduled('2026-12-06'), scheduled('2026-12-07')],
+    });
+    const on = (date: string) => planned.filter((row) => row.date === date && row.status === 'SCHEDULED').map((row) => [row.slot, row.qty]);
+    expect(on('2026-12-06')).toEqual([['MORNING', 1]]);
+    expect(on('2026-12-07')).toEqual([['EVENING', 3]]);
   });
 });

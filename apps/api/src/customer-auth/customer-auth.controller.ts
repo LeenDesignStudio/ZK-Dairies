@@ -6,6 +6,8 @@ import { CustomerAuthService, type CustomerView } from './customer-auth.service.
 
 const phoneSchema = z.object({
   phone: z.string().trim().min(8).max(20),
+  /** The app sends this so a new number can open an account after the code is checked. */
+  signUp: z.boolean().optional(),
 });
 
 const verifySchema = phoneSchema.extend({
@@ -26,14 +28,14 @@ export class CustomerAuthController {
   @Post('otp')
   requestCode(@Body() body: unknown, @Req() req: RequestIp): Promise<{ sent: true }> {
     const input = parseBody(phoneSchema, body);
-    return this.auth.requestCode(input.phone, clientIp(req));
+    return this.auth.requestCode(input.phone, clientIp(req), input.signUp);
   }
 
   @Public()
   @Post('otp/verify')
   verify(@Body() body: unknown) {
     const input = parseBody(verifySchema, body);
-    return this.auth.verify(input.phone, input.code);
+    return input.signUp ? this.auth.verifyOrSignUp(input.phone, input.code) : this.auth.verify(input.phone, input.code);
   }
 
   @Public()

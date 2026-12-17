@@ -1,7 +1,7 @@
 import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { etaFromMatrix, orderFromDirections, pointFromGeocode, readJson, sessionFromBody } from './google-maps.js';
-import type { MapsProvider, PushProvider, SmsProvider, StorageProvider } from './types.js';
+import type { EmailProvider, MapsProvider, PushProvider, SmsProvider, StorageProvider } from './types.js';
 export { MetaWhatsAppProvider } from './meta-whatsapp.js';
 
 const SIGNED_URL_SECONDS = 900;
@@ -37,6 +37,13 @@ function notConfigured(): never {
 }
 
 export class GatewaySmsProvider implements SmsProvider {
+  readonly name = 'gateway';
+  async send(): Promise<{ id: string }> {
+    notConfigured();
+  }
+}
+
+export class GatewayEmailProvider implements EmailProvider {
   readonly name = 'gateway';
   async send(): Promise<{ id: string }> {
     notConfigured();

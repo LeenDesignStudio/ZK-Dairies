@@ -30,12 +30,11 @@ export class RegistrationService {
       now,
       flowId: loadEnv().WHATSAPP_REGISTER_FLOW_ID,
       send: (input) => this.outbound.send(input, now),
+      proof: (message) =>
+        attachInboundProof(message, this.storage, {
+          find: (providerMessageId) => this.prisma.message.findUnique({ where: { providerMessageId }, select: { id: true, mediaKey: true } }),
+          save: (id, mediaKey) => this.prisma.message.update({ where: { id }, data: { mediaKey } }).then(() => undefined),
+        }),
     });
-    for (const message of fresh) {
-      await attachInboundProof(message, this.storage, {
-        find: (providerMessageId) => this.prisma.message.findUnique({ where: { providerMessageId }, select: { id: true, mediaKey: true } }),
-        save: (id, mediaKey) => this.prisma.message.update({ where: { id }, data: { mediaKey } }).then(() => undefined),
-      });
-    }
   }
 }

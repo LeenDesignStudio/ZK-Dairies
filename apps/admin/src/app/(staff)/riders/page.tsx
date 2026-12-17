@@ -1,181 +1,142 @@
 'use client';
 
-import { formatPaisa } from '@zk/shared';
-import { Stack } from '@zk/ui';
-import { useEffect, useState } from 'react';
-import { PageHeader, Panel } from '@/components/screen';
-import { Button } from '@/components/ui/button';
-import { useLocale } from '@/lib/locale';
-import { messageFrom, useSession } from '@/lib/session';
+import Link from 'next/link';
+import { useState } from 'react';
+import { DispatchHeader } from '@/components/fleet-header';
+import { Badge, DataTable, Labeled, Notice, Segmented, TextField, Toggle, buttons, type BadgeTone } from '@/components/kit';
+import { Person } from '@/components/dialog';
+import { Panel } from '@/components/screen';
+import { rupeesToPaisa } from '@/lib/money';
+import { initialsOf, useAct, useCan, useLoad, useWords } from '@/lib/page';
 
-const box = 'h-10 w-full rounded-xl border border-[#E2E9E5] bg-white px-3 text-sm';
-
-type Rider = { id: string; name: string; phone: string; active: boolean; zones: string[] };
-type Detail = {
+type Slot = 'MORNING' | 'EVENING';
+type Rider = {
   id: string;
   name: string;
   phone: string;
-  devices: { id: string; deviceId: string; approved: boolean }[];
-  shifts: { id: string; startedAt: string; endedAt: string | null }[];
-  routes: { id: string; slot: string; stops: number }[];
-  payout: { expected: number; collected: number; handed: number; variance: number; closed: boolean } | null;
-  reports: { id: string; kind: string; body: string; at: string }[];
-  payoutRatePaisa?: number;
+  active: boolean;
+  zones: string[];
+  zoneIds: string[];
+  slots: Slot[];
+  ratePaisa: number;
+  today: { stops: number; slot: Slot | 'BOTH' | null };
+  state: 'ON_RUN' | 'OFF_DUTY' | 'INACTIVE';
 };
-type Report = { id: string; rider: string; kind: string; body: string; at: string };
+type Zone = { id: string; name: string; active: boolean };
+
+const TONES: Record<Rider['state'], BadgeTone> = { ON_RUN: 'success', OFF_DUTY: 'neutral', INACTIVE: 'danger' };
 
 export default function RidersPage() {
-  const { call, session } = useSession();
-  const { locale, t } = useLocale();
-  const money = (paisa: number) => formatPaisa(paisa, locale === 'ur' ? 'ur' : 'en');
-  const canWrite = session?.user.permissions.includes('deliveries.write') ?? false;
-  const canPay = session?.user.permissions.includes('billing.write') ?? false;
-  const [rate, setRate] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [statementId, setStatementId] = useState('');
-  const [riders, setRiders] = useState<Rider[]>([]);
-  const [detail, setDetail] = useState<Detail | null>(null);
-  const [reports, setReports] = useState<Report[]>([]);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [error, setError] = useState('');
+  const { w } = useWords();
+  const canWrite = useCan('deliveries.write');
+  const { data, error, reload } = useLoad<Rider[]>('/ops/riders');
+  const zones = useLoad<Zone[]>('/ops/zones');
+  const [editing, setEditing] = useState<Rider | null>(null);
+  const [round, setRound] = useState(0);
+  const [note, setNote] = useState('');
+  const start = (rider: Rider | null) => {
+    setEditing(rider);
+    setRound((value) => value + 1);
+  };
+  return (
+    <div className="space-y-5">
+      <DispatchHeader active="/riders">
+        <Link href="/riders/devices" className={buttons.secondary}>{w('ops.fleet.tab.devices')}</Link>
+        {canWrite ? <button type="button" className={buttons.primary} onClick={() => start(null)}>{w('ops.fleet.add')}</button> : null}
+      </DispatchHeader>
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+      {note ? <Notice tone="success">{note}</Notice> : null}
+      <div className={`grid items-start gap-4 ${canWrite ? 'xl:grid-cols-[minmax(0,1fr)_360px]' : ''}`}>
+        <Panel title={w('ops.fleet.title')}>
+          <DataTable
+            rows={data ?? []}
+            rowKey={(row) => row.id}
+            empty={w('ops.none')}
+            selectedKey={editing?.id}
+            onSelect={canWrite ? start : undefined}
+            columns={[
+              { key: 'rider', label: w('ops.fleet.rider'), cell: (row) => <Person name={row.name} initials={initialsOf(row.name)} /> },
+              { key: 'phone', label: w('ops.fleet.phone'), cell: (row) => <span dir="ltr" className="whitespace-nowrap">{row.phone}</span> },
+              { key: 'zones', label: w('ops.fleet.zones'), cell: (row) => row.zones.join(', ') || '—' },
+              { key: 'today', label: w('ops.fleet.today'), cell: (row) => (row.today.stops > 0 && row.today.slot ? w('ops.fleet.stops', { count: row.today.stops, slot: w(`ops.fleet.slot.${row.today.slot}`) }) : '—') },
+              { key: 'status', label: w('ops.status'), cell: (row) => <Badge tone={TONES[row.state]}>{w(`ops.fleet.${row.state}`)}</Badge> },
+            ]}
+          />
+        </Panel>
+        {canWrite ? (
+          <RiderForm
+            key={round}
+            rider={editing}
+            zones={(zones.data ?? []).filter((zone) => zone.active || editing?.zoneIds.includes(zone.id))}
+            onSaved={() => {
+              start(null);
+              setNote(w('ops.saved'));
+              void reload();
+            }}
+          />
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
-  async function load(): Promise<void> {
-    const [riderRes, reportRes] = await Promise.all([call('/ops/riders'), call('/ops/reports')]);
-    const riderBody: unknown = await riderRes.json().catch(() => null);
-    const reportBody: unknown = await reportRes.json().catch(() => null);
-    if (!riderRes.ok || !Array.isArray(riderBody)) {
-      setError(messageFrom(locale, riderBody));
+type SlotChoice = Slot | 'BOTH';
+
+function RiderForm({ rider, zones, onSaved }: { rider: Rider | null; zones: Zone[]; onSaved: () => void }) {
+  const { w } = useWords();
+  const { busy, error, setError, act } = useAct();
+  const [name, setName] = useState(rider?.name ?? '');
+  const [phone, setPhone] = useState(rider?.phone ?? '');
+  const [covered, setCovered] = useState<string[]>(rider?.zoneIds ?? []);
+  const [slot, setSlot] = useState<SlotChoice>(rider ? (rider.slots.length > 1 ? 'BOTH' : (rider.slots[0] ?? 'MORNING')) : 'MORNING');
+  const [rate, setRate] = useState(rider ? String(rider.ratePaisa / 100) : '');
+  const [active, setActive] = useState(rider?.active ?? true);
+
+  const save = async () => {
+    const base = { name: name.trim(), phone: phone.trim(), zoneIds: covered, slots: slot === 'BOTH' ? ['MORNING', 'EVENING'] : [slot] };
+    const ratePaisa = rupeesToPaisa(rate || '0');
+    if (ratePaisa === null || ratePaisa < 0) {
+      setError(w('ops.wallet.badAmount'));
       return;
     }
-    setError('');
-    setRiders(riderBody as Rider[]);
-    setReports(Array.isArray(reportBody) ? (reportBody as Report[]) : []);
-  }
-
-  useEffect(() => {
-    void load();
-  }, []);
-
-  async function open(id: string): Promise<void> {
-    const response = await call(`/ops/riders/${id}`);
-    const body: unknown = await response.json().catch(() => null);
-    if (!response.ok || typeof body !== 'object' || body === null) {
-      setError(messageFrom(locale, body));
-      return;
+    if (await act(rider ? 'PATCH' : 'POST', rider ? `/ops/riders/${rider.id}` : '/ops/riders', rider ? { ...base, ratePaisa, active } : base)) {
+      onSaved();
     }
-    setDetail(body as Detail);
-  }
-
-  async function addRider(): Promise<void> {
-    const response = await call('/ops/riders', { method: 'POST', body: JSON.stringify({ name, phone }) });
-    const body: unknown = await response.json().catch(() => null);
-    if (!response.ok) {
-      setError(messageFrom(locale, body));
-      return;
-    }
-    setName('');
-    setPhone('');
-    await load();
-  }
-
-  async function approve(id: string): Promise<void> {
-    const response = await call(`/riders/devices/${id}/approve`, { method: 'POST' });
-    const body: unknown = await response.json().catch(() => null);
-    if (!response.ok) {
-      setError(messageFrom(locale, body));
-      return;
-    }
-    if (detail) {
-      await open(detail.id);
-    }
-  }
+  };
 
   return (
-    <Stack>
-      <PageHeader title={t('admin.nav.riders')} />
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      <div className="flex flex-wrap gap-2">
-        {riders.map((rider) => (
-          <Button key={rider.id} variant="outline" onClick={() => void open(rider.id)}>{rider.name} · {rider.zones.join(', ')}</Button>
-        ))}
-      </div>
-      {canWrite ? (
-        <div className="grid max-w-md gap-2">
-          <input className={box} value={name} onChange={(event) => setName(event.target.value)} placeholder={t('admin.ops.name')} />
-          <input className={box} value={phone} onChange={(event) => setPhone(event.target.value)} placeholder={t('admin.ops.phone')} />
-          <Button disabled={name.trim().length === 0 || phone.trim().length < 8} onClick={() => void addRider()}>{t('admin.ops.onboard')}</Button>
+    <Panel title={w(rider ? 'ops.fleet.edit' : 'ops.fleet.add')}>
+      <div className="space-y-4">
+        <TextField label={w('ops.fleet.fullName')} maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />
+        <TextField label={w('ops.fleet.mobile')} type="tel" dir="ltr" placeholder="+92 3xx xxxxxxx" value={phone} onChange={(event) => setPhone(event.target.value)} />
+        <div>
+          <p className="mb-1.5 text-xs font-semibold text-[#0E2218]">{w('ops.fleet.zonesCovered')}</p>
+          <div className="flex flex-wrap gap-2">
+            {zones.map((zone) => {
+              const on = covered.includes(zone.id);
+              return (
+                <button key={zone.id} type="button" aria-pressed={on} className={`rounded-full border px-3 py-1.5 text-sm ${on ? 'border-[#00803A] bg-[#EAF5EE] font-semibold text-[#00803A]' : 'border-[#CCD6D0] text-[#4A5A52]'}`} onClick={() => setCovered((ids) => (on ? ids.filter((id) => id !== zone.id) : [...ids, zone.id]))}>
+                  {zone.name}
+                </button>
+              );
+            })}
+          </div>
         </div>
-      ) : null}
-      {detail ? (
-        <>
-          <Panel title={detail.name}>
-            <p className="text-sm">{detail.phone}</p>
-            {detail.devices.map((device) => (
-              <div key={device.id} className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-                <span>{t('admin.ops.device')} {device.deviceId} · {device.approved ? t('admin.ops.active') : ''}</span>
-                {canWrite && !device.approved ? <Button onClick={() => void approve(device.id)}>{t('admin.ops.approveDevice')}</Button> : null}
-              </div>
-            ))}
-          </Panel>
-          <Panel title={t('admin.ops.shift')}>
-            {detail.shifts.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.ops.empty')}</p> : null}
-            {detail.shifts.map((shift) => (
-              <p key={shift.id} className="text-sm">{shift.startedAt.slice(0, 16).replace('T', ' ')} – {shift.endedAt ? shift.endedAt.slice(11, 16) : t('admin.ops.open')}</p>
-            ))}
-            {detail.routes.map((route) => (
-              <p key={route.id} className="text-sm">{route.slot} · {route.stops}</p>
-            ))}
-          </Panel>
-          <Panel title={t('admin.ops.payout')}>
-            {detail.payout ? (
-              <p className="text-sm">{money(detail.payout.expected)} · {money(detail.payout.collected)} · {money(detail.payout.handed)} · {money(detail.payout.variance)}</p>
-            ) : (
-              <p className="text-sm text-[#4A5A52]">{t('admin.ops.empty')}</p>
-            )}
-            <p className="mt-2 text-sm">{t('admin.ops.payoutRate')} {money(detail.payoutRatePaisa ?? 0)}</p>
-            {canWrite ? (
-              <div className="mt-2 grid max-w-sm gap-2">
-                <input className={box} value={rate} onChange={(event) => setRate(event.target.value)} placeholder={t('admin.ops.payoutRate')} />
-                <Button
-                  disabled={!Number.isFinite(Number(rate)) || Number(rate) < 0 || rate.trim().length === 0}
-                  onClick={() => void call(`/ops/riders/${detail.id}/rate`, { method: 'POST', body: JSON.stringify({ ratePaisa: Math.round(Number(rate) * 100) }) }).then(() => open(detail.id))}
-                >
-                  {t('admin.ops.save')}
-                </Button>
-                <input className={box} type="date" value={from} onChange={(event) => setFrom(event.target.value)} />
-                <input className={box} type="date" value={to} onChange={(event) => setTo(event.target.value)} />
-                <Button
-                  disabled={from.length === 0 || to.length === 0}
-                  onClick={() => void call('/ops/payouts', { method: 'POST', body: JSON.stringify({ riderId: detail.id, from, to }) }).then(async (response) => {
-                    const body: unknown = await response.json().catch(() => null);
-                    if (!response.ok || typeof body !== 'object' || body === null || !('id' in body) || typeof body.id !== 'string') {
-                      setError(messageFrom(locale, body));
-                      return;
-                    }
-                    setStatementId(body.id);
-                  })}
-                >
-                  {t('admin.ops.payoutStatement')}
-                </Button>
-                {canPay && statementId.length > 0 ? <Button onClick={() => void call(`/ops/payouts/${statementId}/paid`, { method: 'POST', body: '{}' })}>{t('admin.ops.markPaid')}</Button> : null}
-              </div>
-            ) : null}
-          </Panel>
-          <Panel title={t('admin.ops.report')}>
-            {detail.reports.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.ops.empty')}</p> : null}
-            {detail.reports.map((report) => (
-              <p key={report.id} className="text-sm">{report.kind} · {report.body}</p>
-            ))}
-          </Panel>
-        </>
-      ) : null}
-      <Panel title={t('admin.ops.report')}>
-        {reports.map((report) => (
-          <p key={report.id} className="text-sm">{report.rider} · {report.kind} · {report.body}</p>
-        ))}
-      </Panel>
-    </Stack>
+        <Labeled label={w('ops.fleet.slots')}>
+          <Segmented<SlotChoice> options={[{ value: 'MORNING', label: w('ops.fleet.Morning') }, { value: 'EVENING', label: w('ops.fleet.Evening') }, { value: 'BOTH', label: w('ops.fleet.Both') }]} value={slot} onChange={setSlot} />
+        </Labeled>
+        {rider ? (
+          <>
+            <TextField label={w('ops.fleet.rate')} inputMode="decimal" value={rate} onChange={(event) => setRate(event.target.value)} />
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-semibold text-[#0E2218]">{w('ops.active')}</span>
+              <Toggle label={w('ops.active')} checked={active} onChange={setActive} />
+            </div>
+          </>
+        ) : null}
+        {error ? <Notice tone="danger">{error}</Notice> : null}
+        <button type="button" className={`${buttons.primary} w-full`} disabled={busy || !name.trim() || !phone.trim()} onClick={() => void save()}>{w('ops.fleet.saveRider')}</button>
+      </div>
+    </Panel>
   );
 }

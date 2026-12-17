@@ -1,0 +1,7 @@
+{
+  "desk.mail.resetSubject": "Choose a new ZK dashboard password",
+  "desk.mail.resetBody": "Someone asked to reset the password for this email on the ZK dashboard.\n\nChoose a new password here. The link works once and stops working after 30 minutes:\n{link}\n\nIf this was not you, ignore this email. Your password stays the same.",
+  "desk.mail.inviteSubject": "Your ZK dashboard account",
+  "desk.mail.inviteBody": "An account has been made for you on the ZK Premier Dairies dashboard.\n\nChoose your password here. The link works once and stops working after 3 days:\n{link}",
+  "desk.billing.slipRejected": "We could not match your payment slip: {reason}. Please send a clear photo of the bank receipt."
+}

@@ -10,6 +10,7 @@ import { WhatsAppQueue } from './queue.js';
 import { PrismaRegistrationStore } from './register.store.js';
 import { PrismaSelfStore } from './self-service.store.js';
 import { RegistrationService } from './registration.service.js';
+import { WhatsAppUpdates } from './updates.service.js';
 import { PrismaWhatsAppStore } from './store.js';
 import { MessageTemplatesController } from './templates.controller.js';
 import { WhatsAppWebhookController } from './webhook.controller.js';
@@ -25,8 +26,9 @@ import { WhatsAppWebhookController } from './webhook.controller.js';
     FlowExchangeService,
     WhatsAppOutbound,
     WhatsAppQueue,
+    WhatsAppUpdates,
     { provide: OUTBOUND_JOBS, useExisting: WhatsAppQueue },
   ],
-  exports: [WhatsAppOutbound],
+  exports: [WhatsAppOutbound, WhatsAppUpdates],
 })
 export class WhatsAppModule {}

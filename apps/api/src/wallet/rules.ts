@@ -63,6 +63,11 @@ export function crossedBelow(previous: number, next: number, line: number): bool
   return previous >= line && next < line;
 }
 
+/** A customer who set up automatic top-up picks their own low line. Everyone else uses the business setting. */
+export function alertLine(wallet: { autoTopUp: boolean; autoTopUpBelow?: number | null } | null, businessLine: number): number {
+  return wallet?.autoTopUp && wallet.autoTopUpBelow ? wallet.autoTopUpBelow : businessLine;
+}
+
 export function netCharged(entries: readonly { amount: number }[]): number {
   return -entries.reduce((sum, entry) => sum + entry.amount, 0);
 }

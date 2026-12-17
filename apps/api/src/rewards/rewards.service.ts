@@ -1,6 +1,7 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
 import { PrismaClient } from '@zk/db';
+import { businessDateIso } from '@zk/shared';
 import { z } from 'zod';
 import { parseBody } from '../parse.js';
 import { CustomerAuthService } from '../customer-auth/customer-auth.service.js';
@@ -27,6 +28,8 @@ const promoSchema = z.object({
   firstTopUpOnly: z.boolean().optional(),
   startsAt: z.string().optional(),
   endsAt: z.string().optional(),
+  maxCredit: z.number().int().positive().max(100_000_000).nullable().optional(),
+  zoneIds: z.array(z.string().trim().min(1).max(60)).max(50).optional(),
 });
 
 const activeSchema = z.object({ active: z.boolean() });
@@ -59,6 +62,20 @@ type PromoRow = {
   startsAt: Date | null;
   endsAt: Date | null;
   active: boolean;
+  maxCredit?: number | null;
+  zoneIds?: string[];
+};
+
+export type PromoListRow = PromoRow & { used: number; zones: string[]; ended: boolean };
+export type HeldReward = {
+  id: string;
+  customerId: string;
+  customer: string;
+  kind: string;
+  amount: number;
+  reason: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  createdAt: Date;
 };
 
 @Injectable()
@@ -76,7 +93,7 @@ export class RewardsService {
     if (problem) {
       throw new BadRequestException(problem);
     }
-    if (promoCredit(promo.kind, promo.amount, amount) < 1) {
+    if (promoCredit(promo, amount) < 1) {
       throw new BadRequestException('Promo code is not valid');
     }
     return promo.code;
@@ -173,6 +190,8 @@ export class RewardsService {
           firstTopUpOnly: input.firstTopUpOnly ?? false,
           startsAt,
           endsAt,
+          maxCredit: input.maxCredit ?? null,
+          zoneIds: await this.knownZones(input.zoneIds ?? []),
         },
       });
     } catch (error) {
@@ -183,8 +202,67 @@ export class RewardsService {
     }
   }
 
-  listPromos(): Promise<PromoRow[]> {
-    return this.prisma.promoCode.findMany({ orderBy: { code: 'asc' } });
+  promoZones(): Promise<{ id: string; name: string }[]> {
+    return this.prisma.zone.findMany({ where: { active: true }, select: { id: true, name: true }, orderBy: { name: 'asc' } });
+  }
+
+  async listPromos(now = new Date()): Promise<PromoListRow[]> {
+    const [rows, zones] = await Promise.all([
+      this.prisma.promoCode.findMany({ orderBy: [{ active: 'desc' }, { code: 'asc' }], include: { _count: { select: { redemptions: true } } } }),
+      this.prisma.zone.findMany({ select: { id: true, name: true } }),
+    ]);
+    const names = new Map(zones.map((zone) => [zone.id, zone.name]));
+    return rows.map(({ _count, ...row }) => ({
+      ...row,
+      used: _count.redemptions,
+      zones: row.zoneIds.flatMap((id) => names.get(id) ?? []),
+      ended: row.endsAt !== null && row.endsAt < now,
+    }));
+  }
+
+  async summary(now = new Date()): Promise<{
+    activeCodes: number;
+    redeemedThisMonth: number;
+    referralSignUps: number;
+    flagged: number;
+    held: { count: number; amount: number; releasedThisWeek: number; rejectedThisWeek: number };
+  }> {
+    const month = new Date(`${businessDateIso(now).slice(0, 7)}-01T00:00:00+05:00`);
+    const week = new Date(now.getTime() - 7 * DAY_MS);
+    const rewards = { kind: { in: [...REWARD_TYPES] } };
+    const [activeCodes, redeemedThisMonth, referralSignUps, flagged, held, releasedThisWeek, rejectedThisWeek] = await Promise.all([
+      this.prisma.promoCode.count({ where: { active: true, OR: [{ endsAt: null }, { endsAt: { gte: now } }] } }),
+      this.prisma.promoRedemption.count({ where: { createdAt: { gte: month } } }),
+      this.prisma.referral.count({ where: { refereeId: { not: null } } }),
+      this.prisma.rewardReview.count({ where: { status: 'PENDING' } }),
+      this.prisma.rewardReview.aggregate({ where: { status: 'PENDING', ...rewards }, _count: true, _sum: { amount: true } }),
+      this.prisma.rewardReview.count({ where: { status: 'APPROVED', decidedAt: { gte: week }, ...rewards } }),
+      this.prisma.rewardReview.count({ where: { status: 'REJECTED', decidedAt: { gte: week }, ...rewards } }),
+    ]);
+    return {
+      activeCodes,
+      redeemedThisMonth,
+      referralSignUps,
+      flagged,
+      held: { count: held._count, amount: held._sum.amount ?? 0, releasedThisWeek, rejectedThisWeek },
+    };
+  }
+
+  async referrals(): Promise<{ id: string; code: string; referrer: string; friend: string | null; joinedAt: Date | null; rewardedAt: Date | null }[]> {
+    const rows = await this.prisma.referral.findMany({
+      where: { refereeId: { not: null } },
+      include: { referrer: { select: { name: true } }, referee: { select: { name: true, createdAt: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      code: row.code,
+      referrer: row.referrer.name,
+      friend: row.referee?.name ?? null,
+      joinedAt: row.referee?.createdAt ?? null,
+      rewardedAt: row.rewardedAt,
+    }));
   }
 
   async setPromoActive(id: string, body: unknown): Promise<{ id: string; active: boolean }> {
@@ -239,23 +317,23 @@ export class RewardsService {
     return this.settings();
   }
 
-  listReviews(): Promise<
-    {
-      id: string;
-      customerId: string;
-      kind: string;
-      amount: number;
-      reason: string;
-      status: 'PENDING' | 'APPROVED' | 'REJECTED';
-      createdAt: Date;
-    }[]
-  > {
-    return this.prisma.rewardReview.findMany({
-      where: { status: 'PENDING' },
+  async listReviews(): Promise<HeldReward[]> {
+    const rows = await this.prisma.rewardReview.findMany({
+      where: { status: 'PENDING', kind: { in: [...REWARD_TYPES] } },
       orderBy: { createdAt: 'asc' },
       take: 100,
-      select: { id: true, customerId: true, kind: true, amount: true, reason: true, status: true, createdAt: true },
+      include: { customer: { select: { name: true } } },
     });
+    return rows.map((row) => ({
+      id: row.id,
+      customerId: row.customerId,
+      customer: row.customer.name,
+      kind: row.kind,
+      amount: row.amount,
+      reason: row.reason,
+      status: row.status,
+      createdAt: row.createdAt,
+    }));
   }
 
   async decide(id: string, body: unknown, actorId: string): Promise<{ status: 'PENDING' | 'APPROVED' | 'REJECTED' }> {
@@ -274,15 +352,18 @@ export class RewardsService {
       });
       return { status: 'REJECTED' };
     }
-    await this.wallets.grant({
-      customerId: review.customerId,
-      amount: review.amount,
-      type: rewardKind(review.kind),
-      idempotencyKey: review.idempotencyKey,
-      refType: review.refType,
-      refId: review.refId,
-      createdBy: actorId,
-    });
+    // A flagged refund or top-up carries no money. Approving it only records that staff looked at it.
+    if (review.amount > 0) {
+      await this.wallets.grant({
+        customerId: review.customerId,
+        amount: review.amount,
+        type: rewardKind(review.kind),
+        idempotencyKey: review.idempotencyKey,
+        refType: review.refType,
+        refId: review.refId,
+        createdBy: actorId,
+      });
+    }
     await this.prisma.rewardReview.update({
       where: { id },
       data: { status: 'APPROVED', decidedBy: actorId, decidedAt: new Date() },
@@ -321,7 +402,7 @@ export class RewardsService {
     if (promoBlocked(await this.promoOnSharedDevice(promo.id, customerId))) {
       return;
     }
-    const credit = promoCredit(promo.kind, promo.amount, amount);
+    const credit = promoCredit(promo, amount);
     if (!existing) {
       const problem = await this.problem(promo, customerId, walletId, amount, false);
       if (problem || credit < 1) {
@@ -563,6 +644,12 @@ export class RewardsService {
     if (amount < promo.minTopUp) {
       return 'This top-up is below the minimum for that promo';
     }
+    if (promo.zoneIds && promo.zoneIds.length > 0) {
+      const inside = await this.prisma.address.count({ where: { customerId, zoneId: { in: promo.zoneIds } } });
+      if (inside === 0) {
+        return 'This promo is not for your area';
+      }
+    }
     const confirmed = await this.prisma.topUp.count({ where: { walletId, status: 'CONFIRMED' } });
     if (promo.firstTopUpOnly && (atStart ? confirmed !== 0 : confirmed > 1)) {
       return 'This promo is for a first top-up only';
@@ -601,6 +688,18 @@ export class RewardsService {
       where: { promoId, customerId: { in: otherIds } },
     });
     return redeemed !== null;
+  }
+
+  private async knownZones(ids: readonly string[]): Promise<string[]> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) {
+      return [];
+    }
+    const found = await this.prisma.zone.count({ where: { id: { in: unique } } });
+    if (found !== unique.length) {
+      throw new BadRequestException('Choose a zone from the list');
+    }
+    return unique;
   }
 
   private async promoByCode(code: string): Promise<PromoRow> {
@@ -642,14 +741,11 @@ export class RewardsService {
   }
 }
 
-function promoCredit(kind: 'PERCENT' | 'FIXED', amount: number, topUp: number): number {
-  if (kind === 'FIXED') {
-    return amount;
-  }
-  if (amount < 1 || amount > 100) {
-    return 0;
-  }
-  return Math.floor((topUp * amount) / 100);
+/** The credit for one top-up. A maximum credit caps it. */
+export function promoCredit(promo: { kind: 'PERCENT' | 'FIXED'; amount: number; maxCredit?: number | null }, topUp: number): number {
+  const percentOk = promo.amount >= 1 && promo.amount <= 100;
+  const credit = promo.kind === 'FIXED' ? promo.amount : percentOk ? Math.floor((topUp * promo.amount) / 100) : 0;
+  return promo.maxCredit ? Math.min(credit, promo.maxCredit) : credit;
 }
 
 function checkedAmount(kind: 'PERCENT' | 'FIXED', amount: number): number {

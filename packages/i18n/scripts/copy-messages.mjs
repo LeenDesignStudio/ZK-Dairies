@@ -1,5 +1,8 @@
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync } from 'node:fs';
 
 mkdirSync('dist', { recursive: true });
-copyFileSync('src/en.json', 'dist/en.json');
-copyFileSync('src/ur.json', 'dist/ur.json');
+for (const file of readdirSync('src')) {
+  if (file.endsWith('.json')) {
+    copyFileSync(`src/${file}`, `dist/${file}`);
+  }
+}

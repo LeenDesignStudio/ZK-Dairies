@@ -1,267 +1,125 @@
 'use client';
 
-import { formatPaisa } from '@zk/shared';
-import { Calendar, Clock, Plus } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
+import Link from 'next/link';
+import { useState } from 'react';
+import { DataTable, Notice, SelectField, TextField, Toggle, buttons } from '@/components/kit';
+import { ProductDialog } from '@/components/product-dialog';
+import { Panel, StatCard } from '@/components/screen';
 import { rupeesToPaisa } from '@/lib/money';
-import { useLocale } from '@/lib/locale';
-import { messageFrom, useSession } from '@/lib/session';
+import { isoDaysAgo, useAct, useCan, useLoad, useWords } from '@/lib/page';
+import type { Catalog, Product } from '@/lib/products';
 
-const box = 'h-10 w-full rounded-xl border border-[#E2E9E5] bg-white px-3 text-sm text-[#0E2218]';
-const panel = 'rounded-2xl border border-[#E2E9E5] bg-white p-5';
-
-type Product = { id: string; name: string; unit: string; price: number; active: boolean; addon: boolean; onHand: number };
-type Rules = { changeCutoff: string; weekday: number; hour: number; reminderDays: number[] };
+/** 7 December 2026 is a Monday, weekday 1. */
+const weekdayIso = (weekday: number) => `2026-12-${String(6 + (weekday === 0 ? 7 : weekday)).padStart(2, '0')}`;
 
 export default function ProductsPage() {
-  const { call, session } = useSession();
-  const { locale, t } = useLocale();
-  const money = (paisa: number) => formatPaisa(paisa, locale === 'ur' ? 'ur' : 'en');
-  const canWrite = session?.user.permissions.includes('inventory.write') ?? false;
-  const [products, setProducts] = useState<Product[]>([]);
-  const [rules, setRules] = useState<Rules | null>(null);
-  const [selected, setSelected] = useState('');
-  const [nextPrice, setNextPrice] = useState('');
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState('');
-  const [unit, setUnit] = useState('');
-  const [price, setPrice] = useState('');
-  const [addon, setAddon] = useState(false);
-  const [stockOpen, setStockOpen] = useState(false);
-  const [qty, setQty] = useState('1');
-  const [expiry, setExpiry] = useState('');
-  const [error, setError] = useState('');
-
-  async function load(): Promise<void> {
-    const response = await call('/ops/products');
-    const body: unknown = await response.json().catch(() => null);
-    if (!response.ok || !isCatalog(body)) {
-      setError(messageFrom(locale, body));
-      return;
+  const { w, lang, money, day } = useWords();
+  const canWrite = useCan('inventory.write');
+  const { data, error, reload } = useLoad<Catalog>('/ops/products');
+  const { busy, error: failed, act } = useAct();
+  const [picked, setPicked] = useState('');
+  const [editing, setEditing] = useState<Product | 'new' | null>(null);
+  const products = data?.products ?? [];
+  const current = products.find((row) => row.id === picked) ?? products[0];
+  const toggle = async (product: Product, active: boolean) => {
+    if (await act('PATCH', `/ops/products/${product.id}`, { active })) {
+      await reload();
     }
-    setError('');
-    setProducts([...body.products].sort((left, right) => left.name.localeCompare(right.name) || left.unit.localeCompare(right.unit) || left.id.localeCompare(right.id)));
-    setRules(body.rules);
-    setSelected((current) => (body.products.some((product) => product.id === current) ? current : body.products[0]?.id ?? ''));
-  }
-
-  useEffect(() => {
-    void load();
-  }, []);
-
-  async function save(): Promise<void> {
-    const paisa = rupeesToPaisa(price);
-    if (paisa === null || paisa < 1) {
-      return;
-    }
-    const response = await call('/ops/products', { method: 'POST', body: JSON.stringify({ name, unit, price: paisa, addon }) });
-    const body: unknown = await response.json().catch(() => null);
-    if (!response.ok) {
-      setError(messageFrom(locale, body));
-      return;
-    }
-    setName('');
-    setUnit('');
-    setPrice('');
-    setAddon(false);
-    setAdding(false);
-    await load();
-  }
-
-  async function changePrice(): Promise<void> {
-    const paisa = rupeesToPaisa(nextPrice);
-    if (selected.length === 0 || paisa === null || paisa < 1) {
-      return;
-    }
-    const response = await call(`/ops/products/${selected}`, { method: 'PATCH', body: JSON.stringify({ price: paisa }) });
-    const body: unknown = await response.json().catch(() => null);
-    if (!response.ok) {
-      setError(messageFrom(locale, body));
-      return;
-    }
-    setNextPrice('');
-    await load();
-  }
-
-  async function toggle(product: Product): Promise<void> {
-    const response = await call(`/ops/products/${product.id}`, { method: 'PATCH', body: JSON.stringify({ active: !product.active }) });
-    const body: unknown = await response.json().catch(() => null);
-    if (!response.ok) {
-      setError(messageFrom(locale, body));
-      return;
-    }
-    await load();
-  }
-
-  async function receive(): Promise<void> {
-    const count = Number(qty);
-    const response = await call(`/ops/products/${selected}/stock`, { method: 'POST', body: JSON.stringify({ qty: count, expiry }) });
-    const body: unknown = await response.json().catch(() => null);
-    if (!response.ok) {
-      setError(messageFrom(locale, body));
-      return;
-    }
-    setQty('1');
-    setExpiry('');
-    setStockOpen(false);
-    await load();
-  }
-
-  const paisa = rupeesToPaisa(price);
-  const nextPaisa = rupeesToPaisa(nextPrice);
-  const chosen = products.find((product) => product.id === selected) ?? null;
+  };
+  const rules = data?.rules;
+  const time = (hour: number, minute = 0) => new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 0, 1, hour, minute)));
 
   return (
-    <div>
-      {canWrite ? (
-        <Button className="absolute end-8 top-8" onClick={() => setAdding((open) => !open)}>
-          <Plus className="size-4" />
-          {t('admin.ops.addProduct')}
-        </Button>
-      ) : null}
-      {error ? <p className="mb-3 text-sm text-destructive">{error}</p> : null}
-      {adding && canWrite ? (
-        <section className={`${panel} mb-4 grid gap-2 sm:grid-cols-2`}>
-          <input className={box} value={name} onChange={(event) => setName(event.target.value)} placeholder={t('admin.ops.product')} />
-          <input className={box} value={unit} onChange={(event) => setUnit(event.target.value)} placeholder={t('admin.ops.unit')} />
-          <input className={box} value={price} onChange={(event) => setPrice(event.target.value)} placeholder={t('admin.ops.price')} />
-          <label className="flex items-center gap-2 text-sm text-[#0E2218]">
-            <input type="checkbox" checked={addon} onChange={(event) => setAddon(event.target.checked)} />
-            {t('admin.ops.addon')}
-          </label>
-          <Button className="sm:col-span-2 sm:justify-self-start" disabled={name.trim().length === 0 || unit.trim().length === 0 || paisa === null || paisa < 1} onClick={() => void save()}>
-            {t('admin.ops.save')}
-          </Button>
-        </section>
-      ) : null}
-      <div className="grid gap-4 min-[720px]:grid-cols-[minmax(0,1fr)_17rem]">
-        <section className={panel}>
-          <h2 className="mb-3 text-base font-semibold text-[#0E2218]">{t('admin.ops.products')}</h2>
-          <div className="overflow-x-auto">
-            <table className="w-full text-start text-sm">
-              <thead>
-                <tr className="border-b border-[#E2E9E5] text-xs text-[#4A5A52]">
-                  <th className="py-2 pe-3 font-medium">{t('admin.ops.product')}</th>
-                  <th className="py-2 pe-3 font-medium">{t('admin.ops.unit')}</th>
-                  <th className="py-2 pe-3 font-medium">{t('admin.ops.priceColumn')}</th>
-                  <th className="py-2 pe-3 font-medium">{t('admin.ops.type')}</th>
-                  <th className="py-2 font-medium">{t('admin.ops.active')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {products.map((product) => (
-                  <tr key={product.id} className={`border-b border-[#E2E9E5] ${selected === product.id ? 'bg-[#EAF5EE]' : ''}`}>
-                    <td className="py-3 pe-3">
-                      <button type="button" className="font-medium text-[#0E2218]" onClick={() => setSelected(product.id)}>{product.name}</button>
-                    </td>
-                    <td className="py-3 pe-3 text-[#4A5A52]">{product.unit}</td>
-                    <td className="py-3 pe-3">{money(product.price)}</td>
-                    <td className="py-3 pe-3">{product.addon ? t('admin.ops.addon') : t('admin.ops.subscription')}</td>
-                    <td className="py-3">
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={product.active}
-                        aria-label={t('admin.ops.active')}
-                        disabled={!canWrite}
-                        className={`relative h-6 w-11 rounded-full ${product.active ? 'bg-[#00803A]' : 'bg-[#E2E9E5]'}`}
-                        onClick={() => void toggle(product)}
-                      >
-                        <span className={`absolute top-0.5 size-5 rounded-full bg-white ${product.active ? 'end-0.5' : 'start-0.5'}`} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-        <section className={panel}>
-          <h2 className="text-base font-semibold text-[#0E2218]">{t('admin.ops.priceChange')}</h2>
-          <label className="mt-4 block text-xs text-[#4A5A52]" htmlFor="price-product">{t('admin.ops.product')}</label>
-          <select id="price-product" className={`${box} mt-1`} value={selected} onChange={(event) => setSelected(event.target.value)}>
-            {products.map((product) => (
-              <option key={product.id} value={product.id}>{product.name} · {product.unit}</option>
-            ))}
-          </select>
-          <label className="mt-3 block text-xs text-[#4A5A52]" htmlFor="next-price">{t('admin.ops.newPrice')}</label>
-          <input id="next-price" className={`${box} mt-1`} value={nextPrice} onChange={(event) => setNextPrice(event.target.value)} placeholder={chosen ? money(chosen.price) : ''} />
-          <Button className="mt-4 w-full" disabled={!canWrite || selected.length === 0 || nextPaisa === null || nextPaisa < 1} onClick={() => void changePrice()}>
-            {t('admin.ops.savePrice')}
-          </Button>
-        </section>
+    <div className="space-y-4">
+      {canWrite ? <button type="button" className={`${buttons.primary} absolute end-8 top-8`} onClick={() => setEditing('new')}>{w('ops.prod.add')}</button> : null}
+      {error || failed ? <Notice tone="danger">{error || failed}</Notice> : null}
+      <div className={`grid items-start gap-4 ${canWrite ? 'xl:grid-cols-[minmax(0,1fr)_340px]' : ''}`}>
+        <Panel title={w('ops.prod.products')}>
+          <DataTable
+            rows={products}
+            rowKey={(row) => row.id}
+            empty={w('ops.none')}
+            selectedKey={canWrite ? current?.id : undefined}
+            onSelect={canWrite ? (row) => setPicked(row.id) : undefined}
+            columns={[
+              { key: 'product', label: w('ops.prod.product'), cell: (row) => <span className="font-semibold">{row.name}</span> },
+              { key: 'unit', label: w('ops.prod.unit'), cell: (row) => row.unit },
+              {
+                key: 'price',
+                label: w('ops.prod.price'),
+                end: true,
+                cell: (row) => (
+                  <>
+                    {money(row.price).replace(/^PKR\s/, '')}
+                    {row.nextPrice ? <span className="block text-xs text-[#7C3A06]">{w('ops.prod.next', { price: money(row.nextPrice.price).replace(/^PKR\s/, ''), date: day(row.nextPrice.from) })}</span> : null}
+                  </>
+                ),
+              },
+              { key: 'type', label: w('ops.prod.type'), cell: (row) => w(row.addon ? 'ops.prod.addon' : 'ops.prod.subscription') },
+              { key: 'active', label: w('ops.active'), cell: (row) => <span className="inline-flex" onClick={(event) => event.stopPropagation()}><Toggle label={`${row.name} ${row.unit} · ${w('ops.active')}`} checked={row.active} disabled={!canWrite || busy} onChange={(active) => void toggle(row, active)} /></span> },
+              ...(canWrite ? [{ key: 'edit', label: '', end: true, cell: (row: Product) => <button type="button" className={buttons.link} onClick={(event) => { event.stopPropagation(); setEditing(row); }}>{w('ops.camp.edit')}</button> }] : []),
+            ]}
+          />
+        </Panel>
+        {canWrite && current ? <PriceChange key={`${current.id}-${current.nextPrice?.id ?? ''}`} products={products} product={current} onPick={setPicked} onDone={() => void reload()} /> : null}
       </div>
       {rules ? (
-        <section className={`${panel} mt-4`}>
-          <h2 className="mb-3 text-base font-semibold text-[#0E2218]">{t('admin.ops.cutoffBilling')}</h2>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Field label={t('admin.ops.changeCutoff')} value={clockLabel(rules.changeCutoff, locale)} icon={<Clock className="size-4 text-[#4A5A52]" />} />
-            <Field label={t('admin.ops.invoiceRun')} value={runLabel(rules.weekday, rules.hour, locale)} icon={<Calendar className="size-4 text-[#4A5A52]" />} />
-            <Field label={t('admin.ops.reminders')} value={`${t('admin.ops.day')} ${rules.reminderDays.join(', ')}`} />
+        <Panel title={w('ops.prod.rules')}>
+          <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard label={w('ops.prod.cutoff')} value={time(Number(rules.changeCutoff.slice(0, 2)), Number(rules.changeCutoff.slice(3)))} />
+            <StatCard label={w('ops.prod.run')} value={`${new Intl.DateTimeFormat(lang === 'ur' ? 'ur-PK' : 'en-GB', { weekday: 'long', timeZone: 'UTC' }).format(new Date(`${weekdayIso(rules.weekday)}T00:00:00Z`))}, ${time(rules.hour)}`} />
+            <StatCard label={w('ops.prod.due')} value={w('ops.prod.dueDays')} />
+            <StatCard label={w('ops.prod.reminders')} value={w('ops.prod.reminderDays', { days: rules.reminderDays.join(', ') })} />
           </div>
-        </section>
+          <Link href="/business" className={`${buttons.link} mt-3.5 inline-block`}>{w('ops.prod.change.rules')}</Link>
+        </Panel>
       ) : null}
-      {canWrite && selected.length > 0 ? (
-        <div className="mt-4">
-          <Button variant="outline" onClick={() => setStockOpen((open) => !open)}>{t('admin.ops.stock')}</Button>
-          {stockOpen ? (
-            <div className="mt-3 grid max-w-md gap-2">
-              <p className="text-sm text-[#4A5A52]">{chosen ? `${chosen.name} · ${chosen.unit}` : ''} · {t('admin.ops.stock')} {chosen?.onHand ?? 0}</p>
-              <input className={box} value={qty} onChange={(event) => setQty(event.target.value)} placeholder={t('admin.ops.stock')} />
-              <input className={box} value={expiry} onChange={(event) => setExpiry(event.target.value)} placeholder={t('admin.ops.expiry')} />
-              <Button className="justify-self-start" disabled={!/^\d{4}-\d{2}-\d{2}$/.test(expiry) || !Number.isInteger(Number(qty)) || Number(qty) < 1} onClick={() => void receive()}>
-                {t('admin.ops.save')}
-              </Button>
-            </div>
-          ) : null}
-        </div>
+      {editing ? (
+        <ProductDialog
+          product={editing === 'new' ? null : editing}
+          onClose={() => setEditing(null)}
+          onDone={() => {
+            setEditing(null);
+            void reload();
+          }}
+        />
       ) : null}
     </div>
   );
 }
 
-function Field({ label, value, icon }: { label: string; value: string; icon?: ReactNode }) {
+function PriceChange({ products, product, onPick, onDone }: { products: Product[]; product: Product; onPick: (id: string) => void; onDone: () => void }) {
+  const { w, money, day } = useWords();
+  const { busy, error, setError, act } = useAct();
+  const tomorrow = isoDaysAgo(-1);
+  const [price, setPrice] = useState('');
+  const [from, setFrom] = useState(tomorrow);
+  const schedule = async () => {
+    const paisa = rupeesToPaisa(price);
+    if (paisa === null || paisa <= 0) {
+      setError(w('ops.wallet.badAmount'));
+      return;
+    }
+    if (await act('POST', `/ops/products/${product.id}/prices`, { price: paisa, effectiveFrom: from })) {
+      onDone();
+    }
+  };
+  const next = product.nextPrice;
   return (
-    <label className="block text-xs text-[#4A5A52]">
-      {label}
-      <span className="mt-1 flex h-10 items-center justify-between rounded-xl border border-[#E2E9E5] bg-white px-3 text-sm text-[#0E2218]">
-        {value}
-        {icon}
-      </span>
-    </label>
+    <Panel title={w('ops.prod.change')}>
+      <div className="space-y-4">
+        <SelectField label={w('ops.prod.product')} value={product.id} onChange={(event) => onPick(event.target.value)} options={products.map((row) => ({ value: row.id, label: `${row.name} · ${row.unit}` }))} />
+        {next ? (
+          <div className="rounded-xl bg-[#FEF3C7] p-3 text-sm text-[#7C3A06]">
+            <p className="font-semibold">{w('ops.prod.next', { price: money(next.price), date: day(next.from) })}</p>
+            <button type="button" className={`${buttons.dangerLink} mt-1`} disabled={busy} onClick={() => void act('DELETE', `/ops/products/${product.id}/prices/${next.id}`).then((done) => done && onDone())}>{w('ops.prod.cancelNext')}</button>
+          </div>
+        ) : null}
+        <TextField label={w('ops.prod.newPrice')} inputMode="decimal" placeholder={money(product.price).replace(/^PKR\s/, '')} value={price} onChange={(event) => setPrice(event.target.value)} />
+        <TextField label={w('ops.prod.from')} type="date" min={tomorrow} value={from} hint={w('ops.prod.note')} onChange={(event) => setFrom(event.target.value)} />
+        {error ? <Notice tone="danger">{error}</Notice> : null}
+        <button type="button" className={`${buttons.primary} w-full`} disabled={busy || !price.trim() || !from} onClick={() => void schedule()}>{w('ops.prod.schedule')}</button>
+      </div>
+    </Panel>
   );
-}
-
-function isCatalog(body: unknown): body is { products: Product[]; rules: Rules } {
-  if (!body || typeof body !== 'object') {
-    return false;
-  }
-  const catalog = body as { products?: unknown; rules?: unknown };
-  return Array.isArray(catalog.products) && catalog.rules !== null && typeof catalog.rules === 'object';
-}
-
-function clockLabel(value: string, locale: string): string {
-  const [hour, minute] = value.split(':').map(Number);
-  if (hour === undefined || minute === undefined || Number.isNaN(hour) || Number.isNaN(minute)) {
-    return value;
-  }
-  return new Intl.DateTimeFormat(locale === 'ur' ? 'ur-PK' : 'en-GB', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-    timeZone: 'UTC',
-  }).format(new Date(Date.UTC(2026, 0, 4, hour, minute)));
-}
-
-function runLabel(weekday: number, hour: number, locale: string): string {
-  const date = new Date(Date.UTC(2026, 0, 4 + weekday, hour, 0));
-  const day = new Intl.DateTimeFormat(locale === 'ur' ? 'ur-PK' : 'en-GB', { weekday: 'long', timeZone: 'UTC' }).format(date);
-  const time = new Intl.DateTimeFormat(locale === 'ur' ? 'ur-PK' : 'en-GB', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-    timeZone: 'UTC',
-  }).format(date);
-  return `${day}, ${time}`;
 }

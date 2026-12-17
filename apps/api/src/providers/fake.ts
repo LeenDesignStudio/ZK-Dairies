@@ -1,4 +1,5 @@
 import type {
+  EmailProvider,
   MapsProvider,
   MaskProvider,
   PushProvider,
@@ -56,6 +57,18 @@ export class FakeSmsProvider implements SmsProvider {
     const id = `sms_${this.sent.length + 1}`;
     this.sent.push({ id, ...input });
     console.info(`[sms] to ${input.to}`);
+    return { id };
+  }
+}
+
+export class FakeEmailProvider implements EmailProvider {
+  readonly name = 'fake';
+  readonly sent: { id: string; to: string; subject: string; body: string }[] = [];
+
+  async send(input: { to: string; subject: string; body: string }): Promise<{ id: string }> {
+    const id = `mail_${this.sent.length + 1}`;
+    this.sent.push({ id, ...input });
+    console.info(`[email] ${input.subject}`);
     return { id };
   }
 }

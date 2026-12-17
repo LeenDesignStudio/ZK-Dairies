@@ -17,7 +17,9 @@ const HIDDEN = new Set([
   'secret',
   'url',
   'refreshToken',
+  'pendingToken',
   'code',
+  'codes',
   'phone',
   'reference',
   'gatewayRef',
@@ -40,7 +42,7 @@ export class AuditInterceptor implements NestInterceptor {
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     const request = context.switchToHttp().getRequest<WriteRequest>();
-    if (!WRITE_METHODS.has(request.method) || request.path.startsWith('/webhooks')) {
+    if (!WRITE_METHODS.has(request.method) || request.path.startsWith('/webhooks') || request.path === '/auth/refresh') {
       return next.handle();
     }
     return next.handle().pipe(
@@ -61,7 +63,7 @@ export class AuditInterceptor implements NestInterceptor {
       await this.prisma.auditLog.create({
         data: {
           actorId: actorId(request, body),
-          action: request.method,
+          action: actionOf(request),
           entity,
           entityId,
           before: redact(request.auditBefore),
@@ -75,6 +77,19 @@ export class AuditInterceptor implements NestInterceptor {
       console.error(`Audit log failed: ${message}`);
     }
   }
+}
+
+const VERB = /^[a-z]+(-[a-z]+)*$/;
+
+/** `POST billing/payments/approve` becomes `POST payments.approve`. Record ids are left out. */
+function actionOf(request: WriteRequest): string {
+  const ids = new Set(Object.values(request.params ?? {}).flat());
+  const words = request.path
+    .split('/')
+    .filter((part) => part.length > 0)
+    .slice(1)
+    .filter((part) => VERB.test(part) && !ids.has(part));
+  return words.length === 0 ? request.method : `${request.method} ${words.join('.')}`;
 }
 
 function entityOf(request: WriteRequest): { entity: string; entityId: string } {

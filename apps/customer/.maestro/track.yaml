@@ -1,5 +1,6 @@
+# Needs a delivery that is out with a rider.
 appId: pk.zkpremier.customer.dev
 ---
 - runFlow: login.yaml
-- tapOn: "Rider"
-- assertVisible: "Comment"
+- tapOn: "Track rider"
+- assertVisible: "Call your rider"

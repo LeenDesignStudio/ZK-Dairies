@@ -20,3 +20,8 @@ export function formatPaisa(amount: number, locale: 'en' | 'ur' = 'en'): string 
   const fractionText = String(fraction).padStart(2, '0');
   return `${negative ? '-' : ''}PKR\u00a0${grouped}.${fractionText}`;
 }
+
+/** The same amount as the screens show it: no ".00" on whole rupees. */
+export function formatRupees(amount: number, locale: 'en' | 'ur' = 'en'): string {
+  return formatPaisa(amount, locale).replace(/\.00$/, '');
+}

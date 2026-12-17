@@ -15,6 +15,12 @@ const createSchema = z.object({
   role: roleSchema,
 });
 
+const inviteSchema = z.object({
+  email: z.string().trim().email().max(200),
+  name: z.string().trim().min(1).max(120),
+  role: roleSchema,
+});
+
 const labelSchema = z.string().trim().max(80);
 
 const updateSchema = z.object({
@@ -39,6 +45,18 @@ export class UsersController {
   @RequirePermission('users.write')
   create(@Body() body: unknown): Promise<PublicUser> {
     return this.users.create(parseBody(createSchema, body));
+  }
+
+  @Post('invite')
+  @RequirePermission('users.write')
+  invite(@Body() body: unknown): Promise<PublicUser> {
+    return this.users.invite(parseBody(inviteSchema, body));
+  }
+
+  @Post(':id/invite')
+  @RequirePermission('users.write')
+  inviteAgain(@Param('id') id: string): Promise<PublicUser> {
+    return this.users.inviteAgain(id);
   }
 
   @Patch(':id')

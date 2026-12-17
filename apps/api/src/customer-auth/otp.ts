@@ -7,6 +7,9 @@ export const OTP_RESEND_MS = 60 * 1000;
 export const OTP_SEND_LIMIT = 5;
 export const OTP_SEND_WINDOW_MS = 15 * 60 * 1000;
 
+/** Wrong codes lock the number for this long, even if a new code is asked for. */
+export const OTP_LOCK_MS = 15 * 60 * 1000;
+
 export function customerPhone(input: string): string | null {
   let digits = input.replace(/\D/g, '');
   if (digits.startsWith('0') && digits.length === 11) {
@@ -35,6 +38,10 @@ export function otpMatches(secret: string, phone: string, code: string, hash: st
 
 export function withinWindow(times: number[], now: number, windowMs: number): number[] {
   return times.filter((time) => now - time < windowMs);
+}
+
+export function otpLocked(latest: { attempts: number; createdAt: Date } | null, now: number): boolean {
+  return latest !== null && latest.attempts >= OTP_MAX_ATTEMPTS && now - latest.createdAt.getTime() < OTP_LOCK_MS;
 }
 
 export function decideSend(input: {

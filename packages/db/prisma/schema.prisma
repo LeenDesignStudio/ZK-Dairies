@@ -30,6 +30,9 @@ enum CustomerStatus {
 
 enum LeadStatus {
   OUT_OF_ZONE
+  CONTACTED
+  CONVERTED
+  NOT_INTERESTED
 }
 
 enum Slot {
@@ -105,6 +108,7 @@ enum TicketStatus {
   IN_PROGRESS
   RESOLVED
   CLOSED
+  WAITING
 }
 
 enum TicketCategory {
@@ -112,6 +116,10 @@ enum TicketCategory {
   DELIVERY
   BILLING
   OTHER
+  MISSED_DELIVERY
+  QUALITY
+  RIDER
+  ADDRESS
 }
 
 enum TicketPriority {
@@ -160,6 +168,10 @@ model User {
   closedReconciliations ReconciliationDay[] @relation("ReconciliationClosedBy")
   assignedTickets       Ticket[]            @relation("TicketAssignee")
   ticketMessages        TicketMessage[]
+  invitedAt             DateTime?
+  backupCodes           BackupCode[]
+  passwordResets        PasswordReset[]
+  trustedDevices        TrustedDevice[]
 }
 
 model RefreshToken {
@@ -172,12 +184,15 @@ model RefreshToken {
   createdAt    DateTime  @default(now())
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  userAgent String?
+  ip        String?
+
   @@index([userId])
 }
 
 model Role {
-  id          String    @id @default(cuid())
-  code        StaffRole @unique
+  id          String           @id @default(cuid())
+  code        StaffRole        @unique
   name        String
   users       UserRole[]
   permissions RolePermission[]
@@ -219,28 +234,30 @@ model Customer {
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 
-  addresses     Address[]
-  subscriptions Subscription[]
-  invoices      Invoice[]
-  payments      Payment[]
-  adjustments   BillingAdjustment[]
-  tickets       Ticket[]
-  conversations Conversation[]
-  statements    StatementSend[]
-  sessions      CustomerSession[]
-  dataRequests  DataRequest[]
-  wallet        Wallet?
+  addresses        Address[]
+  subscriptions    Subscription[]
+  invoices         Invoice[]
+  payments         Payment[]
+  adjustments      BillingAdjustment[]
+  tickets          Ticket[]
+  conversations    Conversation[]
+  statements       StatementSend[]
+  sessions         CustomerSession[]
+  dataRequests     DataRequest[]
+  wallet           Wallet?
   walletStatements WalletStatement[]
   promoRedemptions PromoRedemption[]
-  referralsMade Referral[] @relation("ReferralsMade")
-  referralReceived Referral? @relation("ReferralReceived")
-  orders        Order[]
-  ratings       Rating[]
-  deviceTokens  DeviceToken[]
-  notifications Notification[]
-  rewardReviews RewardReview[]
-  familyContacts FamilyContact[]
-  notifyPref    NotifyPref?
+  referralsMade    Referral[]          @relation("ReferralsMade")
+  referralReceived Referral?           @relation("ReferralReceived")
+  orders           Order[]
+  ratings          Rating[]
+  deviceTokens     DeviceToken[]
+  notifications    Notification[]
+  rewardReviews    RewardReview[]
+  familyContacts   FamilyContact[]
+  notifyPref       NotifyPref?
+  contactEmail     String?
+  photoKey         String?
 }
 
 model FamilyContact {
@@ -251,16 +268,22 @@ model FamilyContact {
   createdAt  DateTime @default(now())
   customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
+  relation   String?
+  notify     Boolean @default(false)
+  canReceive Boolean @default(true)
+
   @@unique([customerId, phone])
   @@index([customerId])
 }
 
 model NotifyPref {
-  customerId String  @id
-  push       Boolean @default(true)
-  sms        Boolean @default(true)
-  whatsapp   Boolean @default(true)
+  customerId String   @id
+  push       Boolean  @default(true)
+  sms        Boolean  @default(true)
+  whatsapp   Boolean  @default(true)
   customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  /// Topic to channel switches, for example {"OFFERS":{"sms":false}}. A missing entry is on.
+  topics     Json     @default("{}")
 }
 
 model Lead {
@@ -275,6 +298,10 @@ model Lead {
   flowToken   String     @unique
   createdAt   DateTime   @default(now())
   updatedAt   DateTime   @updatedAt
+  wantedQty   Int?
+  wantedUnit  String?
+  wantedSlot  Slot?
+  customerId  String?
 }
 
 model FlowSubmission {
@@ -288,12 +315,12 @@ model FlowSubmission {
 }
 
 model Address {
-  id           String  @id @default(cuid())
+  id           String   @id @default(cuid())
   customerId   String
   label        String
   text         String
-  lat          Decimal @db.Decimal(9, 6)
-  lng          Decimal @db.Decimal(9, 6)
+  lat          Decimal  @db.Decimal(9, 6)
+  lng          Decimal  @db.Decimal(9, 6)
   zoneId       String
   instructions String?
   customer     Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
@@ -302,15 +329,17 @@ model Address {
   subscriptions Subscription[]
   orders        Order[]
 
+  isDefault Boolean @default(false)
+
   @@index([customerId])
 }
 
 model Zone {
-  id         String  @id @default(cuid())
-  name       String  @unique
+  id         String     @id @default(cuid())
+  name       String     @unique
   polygon    Json
-  active     Boolean @default(true)
-  minBalance Int     @default(0)
+  active     Boolean    @default(true)
+  minBalance Int        @default(0)
   slots      Slot[]
   riders     Rider[]
   addresses  Address[]
@@ -325,11 +354,16 @@ model Product {
   active Boolean @default(true)
   addon  Boolean @default(false)
 
-  subscriptions   Subscription[]
-  batches         InventoryBatch[]
-  stockMovements  StockMovement[]
-  invoiceLines    InvoiceLine[]
-  orderLines      OrderLine[]
+  subscriptions  Subscription[]
+  batches        InventoryBatch[]
+  stockMovements StockMovement[]
+  invoiceLines   InvoiceLine[]
+  orderLines     OrderLine[]
+  category       String?
+  reorderAt      Int              @default(0)
+  inApp          Boolean          @default(true)
+  imageKey       String?
+  prices         ProductPrice[]
 }
 
 model Subscription {
@@ -344,12 +378,17 @@ model Subscription {
   createdAt  DateTime           @default(now())
   updatedAt  DateTime           @updatedAt
 
-  customer Customer             @relation(fields: [customerId], references: [id])
-  address  Address              @relation(fields: [addressId], references: [id])
-  product  Product              @relation(fields: [productId], references: [id])
-  changes  SubscriptionChange[]
-  pauses   Pause[]
+  customer   Customer             @relation(fields: [customerId], references: [id])
+  address    Address              @relation(fields: [addressId], references: [id])
+  product    Product              @relation(fields: [productId], references: [id])
+  changes    SubscriptionChange[]
+  pauses     Pause[]
   deliveries Delivery[]
+  dayChanges DayChange[]
+
+  /// ISO weekdays, 1 is Monday. Every day is all seven.
+  days         Int[]   @default([1, 2, 3, 4, 5, 6, 7])
+  cancelReason String?
 
   @@index([customerId])
 }
@@ -366,60 +405,65 @@ model SubscriptionChange {
 }
 
 model Pause {
-  id             String   @id @default(cuid())
+  id             String       @id @default(cuid())
   subscriptionId String
-  fromDate       DateTime @db.Date
-  toDate         DateTime @db.Date
+  fromDate       DateTime     @db.Date
+  toDate         DateTime     @db.Date
   reason         String?
   subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  remind         Boolean      @default(false)
 }
 
 model Delivery {
-  id            String         @id @default(cuid())
+  id             String         @id @default(cuid())
   subscriptionId String
-  date          DateTime       @db.Date
-  slot          Slot
-  zoneId        String
-  qty           Int
-  unitPrice     Int?
-  status        DeliveryStatus @default(SCHEDULED)
-  riderId       String?
-  routeId       String?
-  failureReason String?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  date           DateTime       @db.Date
+  slot           Slot
+  zoneId         String
+  qty            Int
+  unitPrice      Int?
+  status         DeliveryStatus @default(SCHEDULED)
+  riderId        String?
+  routeId        String?
+  failureReason  String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 
-  subscription Subscription @relation(fields: [subscriptionId], references: [id])
-  zone         Zone         @relation(fields: [zoneId], references: [id])
-  rider        Rider?       @relation(fields: [riderId], references: [id])
-  route        Route?       @relation(fields: [routeId], references: [id])
+  subscription Subscription     @relation(fields: [subscriptionId], references: [id])
+  zone         Zone             @relation(fields: [zoneId], references: [id])
+  rider        Rider?           @relation(fields: [riderId], references: [id])
+  route        Route?           @relation(fields: [routeId], references: [id])
   stop         RouteStop?
   proof        ProofOfDelivery?
   rating       Rating?
+
+  failureNote String?
 
   @@unique([subscriptionId, date, slot])
   @@index([date, slot, zoneId])
 }
 
 model Rider {
-  id       String  @id @default(cuid())
-  name     String
-  phone    String  @unique
-  active   Boolean @default(true)
-  zones    Zone[]
-  routes   Route[]
-  deliveries Delivery[]
-  payoutRatePaisa Int @default(0)
-  payouts RiderPayout[]
-  cashCollections CashCollection[]
+  id                 String              @id @default(cuid())
+  name               String
+  phone              String              @unique
+  active             Boolean             @default(true)
+  zones              Zone[]
+  routes             Route[]
+  deliveries         Delivery[]
+  payoutRatePaisa    Int                 @default(0)
+  payouts            RiderPayout[]
+  cashCollections    CashCollection[]
   reconciliationDays ReconciliationDay[]
-  shifts       RiderShift[]
-  locations    RiderLocation[]
-  devices      RiderDevice[]
-  deviceTokens DeviceToken[]
-  sessions     RiderSession[]
-  loadOuts     LoadOut[]
-  reports      RiderReport[]
+  shifts             RiderShift[]
+  locations          RiderLocation[]
+  devices            RiderDevice[]
+  deviceTokens       DeviceToken[]
+  sessions           RiderSession[]
+  loadOuts           LoadOut[]
+  reports            RiderReport[]
+  slots              Slot[]              @default([MORNING, EVENING])
+  createdAt          DateTime            @default(now())
 }
 
 enum PayoutStatus {
@@ -441,21 +485,24 @@ model RiderPayout {
   createdAt   DateTime     @default(now())
   rider       Rider        @relation(fields: [riderId], references: [id])
 
+  bonus      Int @default(0)
+  deductions Int @default(0)
+
   @@unique([riderId, periodStart, periodEnd])
   @@index([periodStart, periodEnd])
 }
 
 model Route {
-  id        String   @id @default(cuid())
-  date      DateTime @db.Date
-  slot      Slot
-  riderId   String
-  createdAt DateTime @default(now())
-  rider     Rider    @relation(fields: [riderId], references: [id])
-  stops     RouteStop[]
+  id         String      @id @default(cuid())
+  date       DateTime    @db.Date
+  slot       Slot
+  riderId    String
+  createdAt  DateTime    @default(now())
+  rider      Rider       @relation(fields: [riderId], references: [id])
+  stops      RouteStop[]
   deliveries Delivery[]
-  manifest  Manifest?
-  loadOut   LoadOut?
+  manifest   Manifest?
+  loadOut    LoadOut?
 }
 
 model RouteStop {
@@ -478,22 +525,22 @@ model Manifest {
 }
 
 model InventoryBatch {
-  id        String   @id @default(cuid())
-  date      DateTime @db.Date
-  productId String
-  qtyIn     Int
-  source    String
-  expiry    DateTime @db.Date
-  product   Product  @relation(fields: [productId], references: [id])
-  coldChainLogs ColdChainLog[]
+  id             String          @id @default(cuid())
+  date           DateTime        @db.Date
+  productId      String
+  qtyIn          Int
+  source         String
+  expiry         DateTime        @db.Date
+  product        Product         @relation(fields: [productId], references: [id])
+  coldChainLogs  ColdChainLog[]
   stockMovements StockMovement[]
 }
 
 model ColdChainLog {
-  id           String   @id @default(cuid())
+  id           String          @id @default(cuid())
   batchId      String?
   location     String?
-  temperature  Decimal  @db.Decimal(5, 2)
+  temperature  Decimal         @db.Decimal(5, 2)
   recordedAt   DateTime
   recordedById String
   batch        InventoryBatch? @relation(fields: [batchId], references: [id])
@@ -515,23 +562,25 @@ model StockMovement {
 }
 
 model Invoice {
-  id           String        @id @default(cuid())
+  id           String              @id @default(cuid())
   customerId   String
-  periodStart  DateTime      @db.Date
-  periodEnd    DateTime      @db.Date
+  periodStart  DateTime            @db.Date
+  periodEnd    DateTime            @db.Date
   total        Int
-  status       InvoiceStatus @default(DRAFT)
-  kind         InvoiceKind   @default(INVOICE)
-  carryForward Int           @default(0)
+  status       InvoiceStatus       @default(DRAFT)
+  kind         InvoiceKind         @default(INVOICE)
+  carryForward Int                 @default(0)
   issuedAt     DateTime?
   storageKey   String?
   carriedAt    DateTime?
-  createdAt    DateTime      @default(now())
-  customer     Customer      @relation(fields: [customerId], references: [id])
+  createdAt    DateTime            @default(now())
+  customer     Customer            @relation(fields: [customerId], references: [id])
   lines        InvoiceLine[]
   payments     Payment[]
   adjustments  BillingAdjustment[]
   reminders    PaymentReminder[]
+
+  number Int @unique @default(autoincrement())
 
   @@index([customerId, periodStart, periodEnd])
 }
@@ -552,13 +601,13 @@ model BillingAdjustment {
 }
 
 model WalletStatement {
-  id          String   @id @default(cuid())
+  id          String                @id @default(cuid())
   customerId  String
-  periodStart DateTime @db.Date
-  periodEnd   DateTime @db.Date
+  periodStart DateTime              @db.Date
+  periodEnd   DateTime              @db.Date
   total       Int
-  createdAt   DateTime @default(now())
-  customer    Customer @relation(fields: [customerId], references: [id])
+  createdAt   DateTime              @default(now())
+  customer    Customer              @relation(fields: [customerId], references: [id])
   lines       WalletStatementLine[]
 
   @@unique([customerId, periodStart, periodEnd])
@@ -576,31 +625,32 @@ model WalletStatementLine {
 }
 
 model InvoiceLine {
-  id          String  @id @default(cuid())
+  id          String   @id @default(cuid())
   invoiceId   String
   productId   String?
   description String
   qty         Int
   unitPrice   Int
   amount      Int
-  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
   product     Product? @relation(fields: [productId], references: [id])
 }
 
 model Payment {
-  id               String        @id @default(cuid())
+  id               String          @id @default(cuid())
   customerId       String
   invoiceId        String?
   cashCollectionId String?
   method           PaymentMethod
   amount           Int
   reference        String?
-  status           PaymentStatus @default(PENDING)
+  status           PaymentStatus   @default(PENDING)
   proofFileId      String?
-  createdAt        DateTime      @default(now())
-  customer         Customer      @relation(fields: [customerId], references: [id])
-  invoice          Invoice?      @relation(fields: [invoiceId], references: [id])
+  createdAt        DateTime        @default(now())
+  customer         Customer        @relation(fields: [customerId], references: [id])
+  invoice          Invoice?        @relation(fields: [invoiceId], references: [id])
   cashCollection   CashCollection? @relation(fields: [cashCollectionId], references: [id])
+  number           Int             @unique @default(autoincrement())
 }
 
 model CashCollection {
@@ -635,37 +685,42 @@ model StatementSend {
 }
 
 model ReconciliationDay {
-  id                String    @id @default(cuid())
-  date              DateTime  @db.Date
-  riderId           String
-  expectedAmount    Int
-  collectedAmount   Int
-  handedAmount      Int       @default(0)
-  variance          Int
-  reason            String?
-  note              String?
-  closedById        String?
-  closedAt          DateTime?
-  rider             Rider     @relation(fields: [riderId], references: [id])
-  closedBy          User?     @relation("ReconciliationClosedBy", fields: [closedById], references: [id])
+  id              String    @id @default(cuid())
+  date            DateTime  @db.Date
+  riderId         String
+  expectedAmount  Int
+  collectedAmount Int
+  handedAmount    Int       @default(0)
+  variance        Int
+  reason          String?
+  note            String?
+  closedById      String?
+  closedAt        DateTime?
+  rider           Rider     @relation(fields: [riderId], references: [id])
+  closedBy        User?     @relation("ReconciliationClosedBy", fields: [closedById], references: [id])
+
+  receivedById String?
 
   @@unique([date, riderId])
 }
 
 model Ticket {
-  id          String         @id @default(cuid())
-  customerId  String
-  subject     String
-  status      TicketStatus   @default(OPEN)
-  category    TicketCategory @default(OTHER)
-  priority    TicketPriority @default(NORMAL)
-  assigneeId  String?
-  slaDueAt    DateTime?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
-  customer    Customer       @relation(fields: [customerId], references: [id])
-  assignee    User?          @relation("TicketAssignee", fields: [assigneeId], references: [id])
-  messages    TicketMessage[]
+  id         String          @id @default(cuid())
+  customerId String
+  subject    String
+  status     TicketStatus    @default(OPEN)
+  category   TicketCategory  @default(OTHER)
+  priority   TicketPriority  @default(NORMAL)
+  assigneeId String?
+  slaDueAt   DateTime?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  customer   Customer        @relation(fields: [customerId], references: [id])
+  assignee   User?           @relation("TicketAssignee", fields: [assigneeId], references: [id])
+  messages   TicketMessage[]
+
+  number     Int     @unique @default(autoincrement())
+  deliveryId String?
 
   @@index([customerId])
 }
@@ -712,6 +767,13 @@ model MessageTemplate {
   variables Json
   approved  Boolean  @default(false)
   createdAt DateTime @default(now())
+
+  category   String         @default("UTILITY")
+  status     TemplateStatus @default(PENDING)
+  body       String?
+  buttons    Json           @default("[]")
+  metaId     String?
+  lastUsedAt DateTime?
 
   @@unique([name, language])
 }
@@ -784,6 +846,8 @@ model DataRequest {
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
   customer   Customer          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  fileKey String?
 
   @@index([customerId, kind, status])
 }
@@ -872,13 +936,15 @@ model Wallet {
   createdAt       DateTime     @default(now())
   updatedAt       DateTime     @updatedAt
 
-  customer Customer      @relation(fields: [customerId], references: [id])
-  entries  LedgerEntry[]
-  topUps   TopUp[]
-  refunds  Refund[]
-  deposits Deposit[]
-  orders    Order[]
-  approvals Approval[]
+  customer        Customer      @relation(fields: [customerId], references: [id])
+  entries         LedgerEntry[]
+  topUps          TopUp[]
+  refunds         Refund[]
+  deposits        Deposit[]
+  orders          Order[]
+  approvals       Approval[]
+  autoTopUpBelow  Int?
+  autoTopUpMethod String?
 }
 
 model Approval {
@@ -933,6 +999,8 @@ model TopUp {
   updatedAt   DateTime    @updatedAt
   wallet      Wallet      @relation(fields: [walletId], references: [id])
 
+  reference String?
+
   @@index([walletId, status])
 }
 
@@ -952,18 +1020,20 @@ model Refund {
 }
 
 model PromoCode {
-  id             String    @id @default(cuid())
-  code           String    @unique
+  id             String            @id @default(cuid())
+  code           String            @unique
   kind           PromoKind
   amount         Int
-  minTopUp       Int       @default(0)
-  perUserLimit   Int       @default(1)
+  minTopUp       Int               @default(0)
+  perUserLimit   Int               @default(1)
   totalLimit     Int?
-  firstTopUpOnly Boolean   @default(false)
+  firstTopUpOnly Boolean           @default(false)
   startsAt       DateTime?
   endsAt         DateTime?
-  active         Boolean   @default(true)
+  active         Boolean           @default(true)
   redemptions    PromoRedemption[]
+  maxCredit      Int?
+  zoneIds        String[]          @default([])
 }
 
 model PromoRedemption {
@@ -1047,6 +1117,8 @@ model Order {
   address    Address?    @relation(fields: [addressId], references: [id])
   lines      OrderLine[]
 
+  number Int @unique @default(autoincrement())
+
   @@index([customerId, date])
 }
 
@@ -1074,24 +1146,24 @@ model ProofOfDelivery {
 }
 
 model RiderShift {
-  id        String    @id @default(cuid())
+  id        String          @id @default(cuid())
   riderId   String
   startedAt DateTime
   endedAt   DateTime?
-  rider     Rider     @relation(fields: [riderId], references: [id])
+  rider     Rider           @relation(fields: [riderId], references: [id])
   locations RiderLocation[]
 
   @@index([riderId, startedAt])
 }
 
 model RiderLocation {
-  id         String     @id @default(cuid())
+  id         String      @id @default(cuid())
   riderId    String
   shiftId    String?
-  lat        Decimal    @db.Decimal(9, 6)
-  lng        Decimal    @db.Decimal(9, 6)
-  recordedAt DateTime   @default(now())
-  rider      Rider      @relation(fields: [riderId], references: [id])
+  lat        Decimal     @db.Decimal(9, 6)
+  lng        Decimal     @db.Decimal(9, 6)
+  recordedAt DateTime    @default(now())
+  rider      Rider       @relation(fields: [riderId], references: [id])
   shift      RiderShift? @relation(fields: [shiftId], references: [id])
 
   @@index([riderId, recordedAt])
@@ -1104,6 +1176,13 @@ model RiderDevice {
   approved  Boolean  @default(false)
   createdAt DateTime @default(now())
   rider     Rider    @relation(fields: [riderId], references: [id])
+
+  model        String?
+  platform     String?
+  approvedById String?
+  approvedAt   DateTime?
+  revokedAt    DateTime?
+  lastSeenAt   DateTime?
 
   @@unique([riderId, deviceId])
 }
@@ -1144,6 +1223,8 @@ model RiderReport {
   createdAt DateTime        @default(now())
   rider     Rider           @relation(fields: [riderId], references: [id])
 
+  category String?
+
   @@index([riderId, createdAt])
 }
 
@@ -1157,6 +1238,8 @@ model Rating {
   delivery   Delivery @relation(fields: [deliveryId], references: [id])
   customer   Customer @relation(fields: [customerId], references: [id])
 
+  tags String[] @default([])
+
   @@index([customerId])
 }
 
@@ -1165,6 +1248,7 @@ model Segment {
   name      String     @unique
   rule      Json
   campaigns Campaign[]
+  updatedAt DateTime   @default(now()) @updatedAt
 }
 
 model Campaign {
@@ -1178,16 +1262,19 @@ model Campaign {
   createdAt     DateTime       @default(now())
   segment       Segment?       @relation(fields: [segmentId], references: [id])
   notifications Notification[]
+  channels      String[]       @default([])
+  templateName  String?
+  pushBody      String?
 }
 
 model DeviceToken {
-  id         String   @id @default(cuid())
+  id         String    @id @default(cuid())
   customerId String?
   riderId    String?
-  token      String   @unique
+  token      String    @unique
   platform   String
   deviceId   String?
-  createdAt  DateTime @default(now())
+  createdAt  DateTime  @default(now())
   customer   Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
   rider      Rider?    @relation(fields: [riderId], references: [id], onDelete: Cascade)
 
@@ -1207,6 +1294,8 @@ model Notification {
   customer   Customer?          @relation(fields: [customerId], references: [id], onDelete: Cascade)
   campaign   Campaign?          @relation(fields: [campaignId], references: [id])
 
+  readAt DateTime?
+
   @@index([customerId, createdAt])
   @@index([status, createdAt])
 }
@@ -1220,5 +1309,90 @@ model GatewaySettlement {
   matched    Boolean  @default(false)
   raw        Json?
 
+  fee Int @default(0)
+
   @@unique([gateway, gatewayRef])
+}
+
+enum TemplateStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// A one-time sign-in code for staff who lose their authenticator.
+model BackupCode {
+  id        String    @id @default(cuid())
+  userId    String
+  codeHash  String    @unique
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordReset {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+/// A computer that may skip the second step until it expires.
+model TrustedDevice {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// A price that starts on a date. Deliveries before that date keep the old price.
+model ProductPrice {
+  id            String    @id @default(cuid())
+  productId     String
+  price         Int
+  effectiveFrom DateTime  @db.Date
+  appliedAt     DateTime?
+  createdBy     String?
+  createdAt     DateTime  @default(now())
+  product       Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, effectiveFrom])
+}
+
+/// A quantity for one date only. The plan goes back to its usual quantity the next day.
+model DayChange {
+  id             String       @id @default(cuid())
+  subscriptionId String
+  date           DateTime     @db.Date
+  qty            Int
+  source         ChangeSource
+  createdAt      DateTime     @default(now())
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([subscriptionId, date])
+}
+
+/// No zones means every zone. The slots listed are the ones that do not run.
+model Holiday {
+  id         String    @id @default(cuid())
+  date       DateTime  @db.Date
+  name       String
+  zoneIds    String[]  @default([])
+  slots      Slot[]    @default([MORNING, EVENING])
+  notify     Boolean   @default(false)
+  notifiedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([date])
 }

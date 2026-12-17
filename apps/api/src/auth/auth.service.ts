@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { PrismaClient } from '@zk/db';
@@ -12,7 +13,8 @@ import { loadEnv } from '../env.js';
 import type { AuthUser } from './auth-user.js';
 import { NOW } from './now.js';
 import { PASSWORDS, type Passwords } from './passwords.js';
-import { ACCESS_TTL_SECONDS, LOCK_AFTER_FAILURES, LOCK_MS, REFRESH_TTL_MS } from './policy.js';
+import { ACCESS_TTL_SECONDS, LOCK_AFTER_FAILURES, LOCK_MS, REFRESH_TTL_MS, SESSION_PREFIX } from './policy.js';
+import { RecoveryService } from './recovery.service.js';
 import { createTotpSecret, totpUrl, totpValid } from './totp.js';
 
 type UserWithRoles = {
@@ -28,10 +30,21 @@ type UserWithRoles = {
   roles: { role: { code: string } }[];
 };
 
+export type SignInClient = { ip?: string; userAgent?: string };
+
+export type SignInOptions = SignInClient & {
+  backupCode?: string;
+  trustToken?: string;
+  trustDevice?: boolean;
+  /** Off means the session ends when the browser closes. */
+  keep?: boolean;
+};
+
 export type SignedIn = {
   accessToken: string;
   expiresIn: number;
   refreshToken: string;
+  trustToken?: string;
   user: AuthUser;
 };
 
@@ -46,43 +59,56 @@ export class AuthService {
     @Inject(PrismaClient) private readonly prisma: PrismaClient,
     @Inject(PASSWORDS) private readonly passwords: Passwords,
     @Inject(NOW) private readonly now: () => Date,
+    @Optional() @Inject(RecoveryService) private readonly recovery?: RecoveryService,
   ) {
     const env = loadEnv();
     this.accessKey = new TextEncoder().encode(env.JWT_ACCESS_SECRET);
     this.refreshSecret = env.JWT_REFRESH_SECRET;
   }
 
-  async login(email: string, password: string, totp: string | undefined): Promise<SignedIn> {
+  async login(email: string, password: string, totp: string | undefined, options: SignInOptions = {}): Promise<SignedIn> {
     const user = await this.prisma.user.findUnique({ where: { email }, include: userInclude });
     if (!user || !user.active) {
       throw new UnauthorizedException('Invalid email or password');
     }
     const current = this.now();
     if (user.lockedUntil && user.lockedUntil.getTime() > current.getTime()) {
-      throw new UnauthorizedException('Account locked');
+      throw locked(user.lockedUntil);
     }
     const attemptsSoFar =
       user.lockedUntil && user.lockedUntil.getTime() <= current.getTime() ? 0 : user.failedAttempts;
     const passwordOk = await this.passwords.verify(user.passwordHash, password);
     if (!passwordOk) {
-      await this.recordFailure(user.id, attemptsSoFar);
-      throw new UnauthorizedException(this.failureMessage(attemptsSoFar + 1));
+      const until = await this.recordFailure(user.id, attemptsSoFar);
+      throw until ? locked(until) : new UnauthorizedException('Invalid email or password');
     }
-    if (user.totpEnabled) {
+    if (user.totpEnabled && !(await this.recovery?.trusted(user.id, options.trustToken))) {
       const secret = user.totpSecret;
-      if (secret === null || totp === undefined || !totpValid(secret, totp)) {
-        await this.recordFailure(user.id, attemptsSoFar);
-        throw new UnauthorizedException(totp === undefined ? 'Sign-in code required' : 'Invalid sign-in code');
+      if (totp === undefined && options.backupCode === undefined) {
+        // The password was right, so asking for the second step is not a failed attempt.
+        throw new UnauthorizedException('Sign-in code required');
+      }
+      const passed =
+        options.backupCode !== undefined
+          ? ((await this.recovery?.useBackupCode(user.id, options.backupCode)) ?? false)
+          : secret !== null && totp !== undefined && totpValid(secret, totp);
+      if (!passed) {
+        const until = await this.recordFailure(user.id, attemptsSoFar);
+        throw until ? locked(until) : new UnauthorizedException('Invalid sign-in code');
       }
     }
     await this.prisma.user.update({
       where: { id: user.id },
       data: { failedAttempts: 0, lockedUntil: null },
     });
-    return this.issue(user);
+    const signedIn = await this.issue(user, options);
+    if (user.totpEnabled && options.trustDevice && this.recovery) {
+      return { ...signedIn, trustToken: await this.recovery.trust(user.id) };
+    }
+    return signedIn;
   }
 
-  async refresh(raw: string | undefined): Promise<SignedIn> {
+  async refresh(raw: string | undefined, client: SignInClient = {}): Promise<SignedIn> {
     if (raw === undefined || raw.length === 0) {
       throw new UnauthorizedException('Sign in required');
     }
@@ -107,7 +133,7 @@ export class AuthService {
     if (!user || !user.active) {
       throw new UnauthorizedException('Sign in required');
     }
-    const nextRaw = randomBytes(32).toString('base64url');
+    const nextRaw = newRefresh(!raw.startsWith(SESSION_PREFIX));
     const nextId = randomUUID();
     await this.prisma.$transaction([
       this.prisma.refreshToken.update({
@@ -119,6 +145,7 @@ export class AuthService {
           id: nextId,
           userId: user.id,
           tokenHash: this.hashRefresh(nextRaw),
+          ...clientRow(client),
           expiresAt: new Date(this.now().getTime() + REFRESH_TTL_MS),
         },
       }),
@@ -171,6 +198,11 @@ export class AuthService {
     return this.toAuthUser(user);
   }
 
+  async totpOn(userId: string): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { totpEnabled: true } });
+    return user?.totpEnabled ?? false;
+  }
+
   async beginTotp(userId: string, email: string): Promise<{ secret: string; url: string }> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) {
@@ -210,25 +242,27 @@ export class AuthService {
       where: { id: userId },
       data: { totpEnabled: false, totpSecret: null },
     });
+    await this.recovery?.forgetSecondStep(userId);
   }
 
-  private async issue(user: UserWithRoles): Promise<SignedIn> {
+  private async issue(user: UserWithRoles, options: SignInOptions): Promise<SignedIn> {
     const authUser = await this.toAuthUser(user);
     return {
       accessToken: await this.signAccess(user.id),
       expiresIn: ACCESS_TTL_SECONDS,
-      refreshToken: await this.issueRefresh(user.id),
+      refreshToken: await this.issueRefresh(user.id, options),
       user: authUser,
     };
   }
 
-  private async issueRefresh(userId: string): Promise<string> {
-    const raw = randomBytes(32).toString('base64url');
+  private async issueRefresh(userId: string, options: SignInOptions): Promise<string> {
+    const raw = newRefresh(options.keep !== false);
     await this.prisma.refreshToken.create({
       data: {
         id: randomUUID(),
         userId,
         tokenHash: this.hashRefresh(raw),
+        ...clientRow(options),
         expiresAt: new Date(this.now().getTime() + REFRESH_TTL_MS),
       },
     });
@@ -249,20 +283,17 @@ export class AuthService {
     return createHmac('sha256', this.refreshSecret).update(raw).digest('hex');
   }
 
-  private async recordFailure(userId: string, attemptsSoFar: number): Promise<void> {
+  private async recordFailure(userId: string, attemptsSoFar: number): Promise<Date | null> {
     const failedAttempts = attemptsSoFar + 1;
+    const lockedUntil = failedAttempts >= LOCK_AFTER_FAILURES ? new Date(this.now().getTime() + LOCK_MS) : null;
     await this.prisma.user.update({
       where: { id: userId },
       data: {
         failedAttempts,
-        lockedUntil:
-          failedAttempts >= LOCK_AFTER_FAILURES ? new Date(this.now().getTime() + LOCK_MS) : null,
+        lockedUntil,
       },
     });
-  }
-
-  private failureMessage(attempts: number): string {
-    return attempts >= LOCK_AFTER_FAILURES ? 'Account locked' : 'Invalid email or password';
+    return lockedUntil;
   }
 
   private async toAuthUser(user: UserWithRoles): Promise<AuthUser> {
@@ -292,6 +323,21 @@ export class AuthService {
     }
     return [...granted];
   }
+}
+
+function locked(until: Date): UnauthorizedException {
+  return new UnauthorizedException({ statusCode: 401, message: 'Account locked', lockedUntil: until.toISOString() });
+}
+
+function newRefresh(keep: boolean): string {
+  return `${keep ? '' : SESSION_PREFIX}${randomBytes(32).toString('base64url')}`;
+}
+
+function clientRow(client: SignInClient): { ip?: string; userAgent?: string } {
+  return {
+    ...(client.ip ? { ip: client.ip } : {}),
+    ...(client.userAgent ? { userAgent: client.userAgent.slice(0, 300) } : {}),
+  };
 }
 
 function blockedAudience(audience: unknown): boolean {

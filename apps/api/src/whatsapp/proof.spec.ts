@@ -37,4 +37,13 @@ describe('payment proof photos', () => {
     expect(key).toBe('payments/wamid.proof');
     expect(saved).toEqual([{ id: 'msg_1', key: 'payments/wamid.proof' }]);
   });
+
+  it('reads captions, files, template buttons and shared locations', () => {
+    const read = (message: Record<string, unknown>) =>
+      parseWebhook({ entry: [{ changes: [{ value: { messages: [{ from: '923001110001', id: 'wamid.x', timestamp: '1', ...message }] } }] }] }).messages[0];
+    expect(read({ type: 'image', image: { id: 'm1', mime_type: 'image/jpeg', caption: 'Paid 1,960' } })).toMatchObject({ body: '[image] Paid 1,960', caption: 'Paid 1,960' });
+    expect(read({ type: 'document', document: { id: 'm2', mime_type: 'application/pdf' } })).toMatchObject({ mediaId: 'm2', mediaType: 'application/pdf' });
+    expect(read({ type: 'button', button: { payload: 'pay', text: 'Pay now' } })).toMatchObject({ body: 'Pay now', replyId: 'pay' });
+    expect(read({ type: 'location', location: { latitude: 31.48, longitude: 74.44 } })).toMatchObject({ location: { lat: '31.480000', lng: '74.440000' } });
+  });
 });

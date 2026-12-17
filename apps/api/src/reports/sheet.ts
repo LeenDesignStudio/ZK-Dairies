@@ -1,6 +1,12 @@
 import { crc32 } from 'node:zlib';
 
-function cell(value: string): string {
+/** Spreadsheets run a cell that starts with one of these. A phone or a plain number is left alone. */
+function inert(value: string): string {
+  return /^[=@\t\r]/.test(value) || (/^[+-]/.test(value) && !/^[+-]?[\d\s.,]+$/.test(value)) ? `'${value}` : value;
+}
+
+function cell(raw: string): string {
+  const value = inert(raw);
   if (/[",\n\r]/.test(value)) {
     return `"${value.replaceAll('"', '""')}"`;
   }

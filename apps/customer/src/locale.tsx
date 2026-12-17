@@ -5,25 +5,25 @@ import { deviceStore } from './store';
 
 const KEY = 'zk.customer.locale';
 
-const LocaleContext = createContext<{ locale: Locale; toggle: () => void }>({
+const LocaleContext = createContext<{ locale: Locale; setLocale: (next: Locale) => void }>({
   locale: 'en',
-  toggle: () => undefined,
+  setLocale: () => undefined,
 });
 
 export function LocaleProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocale] = useState<Locale>('en');
+  const [locale, show] = useState<Locale | null>(null);
 
   useEffect(() => {
     void deviceStore()
       .get(KEY)
-      .then((stored) => {
-        if (stored === 'ur' || stored === 'en') {
-          setLocale(stored);
-        }
-      });
+      .then((stored) => show(stored === 'ur' ? 'ur' : 'en'))
+      .catch(() => show('en'));
   }, []);
 
   useEffect(() => {
+    if (!locale) {
+      return;
+    }
     const rtl = locale === 'ur';
     I18nManager.allowRTL(true);
     if (I18nManager.isRTL !== rtl) {
@@ -31,15 +31,14 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
     }
   }, [locale]);
 
-  const toggle = () => {
-    const next: Locale = locale === 'en' ? 'ur' : 'en';
-    setLocale(next);
+  const setLocale = (next: Locale) => {
+    show(next);
     void deviceStore().set(KEY, next);
   };
 
-  return <LocaleContext.Provider value={{ locale, toggle }}>{children}</LocaleContext.Provider>;
+  return locale ? <LocaleContext.Provider value={{ locale, setLocale }}>{children}</LocaleContext.Provider> : null;
 }
 
-export function useLocale(): { locale: Locale; toggle: () => void } {
+export function useLocale(): { locale: Locale; setLocale: (next: Locale) => void } {
   return useContext(LocaleContext);
 }

@@ -4,6 +4,7 @@ import { normalizePhone } from '../whatsapp/phone.js';
 const REQUIRED = ['name', 'phone', 'address', 'lat', 'lng', 'product', 'qty', 'slot', 'startDate'] as const;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_ROWS = 2000;
+const ALREADY = 'This phone is already a customer';
 
 export type CatalogProduct = {
   id: string;
@@ -34,18 +35,23 @@ export type ImportReady = {
 
 export type ImportIssue = {
   row: number;
+  phone: string;
   message: string;
 };
 
 export type ImportPlan = {
   ready: ImportReady[];
   errors: ImportIssue[];
+  /** Rows whose phone is already a customer. They are left as they are. */
+  existing: ImportIssue[];
 };
 
 export type ImportCatalog = {
   zones: readonly ZoneShape[];
   products: readonly CatalogProduct[];
   phones: ReadonlySet<string>;
+  /** First start date that is still before the slot cut-off. Left out means any date. */
+  earliest?: Readonly<Record<'MORNING' | 'EVENING', string>>;
 };
 
 export function parseCsv(text: string): string[][] {
@@ -101,11 +107,21 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
+/** A local number such as 0300 1234567 becomes +92 300 1234567. */
+export function importPhone(raw: string): string {
+  const phone = normalizePhone(raw);
+  return /^\+03\d{9}$/.test(phone) ? `+92${phone.slice(2)}` : phone;
+}
+
+function fileError(message: string): ImportPlan {
+  return { ready: [], errors: [{ row: 1, phone: '', message }], existing: [] };
+}
+
 export function planImport(text: string, catalog: ImportCatalog): ImportPlan {
   const table = parseCsv(text);
   const header = table[0];
   if (!header) {
-    return { ready: [], errors: [{ row: 1, message: 'The file has no customers' }] };
+    return fileError('The file has no customers');
   }
   const columns = new Map<string, number>();
   header.forEach((name, index) => {
@@ -116,23 +132,18 @@ export function planImport(text: string, catalog: ImportCatalog): ImportPlan {
   });
   const missing = REQUIRED.filter((name) => !columns.has(name.toLowerCase()));
   if (missing.length > 0) {
-    return {
-      ready: [],
-      errors: [{ row: 1, message: `The file needs these columns: ${REQUIRED.join(', ')}` }],
-    };
+    return fileError(`The file needs these columns: ${REQUIRED.join(', ')}`);
   }
   const data = table.slice(1);
   if (data.length === 0) {
-    return { ready: [], errors: [{ row: 1, message: 'The file has no customers' }] };
+    return fileError('The file has no customers');
   }
   if (data.length > MAX_ROWS) {
-    return {
-      ready: [],
-      errors: [{ row: 1, message: 'The file has more than 2000 customers. Split it and import again.' }],
-    };
+    return fileError('The file has more than 2000 customers. Split it and import again.');
   }
   const ready: ImportReady[] = [];
   const errors: ImportIssue[] = [];
+  const existing: ImportIssue[] = [];
   const seen = new Set<string>();
   data.forEach((cells, index) => {
     const line = index + 2;
@@ -142,13 +153,14 @@ export function planImport(text: string, catalog: ImportCatalog): ImportPlan {
     };
     const parsed = readRow(line, value, catalog, seen);
     if ('message' in parsed) {
-      errors.push(parsed);
+      const issue = { row: line, phone: value('phone'), message: parsed.message };
+      (parsed.message === ALREADY ? existing : errors).push(issue);
       return;
     }
     seen.add(parsed.phone);
     ready.push(parsed);
   });
-  return { ready, errors };
+  return { ready, errors, existing };
 }
 
 function readRow(
@@ -156,12 +168,12 @@ function readRow(
   value: (name: string) => string,
   catalog: ImportCatalog,
   seen: ReadonlySet<string>,
-): ImportReady | ImportIssue {
+): ImportReady | { row: number; message: string } {
   const name = value('name');
   if (name.length === 0) {
     return { row: line, message: 'Name is required' };
   }
-  const phone = normalizePhone(value('phone'));
+  const phone = importPhone(value('phone'));
   const digits = phone.slice(1);
   if (digits.length < 10 || digits.length > 15) {
     return { row: line, message: 'Phone needs a full number' };
@@ -170,7 +182,7 @@ function readRow(
     return { row: line, message: 'This phone is already in the file' };
   }
   if (catalog.phones.has(phone)) {
-    return { row: line, message: 'This phone is already a customer' };
+    return { row: line, message: ALREADY };
   }
   const address = value('address');
   if (address.length === 0) {
@@ -200,6 +212,9 @@ function readRow(
   const startDate = value('startdate');
   if (!DATE.test(startDate)) {
     return { row: line, message: 'Start date must be YYYY-MM-DD' };
+  }
+  if (catalog.earliest && startDate < catalog.earliest[slot]) {
+    return { row: line, message: `Start date is before the cut-off. The first date is ${catalog.earliest[slot]}` };
   }
   const product = matchProduct(catalog.products, value('product'));
   if (product === 'missing') {

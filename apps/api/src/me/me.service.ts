@@ -1,27 +1,23 @@
 import { BadRequestException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import { randomBytes } from 'node:crypto';
 import { PrismaClient } from '@zk/db';
 import { businessDateIso } from '@zk/shared';
 import { z } from 'zod';
 import { PASSWORDS, type Passwords } from '../auth/passwords.js';
 import { customerPhone } from '../customer-auth/otp.js';
-import { CustomerAuthService } from '../customer-auth/customer-auth.service.js';
+import { CustomerAuthService, type CustomerSessionResult } from '../customer-auth/customer-auth.service.js';
 import { parseBody } from '../parse.js';
 import { MAPS, MASK, STORAGE } from '../providers/tokens.js';
 import type { MapsProvider, MaskProvider, StorageProvider } from '../providers/types.js';
 import { addIsoDays } from '../schedule/plan.js';
 import { ScheduleService } from '../schedule/schedule.service.js';
-import { slaDueAt } from '../support/handoff.js';
 import { TopUpService } from '../topups/topup.service.js';
 import { zoneForPoint, type ZoneShape } from '../whatsapp/zone.js';
 import { NotifyService } from '../notify/notify.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
+import { PlansService } from './plans.service.js';
 import { asDay, dayIso, isoDate, orderAmount, spanDays, statementCsv, validPin, validStars } from './rules.js';
 
 const FAMILY_LIMIT = 5;
-const START_WINDOW_DAYS = 60;
-const ORDER_WINDOW_DAYS = 14;
-const VACATION_DAYS = 30;
 const CALENDAR_DAYS = 120;
 
 const pointSchema = z.object({
@@ -37,6 +33,8 @@ const addressSchema = pointSchema.extend({
 
 const addressPatchSchema = z.object({
   label: z.string().trim().min(1).max(40).optional(),
+  text: z.string().trim().min(5).max(200).optional(),
+  isDefault: z.literal(true).optional(),
   instructions: z.string().trim().max(200).optional(),
   lat: z.number().finite().optional(),
   lng: z.number().finite().optional(),
@@ -47,17 +45,15 @@ const subscriptionSchema = z.object({
   productId: z.string().min(1),
   qty: z.number().int().min(1).max(20),
   slot: z.enum(['MORNING', 'EVENING']),
+  days: z.array(z.number().int().min(1).max(7)).min(1).max(7).optional(),
   startDate: z.string(),
 });
 
 const subscriptionPatchSchema = z.object({
   qty: z.number().int().min(1).max(20),
   slot: z.enum(['MORNING', 'EVENING']),
+  days: z.array(z.number().int().min(1).max(7)).min(1).max(7).optional(),
 });
-
-const daySchema = z.object({ date: z.string() });
-
-const vacationSchema = z.object({ from: z.string(), to: z.string() });
 
 const orderSchema = z.object({
   addressId: z.string().min(1),
@@ -69,6 +65,7 @@ const orderSchema = z.object({
 const ratingSchema = z.object({
   stars: z.number().int(),
   comment: z.string().trim().max(280).optional(),
+  tags: z.array(z.enum(['ON_TIME', 'FRESH', 'POLITE', 'LATE', 'LEAKED'])).max(5).default([]),
 });
 
 const topUpSchema = z.object({
@@ -84,11 +81,7 @@ const bankSchema = z.object({
   proofBase64: z.string().trim().min(1).max(3_000_000),
   contentType: z.string().trim().min(1).max(100),
   code: z.string().trim().min(3).max(20).optional(),
-});
-
-const autoSchema = z.object({
-  autoTopUp: z.boolean(),
-  autoTopUpAmount: z.number().int().positive().max(100_000_000).nullable().optional(),
+  reference: z.string().trim().max(60).optional(),
 });
 
 const pinSchema = z.object({
@@ -96,36 +89,30 @@ const pinSchema = z.object({
   current: z.string().optional(),
 });
 
-const languageSchema = z.object({ language: z.enum(['EN', 'UR']) });
-
-const notifySchema = z.object({
-  push: z.boolean(),
-  sms: z.boolean(),
-  whatsapp: z.boolean(),
-});
+const familyDetails = { relation: z.string().trim().max(30).optional(), notify: z.boolean().default(false), canReceive: z.boolean().default(true) };
 
 const familySchema = z.object({
   name: z.string().trim().min(1).max(80),
   phone: z.string().trim().min(8).max(20),
+  ...familyDetails,
 });
 
-const ticketSchema = z.object({
-  body: z.string().trim().min(1).max(1000),
-});
+const familyPatchSchema = z.object({ name: z.string().trim().min(1).max(80), ...familyDetails });
 
-const onboardSchema = z.object({
+const onboardSchema = addressSchema.extend({
+  signUpToken: z.string().min(20),
   name: z.string().trim().min(2).max(80),
-  phone: z.string().trim().min(8).max(20),
-  address: z.string().trim().min(5).max(200),
-  lat: z.number().finite(),
-  lng: z.number().finite(),
-  productId: z.string().min(1),
-  qty: z.number().int().min(1).max(20),
-  slot: z.enum(['MORNING', 'EVENING']),
-  startDate: z.string(),
+  email: z.union([z.literal(''), z.string().trim().email().max(120)]).optional(),
+  language: z.enum(['EN', 'UR']).default('EN'),
 });
 
 type SlotName = 'MORNING' | 'EVENING';
+
+type HomeStop = { id: string; subscriptionId: string; product: string; unit: string; slot: string; qty: number; status: string; address: string };
+
+function weekdays(days: readonly number[] | undefined): number[] {
+  return days ? [...new Set(days)].sort((a, b) => a - b) : [1, 2, 3, 4, 5, 6, 7];
+}
 
 @Injectable()
 export class MeService {
@@ -137,6 +124,7 @@ export class MeService {
     @Inject(TopUpService) private readonly topups: TopUpService,
     @Inject(ScheduleService) private readonly schedules: ScheduleService,
     @Inject(STORAGE) private readonly storage: StorageProvider,
+    @Inject(PlansService) private readonly plans: PlansService,
     @Optional() @Inject(NotifyService) private readonly notify?: NotifyService,
     @Optional() @Inject(MAPS) private readonly maps?: MapsProvider,
     @Optional() @Inject(MASK) private readonly mask?: MaskProvider,
@@ -150,23 +138,40 @@ export class MeService {
     autoTopUp: boolean;
     autoTopUpAmount: number | null;
     pinSet: boolean;
-    notify: { push: boolean; sms: boolean; whatsapp: boolean };
-    today: { id: string; product: string; unit: string; slot: string; qty: number; status: string }[];
+    unread: number;
+    cutoff: { time: string; from: string };
+    today: HomeStop[];
+    tomorrow: HomeStop[];
   }> {
     const customerId = await this.customers.customerId(header);
     const today = businessDateIso(new Date());
-    const customer = await this.prisma.customer.findUnique({
-      where: { id: customerId },
-      include: { wallet: true, notifyPref: true },
-    });
+    const tomorrow = addIsoDays(today, 1);
+    const customer = await this.prisma.customer.findUnique({ where: { id: customerId }, include: { wallet: true } });
     if (!customer) {
       throw new NotFoundException('Sign in required');
     }
-    const deliveries = await this.prisma.delivery.findMany({
-      where: { date: asDay(today), subscription: { customerId } },
-      include: { subscription: { include: { product: true } } },
-      orderBy: { slot: 'asc' },
-    });
+    const [rows, unread, cutoff] = await Promise.all([
+      this.prisma.delivery.findMany({
+        where: { date: { in: [asDay(today), asDay(tomorrow)] }, subscription: { customerId, status: { not: 'CANCELLED' } } },
+        include: { subscription: { include: { product: true, address: true } } },
+        orderBy: { slot: 'desc' },
+      }),
+      this.prisma.notification.count({ where: { customerId, readAt: null } }),
+      this.plans.cutoff(),
+    ]);
+    const on = (date: string) =>
+      rows
+        .filter((row) => dayIso(row.date) === date)
+        .map((row) => ({
+          id: row.id,
+          subscriptionId: row.subscriptionId,
+          product: row.subscription.product.name,
+          unit: row.subscription.product.unit,
+          slot: row.slot,
+          qty: row.qty,
+          status: row.status,
+          address: row.subscription.address.label,
+        }));
     return {
       name: customer.name,
       phone: customer.phone,
@@ -175,28 +180,26 @@ export class MeService {
       autoTopUp: customer.wallet?.autoTopUp ?? false,
       autoTopUpAmount: customer.wallet?.autoTopUpAmount ?? null,
       pinSet: customer.pinHash !== null,
-      notify: {
-        push: customer.notifyPref?.push ?? true,
-        sms: customer.notifyPref?.sms ?? true,
-        whatsapp: customer.notifyPref?.whatsapp ?? true,
-      },
-      today: deliveries.map((delivery) => ({
-        id: delivery.id,
-        product: delivery.subscription.product.name,
-        unit: delivery.subscription.product.unit,
-        slot: delivery.slot,
-        qty: delivery.qty,
-        status: delivery.status,
-      })),
+      unread,
+      cutoff,
+      today: on(today),
+      tomorrow: on(tomorrow),
     };
   }
 
-  products(): Promise<{ id: string; name: string; unit: string; price: number }[]> {
-    return this.prisma.product.findMany({
-      where: { active: true },
-      orderBy: { name: 'asc' },
-      select: { id: true, name: true, unit: true, price: true },
-    });
+  async products(): Promise<{ id: string; name: string; unit: string; price: number; addon: boolean; category: string; imageUrl: string | null }[]> {
+    const rows = await this.prisma.product.findMany({ where: { active: true, inApp: true }, orderBy: [{ addon: 'asc' }, { name: 'asc' }, { price: 'desc' }] });
+    return Promise.all(
+      rows.map(async (row) => ({
+        id: row.id,
+        name: row.name,
+        unit: row.unit,
+        price: row.price,
+        addon: row.addon,
+        category: row.category ?? 'OTHER',
+        imageUrl: row.imageKey ? await this.storage.signedUrl(row.imageKey) : null,
+      })),
+    );
   }
 
   async check(body: unknown): Promise<{ id: string; name: string; slots: string[] }> {
@@ -206,23 +209,29 @@ export class MeService {
   }
 
   async addresses(header: string | undefined): Promise<
-    { id: string; label: string; text: string; lat: string; lng: string; instructions: string; zone: string }[]
+    { id: string; label: string; text: string; lat: string; lng: string; instructions: string; zone: string; slots: string[]; isDefault: boolean; plans: number; paused: boolean }[]
   > {
     const customerId = await this.customers.customerId(header);
-    const rows = await this.prisma.address.findMany({
-      where: { customerId },
-      include: { zone: true },
-      orderBy: { label: 'asc' },
+    const [rows, plans] = await Promise.all([
+      this.prisma.address.findMany({ where: { customerId }, include: { zone: true }, orderBy: [{ isDefault: 'desc' }, { label: 'asc' }] }),
+      this.plans.list(header),
+    ]);
+    return rows.map((row) => {
+      const here = plans.filter((plan) => plan.addressId === row.id);
+      return {
+        id: row.id,
+        label: row.label,
+        text: row.text,
+        lat: row.lat.toString(),
+        lng: row.lng.toString(),
+        instructions: row.instructions ?? '',
+        zone: row.zone.name,
+        slots: row.zone.slots,
+        isDefault: row.isDefault,
+        plans: here.length,
+        paused: here.length > 0 && here.every((plan) => plan.status === 'PAUSED'),
+      };
     });
-    return rows.map((row) => ({
-      id: row.id,
-      label: row.label,
-      text: row.text,
-      lat: row.lat.toString(),
-      lng: row.lng.toString(),
-      instructions: row.instructions ?? '',
-      zone: row.zone.name,
-    }));
   }
 
   async addAddress(header: string | undefined, body: unknown): Promise<{ id: string }> {
@@ -238,6 +247,7 @@ export class MeService {
         lng: coordinate(input.lng, 180),
         zoneId: zone.id,
         instructions: input.instructions ?? null,
+        isDefault: (await this.prisma.address.count({ where: { customerId } })) === 0,
       },
     });
     return { id: row.id };
@@ -253,47 +263,50 @@ export class MeService {
       const lng = input.lng ?? Number(address.lng.toString());
       zoneId = (await this.zoneAt(lat, lng)).id;
     }
-    await this.prisma.address.update({
-      where: { id },
-      data: {
-        label: input.label,
-        instructions: input.instructions,
-        zoneId,
-        ...(input.lat !== undefined ? { lat: coordinate(input.lat, 90) } : {}),
-        ...(input.lng !== undefined ? { lng: coordinate(input.lng, 180) } : {}),
-      },
+    await this.prisma.$transaction(async (tx) => {
+      if (input.isDefault) {
+        await tx.address.updateMany({ where: { customerId }, data: { isDefault: false } });
+      }
+      await tx.address.update({
+        where: { id },
+        data: {
+          label: input.label,
+          text: input.text,
+          instructions: input.instructions,
+          zoneId,
+          ...(input.isDefault ? { isDefault: true } : {}),
+          ...(input.lat !== undefined ? { lat: coordinate(input.lat, 90) } : {}),
+          ...(input.lng !== undefined ? { lng: coordinate(input.lng, 180) } : {}),
+        },
+      });
     });
+    if (zoneId !== address.zoneId) {
+      await this.refresh();
+    }
     return { id };
   }
 
-  async subscriptions(header: string | undefined): Promise<
-    { id: string; product: string; unit: string; qty: number; slot: string; status: string; startDate: string; address: string }[]
-  > {
+  /** Addresses stay while anything points at them, because bills and the ledger refer to those deliveries. */
+  async removeAddress(header: string | undefined, id: string): Promise<{ id: string }> {
     const customerId = await this.customers.customerId(header);
-    const rows = await this.prisma.subscription.findMany({
-      where: { customerId },
-      include: { product: true, address: true },
-      orderBy: { createdAt: 'asc' },
+    await this.ownAddress(customerId, id);
+    const used = await this.prisma.address.findFirst({
+      where: { id, OR: [{ isDefault: true }, { subscriptions: { some: {} } }, { orders: { some: {} } }] },
+      select: { id: true },
     });
-    return rows.map((row) => ({
-      id: row.id,
-      product: row.product.name,
-      unit: row.product.unit,
-      qty: row.qtyPerDay,
-      slot: row.slot,
-      status: row.status,
-      startDate: dayIso(row.startDate),
-      address: row.address.label,
-    }));
+    if (used) {
+      throw new BadRequestException('This address has a plan or past orders, or is your default');
+    }
+    await this.prisma.address.delete({ where: { id } });
+    return { id };
   }
 
   async addSubscription(header: string | undefined, body: unknown): Promise<{ id: string }> {
     const customerId = await this.customers.customerId(header);
     const input = parseBody(subscriptionSchema, body);
-    const start = this.futureDay(input.startDate, START_WINDOW_DAYS);
+    const start = await this.plans.openDay(input.startDate);
     const address = await this.ownAddress(customerId, input.addressId);
-    const zone = await this.zoneById(address.zoneId);
-    this.requireSlot(zone, input.slot);
+    this.requireSlot(await this.zoneById(address.zoneId), input.slot);
     const product = await this.product(input.productId);
     const row = await this.prisma.subscription.create({
       data: {
@@ -302,85 +315,40 @@ export class MeService {
         productId: product.id,
         qtyPerDay: input.qty,
         slot: input.slot,
+        days: weekdays(input.days),
         startDate: asDay(start),
         status: 'ACTIVE',
-      },
-    });
-    await this.prisma.subscriptionChange.create({
-      data: { subscriptionId: row.id, qtyPerDay: input.qty, slot: input.slot, status: 'ACTIVE', source: 'APP' },
-    });
-    await this.prisma.delivery.create({
-      data: {
-        subscriptionId: row.id,
-        date: asDay(start),
-        slot: input.slot,
-        zoneId: address.zoneId,
-        qty: input.qty,
-        status: 'SCHEDULED',
+        changes: { create: { qtyPerDay: input.qty, slot: input.slot, status: 'ACTIVE', source: 'APP' } },
       },
     });
     await this.refresh();
     return { id: row.id };
   }
 
-  async patchSubscription(header: string | undefined, id: string, body: unknown): Promise<{ id: string }> {
+  /** Days past the cut-off keep the old plan. The planner holds them. */
+  async patchSubscription(header: string | undefined, id: string, body: unknown): Promise<{ id: string; from: string }> {
     const input = parseBody(subscriptionPatchSchema, body);
     const row = await this.ownSubscription(await this.customers.customerId(header), id);
     if (row.status === 'CANCELLED') {
       throw new BadRequestException('This subscription is cancelled');
     }
-    const zone = await this.zoneById(row.address.zoneId);
-    this.requireSlot(zone, input.slot);
+    this.requireSlot(await this.zoneById(row.address.zoneId), input.slot);
     await this.prisma.subscription.update({
       where: { id },
-      data: { qtyPerDay: input.qty, slot: input.slot },
+      data: { qtyPerDay: input.qty, slot: input.slot, ...(input.days ? { days: weekdays(input.days) } : {}) },
     });
     await this.prisma.subscriptionChange.create({
       data: { subscriptionId: id, qtyPerDay: input.qty, slot: input.slot, status: row.status, source: 'APP' },
     });
     await this.refresh();
-    return { id };
-  }
-
-  async pause(header: string | undefined, id: string): Promise<{ status: string }> {
-    return this.setStatus(header, id, 'PAUSED');
-  }
-
-  async resume(header: string | undefined, id: string): Promise<{ status: string }> {
-    return this.setStatus(header, id, 'ACTIVE');
-  }
-
-  async skip(header: string | undefined, id: string, body: unknown): Promise<{ id: string }> {
-    const date = this.futureDay(parseBody(daySchema, body).date, START_WINDOW_DAYS);
-    const row = await this.ownSubscription(await this.customers.customerId(header), id);
-    await this.prisma.pause.create({
-      data: { subscriptionId: row.id, fromDate: asDay(date), toDate: asDay(date), reason: 'skip' },
-    });
-    await this.refresh();
-    return { id };
-  }
-
-  async vacation(header: string | undefined, id: string, body: unknown): Promise<{ id: string }> {
-    const input = parseBody(vacationSchema, body);
-    const from = this.futureDay(input.from, START_WINDOW_DAYS);
-    const to = this.futureDay(input.to, START_WINDOW_DAYS);
-    const span = spanDays(from, to);
-    if (span === null || span < 0 || span > VACATION_DAYS) {
-      throw new BadRequestException('Choose a vacation of 30 days or less');
-    }
-    const row = await this.ownSubscription(await this.customers.customerId(header), id);
-    await this.prisma.pause.create({
-      data: { subscriptionId: row.id, fromDate: asDay(from), toDate: asDay(to), reason: 'vacation' },
-    });
-    await this.refresh();
-    return { id };
+    return { id, from: await this.plans.openDay() };
   }
 
   async deliveries(
     header: string | undefined,
     from: string | undefined,
     to: string | undefined,
-  ): Promise<{ id: string; date: string; slot: string; qty: number; status: string; product: string }[]> {
+  ): Promise<{ id: string; subscriptionId: string; date: string; slot: string; qty: number; status: string; product: string; unit: string; price: number }[]> {
     const customerId = await this.customers.customerId(header);
     const today = businessDateIso(new Date());
     const start = from === undefined ? addIsoDays(today, -30) : this.knownDay(from);
@@ -400,7 +368,10 @@ export class MeService {
       slot: row.slot,
       qty: row.qty,
       status: row.status,
+      subscriptionId: row.subscriptionId,
       product: row.subscription.product.name,
+      unit: row.subscription.product.unit,
+      price: row.unitPrice ?? row.subscription.product.price,
     }));
   }
 
@@ -411,8 +382,11 @@ export class MeService {
     qty: number;
     status: string;
     product: string;
+    unit: string;
+    riderName: string | null;
+    deliveredAt: string | null;
     proof: { type: string; url: string | null } | null;
-    rating: { stars: number; comment: string } | null;
+    rating: { stars: number; comment: string; tags: string[] } | null;
     rider: { name: string; seenAt: string; lat: string; lng: string; etaSeconds: number | null } | null;
     home: { lat: string; lng: string };
     stopsAway: number | null;
@@ -478,8 +452,11 @@ export class MeService {
       qty: row.qty,
       status: row.status,
       product: row.subscription.product.name,
+      unit: row.subscription.product.unit,
+      riderName: row.rider?.name.split(' ')[0] ?? null,
+      deliveredAt: row.status === 'DELIVERED' ? (row.proof?.createdAt ?? row.updatedAt).toISOString() : null,
       proof: row.proof ? { type: row.proof.type, url } : null,
-      rating: row.rating ? { stars: row.rating.stars, comment: row.rating.comment ?? '' } : null,
+      rating: row.rating ? { stars: row.rating.stars, comment: row.rating.comment ?? '', tags: row.rating.tags } : null,
       rider: row.rider && ping ? { name: row.rider.name, seenAt: ping.recordedAt.toISOString(), lat: ping.lat.toString(), lng: ping.lng.toString(), etaSeconds } : null,
       home: { lat: row.subscription.address.lat.toString(), lng: row.subscription.address.lng.toString() },
       stopsAway,
@@ -547,7 +524,7 @@ export class MeService {
       throw new BadRequestException('You can rate a delivery after it arrives');
     }
     await this.prisma.rating.create({
-      data: { deliveryId: row.id, customerId, stars: input.stars, comment: input.comment ? input.comment : null },
+      data: { deliveryId: row.id, customerId, stars: input.stars, comment: input.comment ? input.comment : null, tags: [...new Set(input.tags)] },
     });
     return { stars: input.stars };
   }
@@ -566,12 +543,20 @@ export class MeService {
   async placeOrder(
     header: string | undefined,
     body: unknown,
-  ): Promise<{ id: string; total: number; status: string }> {
+  ): Promise<{ id: string; number: number; total: number; status: string }> {
     const customerId = await this.customers.customerId(header);
     const input = parseBody(orderSchema, body);
     await this.requirePin(customerId, input.pin);
-    const date = this.futureDay(input.date, ORDER_WINDOW_DAYS);
+    const date = await this.plans.openDay(input.date);
     const address = await this.ownAddress(customerId, input.addressId);
+    // Add-ons travel with the milk. Without a delivery they would be charged and never arrive.
+    const carrier = await this.prisma.delivery.findFirst({
+      where: { date: asDay(date), status: 'SCHEDULED', subscription: { customerId, addressId: address.id } },
+      select: { id: true },
+    });
+    if (!carrier) {
+      throw new BadRequestException('No delivery is planned there on that day');
+    }
     const wallet = await this.prisma.wallet.findUnique({ where: { customerId } });
     if (!wallet) {
       throw new NotFoundException('Wallet not found');
@@ -603,34 +588,7 @@ export class MeService {
       throw error;
     }
     await this.tell(customerId, 'ORDER');
-    return { id: order.id, total, status: 'CONFIRMED' };
-  }
-
-  async orders(header: string | undefined): Promise<{ id: string; date: string; total: number; status: string }[]> {
-    const customerId = await this.customers.customerId(header);
-    const rows = await this.prisma.order.findMany({
-      where: { customerId },
-      orderBy: { createdAt: 'desc' },
-      take: 30,
-    });
-    return rows.map((row) => ({ id: row.id, date: dayIso(row.date), total: row.total, status: row.status }));
-  }
-
-  async setAutoTopUp(header: string | undefined, body: unknown): Promise<{ autoTopUp: boolean }> {
-    const customerId = await this.customers.customerId(header);
-    const input = parseBody(autoSchema, body);
-    if (input.autoTopUp && (input.autoTopUpAmount === undefined || input.autoTopUpAmount === null)) {
-      throw new BadRequestException('Choose an amount to remind you');
-    }
-    const wallet = await this.prisma.wallet.findUnique({ where: { customerId } });
-    if (!wallet) {
-      throw new NotFoundException('Wallet not found');
-    }
-    await this.prisma.wallet.update({
-      where: { id: wallet.id },
-      data: { autoTopUp: input.autoTopUp, autoTopUpAmount: input.autoTopUp ? input.autoTopUpAmount : wallet.autoTopUpAmount },
-    });
-    return { autoTopUp: input.autoTopUp };
+    return { id: order.id, number: order.number, total, status: 'CONFIRMED' };
   }
 
   async startTopUp(header: string | undefined, body: unknown): Promise<{ id: string; url: string; status: 'PENDING' }> {
@@ -647,6 +605,7 @@ export class MeService {
       proofBase64: input.proofBase64,
       contentType: input.contentType,
       code: input.code,
+      reference: input.reference,
     });
   }
 
@@ -665,16 +624,17 @@ export class MeService {
   }
 
   async invoices(header: string | undefined): Promise<
-    { id: string; from: string; to: string; total: number; status: string; kind: string }[]
+    { id: string; number: number; from: string; to: string; total: number; status: string; kind: string }[]
   > {
     const customerId = await this.customers.customerId(header);
     const rows = await this.prisma.invoice.findMany({
-      where: { customerId },
+      where: { customerId, status: { in: ['ISSUED', 'PAID'] } },
       orderBy: { createdAt: 'desc' },
       take: 26,
     });
     return rows.map((row) => ({
       id: row.id,
+      number: row.number,
       from: dayIso(row.periodStart),
       to: dayIso(row.periodEnd),
       total: row.total,
@@ -683,71 +643,10 @@ export class MeService {
     }));
   }
 
-  async support(header: string | undefined): Promise<{
-    tickets: { id: string; subject: string; status: string }[];
-    messages: { id: string; direction: string; body: string; at: string }[];
-  }> {
+  async family(header: string | undefined): Promise<{ id: string; name: string; phone: string; relation: string; notify: boolean; canReceive: boolean }[]> {
     const customerId = await this.customers.customerId(header);
-    const tickets = await this.prisma.ticket.findMany({
-      where: { customerId },
-      orderBy: { createdAt: 'desc' },
-      take: 20,
-    });
-    const conversation = await this.prisma.conversation.findFirst({
-      where: { customerId },
-      include: { messages: { orderBy: { createdAt: 'asc' }, take: 100 } },
-    });
-    return {
-      tickets: tickets.map((ticket) => ({ id: ticket.id, subject: ticket.subject, status: ticket.status })),
-      messages: (conversation?.messages ?? []).map((message) => ({
-        id: message.id,
-        direction: message.direction,
-        body: message.body,
-        at: message.createdAt.toISOString(),
-      })),
-    };
-  }
-
-  async sendSupport(header: string | undefined, body: unknown): Promise<{ id: string }> {
-    const customerId = await this.customers.customerId(header);
-    const text = parseBody(ticketSchema, body).body;
-    const open = await this.prisma.ticket.findFirst({
-      where: { customerId, status: { in: ['OPEN', 'IN_PROGRESS'] } },
-      orderBy: { createdAt: 'desc' },
-    });
-    const ticket =
-      open ??
-      (await this.prisma.ticket.create({
-        data: {
-          customerId,
-          subject: text.slice(0, 80),
-          status: 'OPEN',
-          category: 'OTHER',
-          priority: 'NORMAL',
-          slaDueAt: slaDueAt(await this.slaHours(), new Date()),
-        },
-      }));
-    await this.prisma.ticketMessage.create({ data: { ticketId: ticket.id, body: text, internal: false } });
-    const conversation = await this.conversation(customerId);
-    const message = await this.prisma.message.create({
-      data: {
-        conversationId: conversation.id,
-        direction: 'INBOUND',
-        body: text,
-        providerMessageId: `app-${randomBytes(8).toString('hex')}`,
-        status: 'DELIVERED',
-      },
-    });
-    return { id: message.id };
-  }
-
-  async family(header: string | undefined): Promise<{ id: string; name: string; phone: string }[]> {
-    const customerId = await this.customers.customerId(header);
-    return this.prisma.familyContact.findMany({
-      where: { customerId },
-      orderBy: { name: 'asc' },
-      select: { id: true, name: true, phone: true },
-    });
+    const rows = await this.prisma.familyContact.findMany({ where: { customerId }, orderBy: { name: 'asc' } });
+    return rows.map((row) => ({ id: row.id, name: row.name, phone: row.phone, relation: row.relation ?? '', notify: row.notify, canReceive: row.canReceive }));
   }
 
   async addFamily(header: string | undefined, body: unknown): Promise<{ id: string }> {
@@ -766,7 +665,7 @@ export class MeService {
       throw new BadRequestException('You can save 5 family contacts');
     }
     try {
-      const row = await this.prisma.familyContact.create({ data: { customerId, name: input.name, phone } });
+      const row = await this.prisma.familyContact.create({ data: { customerId, name: input.name, phone, relation: input.relation ?? null, notify: input.notify, canReceive: input.canReceive } });
       return { id: row.id };
     } catch (error) {
       if (isUnique(error)) {
@@ -774,6 +673,19 @@ export class MeService {
       }
       throw error;
     }
+  }
+
+  async patchFamily(header: string | undefined, id: string, body: unknown): Promise<{ id: string }> {
+    const customerId = await this.customers.customerId(header);
+    const input = parseBody(familyPatchSchema, body);
+    const saved = await this.prisma.familyContact.updateMany({
+      where: { id, customerId },
+      data: { name: input.name, relation: input.relation ?? null, notify: input.notify, canReceive: input.canReceive },
+    });
+    if (saved.count === 0) {
+      throw new NotFoundException('Not found');
+    }
+    return { id };
   }
 
   async removeFamily(header: string | undefined, id: string): Promise<{ id: string }> {
@@ -784,13 +696,6 @@ export class MeService {
     }
     await this.prisma.familyContact.delete({ where: { id } });
     return { id };
-  }
-
-  async setLanguage(header: string | undefined, body: unknown): Promise<{ language: 'EN' | 'UR' }> {
-    const customerId = await this.customers.customerId(header);
-    const language = parseBody(languageSchema, body).language;
-    await this.prisma.customer.update({ where: { id: customerId }, data: { language } });
-    return { language };
   }
 
   async setPin(header: string | undefined, body: unknown): Promise<{ pinSet: true }> {
@@ -816,103 +721,39 @@ export class MeService {
     return { pinSet: true };
   }
 
-  async setNotify(header: string | undefined, body: unknown): Promise<{ push: boolean; sms: boolean; whatsapp: boolean }> {
-    const customerId = await this.customers.customerId(header);
-    const input = parseBody(notifySchema, body);
-    await this.prisma.notifyPref.upsert({
-      where: { customerId },
-      create: { customerId, ...input },
-      update: input,
-    });
-    return input;
-  }
-
-  async onboard(body: unknown): Promise<{ id: string }> {
+  /** Opens an account for a phone that passed the SMS code, and signs it in. The first plan is chosen next. */
+  async onboard(body: unknown): Promise<CustomerSessionResult> {
     const input = parseBody(onboardSchema, body);
-    const phone = customerPhone(input.phone);
-    if (!phone) {
-      throw new BadRequestException('Phone number is not valid');
-    }
-    const start = this.futureDay(input.startDate, START_WINDOW_DAYS);
+    const phone = await this.customers.signUpPhone(input.signUpToken);
     const zone = await this.zoneAt(input.lat, input.lng);
-    this.requireSlot(zone, input.slot);
-    const product = await this.product(input.productId);
     try {
-      const saved = await this.prisma.$transaction(async (tx) => {
+      const id = await this.prisma.$transaction(async (tx) => {
         const customer = await tx.customer.create({
-          data: { name: input.name, phone, language: 'EN', status: 'ACTIVE', billingMode: 'WALLET' },
+          data: { name: input.name, phone, contactEmail: input.email ? input.email : null, language: input.language, status: 'ACTIVE', billingMode: 'WALLET' },
         });
         await tx.wallet.create({ data: { id: `wal_${customer.id}`, customerId: customer.id, balance: 0 } });
-        const address = await tx.address.create({
+        await tx.address.create({
           data: {
             customerId: customer.id,
-            label: 'Home',
-            text: input.address,
+            label: input.label,
+            text: input.text,
+            instructions: input.instructions ?? null,
             lat: coordinate(input.lat, 90),
             lng: coordinate(input.lng, 180),
             zoneId: zone.id,
+            isDefault: true,
           },
         });
-        const subscription = await tx.subscription.create({
-          data: {
-            customerId: customer.id,
-            addressId: address.id,
-            productId: product.id,
-            qtyPerDay: input.qty,
-            slot: input.slot,
-            startDate: asDay(start),
-            status: 'ACTIVE',
-          },
-        });
-        await tx.subscriptionChange.create({
-          data: {
-            subscriptionId: subscription.id,
-            qtyPerDay: input.qty,
-            slot: input.slot,
-            status: 'ACTIVE',
-            source: 'APP',
-          },
-        });
-        await tx.delivery.create({
-          data: {
-            subscriptionId: subscription.id,
-            date: asDay(start),
-            slot: input.slot,
-            zoneId: zone.id,
-            qty: input.qty,
-            status: 'SCHEDULED',
-          },
-        });
+        await tx.lead.updateMany({ where: { phone }, data: { status: 'CONVERTED', customerId: customer.id } });
         return customer.id;
       });
-      await this.refresh();
-      return { id: saved };
+      return await this.customers.open(id);
     } catch (error) {
       if (isUnique(error)) {
         throw new BadRequestException('This phone already has an account');
       }
       throw error;
     }
-  }
-
-  private async setStatus(
-    header: string | undefined,
-    id: string,
-    status: 'ACTIVE' | 'PAUSED',
-  ): Promise<{ status: string }> {
-    const row = await this.ownSubscription(await this.customers.customerId(header), id);
-    if (row.status === 'CANCELLED') {
-      throw new BadRequestException('This subscription is cancelled');
-    }
-    if (row.status === status) {
-      return { status };
-    }
-    await this.prisma.subscription.update({ where: { id }, data: { status } });
-    await this.prisma.subscriptionChange.create({
-      data: { subscriptionId: id, qtyPerDay: row.qtyPerDay, slot: row.slot, status, source: 'APP' },
-    });
-    await this.refresh();
-    return { status };
   }
 
   private async requirePin(customerId: string, pin: string): Promise<void> {
@@ -926,16 +767,6 @@ export class MeService {
     if (!(await this.passwords.verify(customer.pinHash, pin))) {
       throw new BadRequestException('PIN is not correct');
     }
-  }
-
-  private futureDay(value: string, window: number): string {
-    const day = this.knownDay(value);
-    const today = businessDateIso(new Date());
-    const span = spanDays(today, day);
-    if (span === null || span < 0 || span > window) {
-      throw new BadRequestException('Choose a date we can deliver');
-    }
-    return day;
   }
 
   private knownDay(value: string): string {
@@ -1007,20 +838,6 @@ export class MeService {
     if (!zone.slots.includes(slot)) {
       throw new BadRequestException('That slot is not offered there');
     }
-  }
-
-  private async conversation(customerId: string): Promise<{ id: string }> {
-    const existing = await this.prisma.conversation.findFirst({ where: { customerId } });
-    if (existing) {
-      await this.prisma.conversation.update({ where: { id: existing.id }, data: { handoffState: 'HUMAN' } });
-      return existing;
-    }
-    return this.prisma.conversation.create({ data: { customerId, handoffState: 'HUMAN' } });
-  }
-
-  private async slaHours(): Promise<number> {
-    const row = await this.prisma.setting.findUnique({ where: { key: 'ticket.slaHours' } });
-    return typeof row?.value === 'number' && Number.isFinite(row.value) ? row.value : 24;
   }
 
   private async refresh(): Promise<void> {

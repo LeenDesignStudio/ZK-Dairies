@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FakeSmsProvider } from '../providers/fake.js';
 import { ACCESS_TTL_SECONDS } from '../auth/policy.js';
 import { CustomerAuthService } from './customer-auth.service.js';
-import { OTP_RESEND_MS, OTP_TTL_MS } from './otp.js';
+import { OTP_LOCK_MS, OTP_RESEND_MS, OTP_TTL_MS } from './otp.js';
 
 process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL = 'postgresql://zk:zk@localhost:5432/zk';
@@ -343,9 +343,24 @@ describe('CustomerAuthService', () => {
     await expect(ctx.service.verify('+923001110001', '111111')).rejects.toThrow(/Too many attempts/);
 
     ctx.advance(OTP_RESEND_MS);
+    await expect(ctx.service.requestCode('+923001110001', '203.0.113.11')).rejects.toThrow(/15 minutes/);
+    ctx.advance(OTP_LOCK_MS);
     await ctx.service.requestCode('+923001110001', '203.0.113.11');
     ctx.advance(OTP_TTL_MS);
     await expect(ctx.service.verify('+923001110001', '222222')).rejects.toThrow(/expired/);
+  });
+
+  it('gives a new number a sign-up token instead of a session, and only for the right code', async () => {
+    await ctx.service.requestCode('03215550000', '203.0.113.10', true);
+    await expect(ctx.service.verifyOrSignUp('+923215550000', '000000')).rejects.toThrow(/not valid/);
+    const result = await ctx.service.verifyOrSignUp('+923215550000', '111111');
+    if (!('signUpToken' in result)) {
+      throw new Error('expected a sign-up token');
+    }
+    expect(result.phone).toBe('+923215550000');
+    await expect(ctx.service.signUpPhone(result.signUpToken)).resolves.toBe('+923215550000');
+    await expect(ctx.service.signUpPhone('broken')).rejects.toThrow(/Confirm your phone/);
+    await expect(ctx.service.profile(`Bearer ${result.signUpToken}`)).rejects.toThrow(/Sign in required/);
   });
 
   it('rotates the refresh token and rejects the old one', async () => {

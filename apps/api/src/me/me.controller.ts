@@ -1,10 +1,29 @@
 import { Body, Controller, Delete, Get, Header, Headers, Inject, Param, Patch, Post, Query, StreamableFile } from '@nestjs/common';
 import { Public } from '../auth/metadata.js';
+import { AccountService } from './account.service.js';
 import { MeService } from './me.service.js';
+import { MoneyService } from './money.service.js';
+import { PlansService } from './plans.service.js';
 
 @Controller()
 export class CatalogController {
-  constructor(@Inject(MeService) private readonly me: MeService) {}
+  constructor(
+    @Inject(MeService) private readonly me: MeService,
+    @Inject(MoneyService) private readonly money: MoneyService,
+  ) {}
+
+  @Public()
+  @Get('catalog/contact')
+  contact() {
+    return this.money.contact();
+  }
+
+  @Public()
+  @Get('files/:token')
+  async file(@Param('token') token: string): Promise<StreamableFile> {
+    const file = await this.money.openLink(token);
+    return new StreamableFile(file.body, { type: 'application/pdf', disposition: `inline; filename="${file.name}"` });
+  }
 
   @Public()
   @Get('catalog/products')
@@ -21,7 +40,17 @@ export class CatalogController {
 
 @Controller('auth')
 export class OnboardController {
-  constructor(@Inject(MeService) private readonly me: MeService) {}
+  constructor(
+    @Inject(MeService) private readonly me: MeService,
+    @Inject(AccountService) private readonly account: AccountService,
+  ) {}
+
+  /** An address outside the zones, from a new number that passed the SMS code. */
+  @Public()
+  @Post('lead')
+  lead(@Body() body: unknown) {
+    return this.account.lead(undefined, body);
+  }
 
   @Public()
   @Post('onboard')
@@ -32,18 +61,35 @@ export class OnboardController {
 
 @Controller('me')
 export class MeController {
-  constructor(@Inject(MeService) private readonly me: MeService) {}
+  constructor(
+    @Inject(MeService) private readonly me: MeService,
+    @Inject(PlansService) private readonly plans: PlansService,
+    @Inject(MoneyService) private readonly money: MoneyService,
+    @Inject(AccountService) private readonly account: AccountService,
+  ) {}
 
   @Public()
   @Get()
-  home(@Headers('authorization') header?: string) {
+  home(@Headers('authorization') header: string | undefined) {
     return this.me.home(header);
   }
 
   @Public()
+  @Get('profile')
+  profile(@Headers('authorization') header: string | undefined) {
+    return this.account.profile(header);
+  }
+
+  @Public()
   @Patch()
-  language(@Headers('authorization') header: string | undefined, @Body() body: unknown) {
-    return this.me.setLanguage(header, body);
+  update(@Headers('authorization') header: string | undefined, @Body() body: unknown) {
+    return this.account.update(header, body);
+  }
+
+  @Public()
+  @Post('photo')
+  photo(@Headers('authorization') header: string | undefined, @Body() body: unknown) {
+    return this.account.photo(header, body);
   }
 
   @Public()
@@ -53,14 +99,38 @@ export class MeController {
   }
 
   @Public()
+  @Get('notify')
+  topics(@Headers('authorization') header: string | undefined) {
+    return this.account.topics(header);
+  }
+
+  @Public()
   @Patch('notify')
-  notify(@Headers('authorization') header: string | undefined, @Body() body: unknown) {
-    return this.me.setNotify(header, body);
+  setTopic(@Headers('authorization') header: string | undefined, @Body() body: unknown) {
+    return this.account.setTopic(header, body);
+  }
+
+  @Public()
+  @Get('notifications')
+  notifications(@Headers('authorization') header: string | undefined) {
+    return this.account.notifications(header);
+  }
+
+  @Public()
+  @Post('notifications/read')
+  markRead(@Headers('authorization') header: string | undefined, @Body() body: unknown) {
+    return this.account.markRead(header, body);
+  }
+
+  @Public()
+  @Post('lead')
+  lead(@Headers('authorization') header: string | undefined, @Body() body: unknown) {
+    return this.account.lead(header, body);
   }
 
   @Public()
   @Get('addresses')
-  addresses(@Headers('authorization') header?: string) {
+  addresses(@Headers('authorization') header: string | undefined) {
     return this.me.addresses(header);
   }
 
@@ -77,9 +147,15 @@ export class MeController {
   }
 
   @Public()
+  @Delete('addresses/:id')
+  removeAddress(@Headers('authorization') header: string | undefined, @Param('id') id: string) {
+    return this.me.removeAddress(header, id);
+  }
+
+  @Public()
   @Get('subscriptions')
-  subscriptions(@Headers('authorization') header?: string) {
-    return this.me.subscriptions(header);
+  subscriptions(@Headers('authorization') header: string | undefined) {
+    return this.plans.list(header);
   }
 
   @Public()
@@ -96,26 +172,32 @@ export class MeController {
 
   @Public()
   @Post('subscriptions/:id/pause')
-  pause(@Headers('authorization') header: string | undefined, @Param('id') id: string) {
-    return this.me.pause(header, id);
+  pause(@Headers('authorization') header: string | undefined, @Param('id') id: string, @Body() body: unknown) {
+    return this.plans.pause(header, id, body);
   }
 
   @Public()
   @Post('subscriptions/:id/resume')
   resume(@Headers('authorization') header: string | undefined, @Param('id') id: string) {
-    return this.me.resume(header, id);
+    return this.plans.resume(header, id);
   }
 
   @Public()
   @Post('subscriptions/:id/skip')
   skip(@Headers('authorization') header: string | undefined, @Param('id') id: string, @Body() body: unknown) {
-    return this.me.skip(header, id, body);
+    return this.plans.skip(header, id, body);
   }
 
   @Public()
-  @Post('subscriptions/:id/vacation')
-  vacation(@Headers('authorization') header: string | undefined, @Param('id') id: string, @Body() body: unknown) {
-    return this.me.vacation(header, id, body);
+  @Post('subscriptions/:id/cancel')
+  cancel(@Headers('authorization') header: string | undefined, @Param('id') id: string, @Body() body: unknown) {
+    return this.plans.cancel(header, id, body);
+  }
+
+  @Public()
+  @Post('vacation')
+  vacation(@Headers('authorization') header: string | undefined, @Body() body: unknown) {
+    return this.plans.vacation(header, body);
   }
 
   @Public()
@@ -156,8 +238,8 @@ export class MeController {
 
   @Public()
   @Get('orders')
-  orders(@Headers('authorization') header?: string) {
-    return this.me.orders(header);
+  orders(@Headers('authorization') header: string | undefined) {
+    return this.plans.orders(header);
   }
 
   @Public()
@@ -167,9 +249,27 @@ export class MeController {
   }
 
   @Public()
+  @Post('orders/:id/cancel')
+  cancelOrder(@Headers('authorization') header: string | undefined, @Param('id') id: string) {
+    return this.plans.cancelOrder(header, id);
+  }
+
+  @Public()
+  @Get('wallet')
+  wallet(@Headers('authorization') header: string | undefined) {
+    return this.money.wallet(header);
+  }
+
+  @Public()
   @Patch('wallet')
   autoTopUp(@Headers('authorization') header: string | undefined, @Body() body: unknown) {
-    return this.me.setAutoTopUp(header, body);
+    return this.money.setAutoTopUp(header, body);
+  }
+
+  @Public()
+  @Get('wallet/transactions')
+  transactions(@Headers('authorization') header: string | undefined, @Query('kind') kind?: string, @Query('before') before?: string) {
+    return this.money.transactions(header, kind, before);
   }
 
   @Public()
@@ -185,33 +285,75 @@ export class MeController {
   }
 
   @Public()
+  @Get('wallet/topups/:id')
+  topUpStatus(@Headers('authorization') header: string | undefined, @Param('id') id: string) {
+    return this.money.topUp(header, id);
+  }
+
+  @Public()
   @Get('wallet/statement')
   @Header('content-type', 'text/csv; charset=utf-8')
-  statement(@Headers('authorization') header?: string) {
+  statement(@Headers('authorization') header: string | undefined) {
     return this.me.statement(header);
   }
 
   @Public()
+  @Get('statements')
+  statements(@Headers('authorization') header: string | undefined) {
+    return this.money.statements(header);
+  }
+
+  @Public()
   @Get('invoices')
-  invoices(@Headers('authorization') header?: string) {
+  invoices(@Headers('authorization') header: string | undefined) {
     return this.me.invoices(header);
   }
 
   @Public()
+  @Post('links')
+  link(@Headers('authorization') header: string | undefined, @Body() body: unknown) {
+    return this.money.link(header, body);
+  }
+
+  @Public()
+  @Get('referral')
+  referral(@Headers('authorization') header: string | undefined) {
+    return this.money.referral(header);
+  }
+
+  @Public()
+  @Post('promo')
+  promo(@Headers('authorization') header: string | undefined, @Body() body: unknown) {
+    return this.money.checkPromo(header, body);
+  }
+
+  @Public()
   @Get('support')
-  support(@Headers('authorization') header?: string) {
-    return this.me.support(header);
+  tickets(@Headers('authorization') header: string | undefined) {
+    return this.account.tickets(header);
   }
 
   @Public()
   @Post('support')
-  sendSupport(@Headers('authorization') header: string | undefined, @Body() body: unknown) {
-    return this.me.sendSupport(header, body);
+  openTicket(@Headers('authorization') header: string | undefined, @Body() body: unknown) {
+    return this.account.openTicket(header, body);
+  }
+
+  @Public()
+  @Get('support/:id')
+  ticket(@Headers('authorization') header: string | undefined, @Param('id') id: string) {
+    return this.account.ticket(header, id);
+  }
+
+  @Public()
+  @Post('support/:id')
+  replyTicket(@Headers('authorization') header: string | undefined, @Param('id') id: string, @Body() body: unknown) {
+    return this.account.replyTicket(header, id, body);
   }
 
   @Public()
   @Get('family')
-  family(@Headers('authorization') header?: string) {
+  family(@Headers('authorization') header: string | undefined) {
     return this.me.family(header);
   }
 
@@ -219,6 +361,12 @@ export class MeController {
   @Post('family')
   addFamily(@Headers('authorization') header: string | undefined, @Body() body: unknown) {
     return this.me.addFamily(header, body);
+  }
+
+  @Public()
+  @Patch('family/:id')
+  patchFamily(@Headers('authorization') header: string | undefined, @Param('id') id: string, @Body() body: unknown) {
+    return this.me.patchFamily(header, id, body);
   }
 
   @Public()

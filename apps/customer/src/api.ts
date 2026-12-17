@@ -44,24 +44,19 @@ export function apiBase(): string {
   return 'http://localhost:3001';
 }
 
+/** A number without an account gets a code too, and then a token that opens one. */
+export type SignUp = { signUpToken: string; phone: string };
+
 export function requestCode(phone: string): Promise<{ sent: true }> {
-  return send('/auth/otp', { method: 'POST', body: { phone } }, isSent);
+  return send('/auth/otp', { method: 'POST', body: { phone, signUp: true } }, isSent);
 }
 
-export function verifyCode(phone: string, code: string): Promise<SessionTokens> {
-  return send('/auth/otp/verify', { method: 'POST', body: { phone, code } }, isSession);
+export function verifyCode(phone: string, code: string): Promise<SessionTokens | SignUp> {
+  return send('/auth/otp/verify', { method: 'POST', body: { phone, code, signUp: true } }, (value): value is SessionTokens | SignUp => isSession(value) || isSignUp(value));
 }
 
 export function refreshSession(refreshToken: string): Promise<SessionTokens> {
   return send('/auth/otp/refresh', { method: 'POST', body: { refreshToken } }, isSession);
-}
-
-export function loadProfile(accessToken: string): Promise<CustomerProfile> {
-  return send('/auth/customer', { method: 'GET', token: accessToken }, isProfile);
-}
-
-export function requestDeletion(accessToken: string): Promise<{ id: string; status: string }> {
-  return send('/auth/customer/deletion', { method: 'POST', token: accessToken }, isDeletion);
 }
 
 type Call = {
@@ -137,10 +132,6 @@ function isSession(value: unknown): value is SessionTokens {
   return typeof row.accessToken === 'string' && typeof row.refreshToken === 'string' && isProfile(row.customer);
 }
 
-function isDeletion(value: unknown): value is { id: string; status: string } {
-  if (typeof value !== 'object' || value === null) {
-    return false;
-  }
-  const row = value as Record<string, unknown>;
-  return typeof row.id === 'string' && typeof row.status === 'string';
+export function isSignUp(value: unknown): value is SignUp {
+  return typeof value === 'object' && value !== null && 'signUpToken' in value && typeof value.signUpToken === 'string';
 }

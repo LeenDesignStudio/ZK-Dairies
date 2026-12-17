@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { request } from './api';
+import { writePoint } from './api';
 import { readSession } from './session';
 import { deviceStore } from './store';
 
@@ -26,10 +26,7 @@ const ready: Promise<void> =
             if (!point || !session) {
               return;
             }
-            await request('/run/location', 'POST', session.accessToken, {
-              lat: point.coords.latitude,
-              lng: point.coords.longitude,
-            }).catch(() => undefined);
+            await writePoint({ lat: point.coords.latitude, lng: point.coords.longitude });
           });
         })
         .then(() => undefined);
@@ -71,4 +68,29 @@ export async function stopTracking(): Promise<void> {
   } catch {
     return;
   }
+}
+
+export type Place = { lat: number; lng: number };
+
+/** Where the phone is now, or null when the rider refuses or there is no position. */
+export async function currentPlace(): Promise<Place | null> {
+  if (Platform.OS === 'web') {
+    return browserPlace();
+  }
+  const Location = await import('expo-location');
+  const position = await Location.getCurrentPositionAsync({});
+  return { lat: position.coords.latitude, lng: position.coords.longitude };
+}
+
+function browserPlace(): Promise<Place | null> {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (position) => resolve({ lat: position.coords.latitude, lng: position.coords.longitude }),
+      () => resolve(null),
+      { enableHighAccuracy: false, timeout: 8000 },
+    );
+  });
 }

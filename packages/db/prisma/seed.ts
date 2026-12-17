@@ -415,8 +415,16 @@ const zones = [
 ] as const;
 
 const products = [
-  { id: 'product_1l', name: 'Full cream milk', unit: '1L', price: 28_000 },
-  { id: 'product_500ml', name: 'Full cream milk', unit: '0.5L', price: 15_000 },
+  { id: 'product_1l', name: 'Full cream milk', unit: '1L', price: 28_000, category: 'MILK', reorderAt: 400 },
+  { id: 'product_500ml', name: 'Full cream milk', unit: '0.5L', price: 15_000, category: 'MILK', reorderAt: 200 },
+] as const;
+
+// Add-on items from the product design. Staff can change the price and hide them.
+const addons = [
+  { id: 'product_yogurt', name: 'Yogurt', unit: '1 kg', price: 32_000, category: 'YOGURT', reorderAt: 80 },
+  { id: 'product_butter', name: 'Butter', unit: '200 g', price: 45_000, category: 'BUTTER_GHEE', reorderAt: 40 },
+  { id: 'product_ghee', name: 'Desi ghee', unit: '1 kg', price: 240_000, category: 'BUTTER_GHEE', reorderAt: 10 },
+  { id: 'product_cream', name: 'Fresh cream', unit: '200 ml', price: 22_000, category: 'BUTTER_GHEE', reorderAt: 20 },
 ] as const;
 
 const riders = [
@@ -473,7 +481,15 @@ export async function main(): Promise<void> {
     await prisma.product.upsert({
       where: { id: product.id },
       create: product,
-      update: { name: product.name, unit: product.unit, price: product.price, active: true },
+      update: { name: product.name, unit: product.unit, price: product.price, category: product.category, active: true },
+    });
+  }
+
+  for (const product of addons) {
+    await prisma.product.upsert({
+      where: { id: product.id },
+      create: { ...product, addon: true },
+      update: { category: product.category },
     });
   }
 
@@ -545,6 +561,7 @@ export async function main(): Promise<void> {
         customerId,
         zoneId: zone.id,
         label: 'Home',
+        isDefault: true,
         text: `House ${index}, ${zone.name}, Lahore`,
         lat: zone.lat,
         lng: zone.lng,

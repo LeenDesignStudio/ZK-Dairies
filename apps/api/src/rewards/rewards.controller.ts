@@ -33,6 +33,25 @@ export class RewardsController {
     return this.rewards.listPromos();
   }
 
+  /** The areas a code can be kept to. Billing staff cannot open the zone settings. */
+  @Get('promos/zones')
+  @RequirePermission('billing.read')
+  promoZones() {
+    return this.rewards.promoZones();
+  }
+
+  @Get('rewards/summary')
+  @RequirePermission('billing.read')
+  summary() {
+    return this.rewards.summary();
+  }
+
+  @Get('rewards/referrals')
+  @RequirePermission('billing.read')
+  referrals() {
+    return this.rewards.referrals();
+  }
+
   @Patch('promos/:id')
   @RequirePermission('billing.write')
   setPromo(@Param('id') id: string, @Body() body: unknown) {

@@ -50,6 +50,7 @@ export const ROLE_PERMISSIONS: Record<StaffRole, readonly Permission[]> = {
 export const NAV_ITEMS = [
   { href: '/', key: 'admin.nav.home', permission: 'dashboard.read' },
   { href: '/reports', key: 'admin.nav.reports', permission: 'dashboard.read' },
+  { href: '/analytics', key: 'admin.nav.analytics', permission: 'dashboard.read' },
   { href: '/design', key: 'admin.nav.design', permission: 'dashboard.read' },
   { href: '/dispatch', key: 'admin.nav.dispatch', permission: 'deliveries.read' },
   { href: '/deliveries', key: 'admin.nav.deliveries', permission: 'deliveries.read' },
@@ -68,6 +69,8 @@ export const NAV_ITEMS = [
   { href: '/campaigns', key: 'admin.nav.campaigns', permission: 'support.read' },
   { href: '/templates', key: 'admin.nav.templates', permission: 'support.read' },
   { href: '/users', key: 'admin.nav.users', permission: 'users.read' },
+  { href: '/holidays', key: 'admin.nav.holidays', permission: 'users.read' },
+  { href: '/business', key: 'admin.nav.business', permission: 'users.read' },
   { href: '/security', key: 'admin.nav.security', permission: 'users.read' },
   { href: '/roles', key: 'admin.nav.roles', permission: 'roles.read' },
   { href: '/audit', key: 'admin.nav.audit', permission: 'audit.read' },

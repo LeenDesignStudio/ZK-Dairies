@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { recordWebhook } from './inbox.js';
 import { parseWebhook } from './parse-webhook.js';
-import { intentOf } from './self-service.js';
+import { readText } from './intent.js';
 import { signWhatsApp } from './signature.js';
 import type { WhatsAppStore } from './store.js';
 import type { InboundMessage, StatusUpdate } from './parse-webhook.js';
@@ -75,7 +75,7 @@ describe('recorded WhatsApp journeys', () => {
       'wamid.E2E.MISSED',
       'wamid.E2E.PROOF',
     ]);
-    expect(store.messages.map((row) => intentOf(row).kind)).toEqual(['menu', 'invoice', 'support', 'missed', 'menu']);
+    expect(store.messages.map((row) => readText(row.body, { today: '2026-12-05', prompt: null, unitMl: null }).name)).toEqual(['menu', 'invoice', 'support', 'missed', 'menu']);
     expect(store.messages[4]?.mediaId).toBe('media.e2e.proof');
     expect(store.statuses).toEqual([{ id: 'wamid.E2E.OUT', status: 'DELIVERED' }]);
     const again = await recordWebhook(store, recorded('bill.json'));

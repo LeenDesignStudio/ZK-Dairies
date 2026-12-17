@@ -1,30 +1,19 @@
 'use client';
 
 import type { MessageKey } from '@zk/i18n';
-import { formatPaisa } from '@zk/shared';
-import { MessageCircle } from 'lucide-react';
+import { MessageCircle, Pause, Play } from 'lucide-react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
-import { panel, screenLead, screenTitle } from '@/components/screen';
-import { Button } from '@/components/ui/button';
-import { useLocale } from '@/lib/locale';
-import { messageFrom, useSession } from '@/lib/session';
+import { useMemo, useState } from 'react';
+import { EditCustomer, PauseDialog } from '@/components/customer-dialogs';
+import { Badge, DataTable, Notice, buttons } from '@/components/kit';
+import { PageHeader, Panel, StatCard, panel } from '@/components/screen';
+import { StreetMap } from '@/components/street-map';
+import { eventDetail, invoiceName, isTrouble, statusName, statusTone, type Customer360 } from '@/lib/customer';
+import { initialsOf, useAct, useCan, useLoad, useWords } from '@/lib/page';
 
 type Profile = {
-  id: string;
-  name: string;
-  phone: string;
-  language: string;
-  status: string;
-  balancePaisa: number;
-  handoff: string;
-  windowOpen: boolean;
-  conversationId: string | null;
-  whatsapp: boolean;
-  since: string;
   counts: { delivered: number; missed: number; pausedDays: number };
-  addresses: { id: string; label: string; text: string; zone: string; instructions: string }[];
   subscriptions: {
     id: string;
     product: string;
@@ -36,332 +25,197 @@ type Profile = {
     changes: { id: string; qtyPerDay: number; slot: string; status: string; source: string; at: string }[];
   }[];
   deliveries: { id: string; date: string; slot: string; qty: number; status: string }[];
-  invoices: { id: string; periodStart: string; periodEnd: string; total: number; status: string }[];
+  invoices: { id: string; number: number; periodStart: string; periodEnd: string; total: number; status: string }[];
   payments: { id: string; amount: number; method: string; status: string; invoiceId: string | null; proof: boolean; at: string }[];
-  tickets: { id: string; subject: string; status: string; category: string; priority: string; assignee: string; slaDueAt: string | null; overdue: boolean; at: string }[];
+  tickets: { id: string; subject: string; status: string; at: string }[];
   messages: { id: string; direction: string; body: string; at: string }[];
-  wallet: { id: string; balance: number; entries: { id: string; amount: number; type: string; at: string }[] } | null;
-  orders: { id: string; date: string; status: string; total: number }[];
-  ratings: { id: string; stars: number; comment: string; at: string }[];
-  devices: { id: string; platform: string; at: string }[];
-  lastSignIn: string | null;
 };
 
-type Tab = 'plan' | 'deliveries' | 'invoices' | 'payments' | 'tickets' | 'chat' | 'audit';
+const TABS = ['plan', 'deliveries', 'invoices', 'payments', 'tickets', 'chat', 'audit'] as const;
+type Tab = (typeof TABS)[number];
 
 export default function CustomerProfilePage() {
-  const params = useParams();
-  const id = typeof params.id === 'string' ? params.id : '';
-  const { call } = useSession();
-  const { locale, t } = useLocale();
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [error, setError] = useState('');
+  const { id } = useParams<{ id: string }>();
+  const { w, day } = useWords();
+  const canWrite = useCan('support.write');
+  const profile = useLoad<Profile>(`/customers/${id}`);
+  const customer = useLoad<Customer360>(`/ops/customers/${id}`);
+  const { busy, error, act } = useAct();
   const [tab, setTab] = useState<Tab>('plan');
+  const [open, setOpen] = useState<'edit' | 'pause' | null>(null);
+  const [note, setNote] = useState('');
+  const who = customer.data;
+  const off = profile.data?.subscriptions.some((plan) => plan.status === 'PAUSED' || plan.pauses.length > 0) ?? false;
 
-  useEffect(() => {
-    if (!id) {
-      return;
+  const finish = async (text: string) => {
+    setOpen(null);
+    setNote(text);
+    await Promise.all([profile.reload(), customer.reload()]);
+  };
+  const resume = async () => {
+    if (await act('POST', `/ops/customers/${id}/resume`)) {
+      await finish(w('ops.cust.resumedDone'));
     }
-    void (async () => {
-      const response = await call(`/customers/${id}`);
-      const body: unknown = await response.json().catch(() => null);
-      if (!response.ok || typeof body !== 'object' || body === null) {
-        setError(messageFrom(locale, body));
-        return;
-      }
-      setProfile(body as Profile);
-    })();
-  }, [call, id, locale]);
-
-  const money = (paisa: number) => formatPaisa(paisa, locale === 'ur' ? 'ur' : 'en');
-  const lang = locale === 'ur' ? 'ur' : 'en';
-  const tabs: { key: Tab; label: string }[] = [
-    { key: 'plan', label: t('admin.customers.subscription') },
-    { key: 'deliveries', label: t('admin.customers.deliveries') },
-    { key: 'invoices', label: t('admin.customers.invoices') },
-    { key: 'payments', label: t('admin.customers.payments') },
-    { key: 'tickets', label: t('admin.customers.tickets') },
-    { key: 'chat', label: t('admin.customers.chat') },
-    { key: 'audit', label: t('admin.customers.audit') },
-  ];
-  const plan = profile?.subscriptions[0];
-  const address = profile?.addresses[0];
-  const invoice = profile?.invoices.find((row) => row.status !== 'VOID');
-  const invoicePayments = profile && invoice ? profile.payments.filter((payment) => payment.invoiceId === invoice.id) : [];
-  const activity = profile ? activityItems(profile, t) : [];
+  };
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className={screenTitle}>{profile?.name ?? t('admin.customers.profile')}</h1>
-          {profile ? (
-            <p className={screenLead}>
-              {profile.phone} · {t('admin.customers.sinceLead')} {dayLabel(profile.since, lang, false)}
-              {profile.whatsapp ? ` · ${t('admin.customers.conversation')}` : ''}
-            </p>
-          ) : null}
-        </div>
-        {profile?.conversationId ? (
-          <Button variant="outline" asChild>
-            <Link href={`/support?conversation=${profile.conversationId}`}>
-              <MessageCircle aria-hidden="true" />
-              {t('admin.customers.message')}
-            </Link>
-          </Button>
+      <PageHeader title={who?.name ?? w('ops.customer')} lead={who ? [who.phone, w('ops.cust.since', { date: day(who.since) }), who.conversationId ? 'WhatsApp' : ''].filter(Boolean).join(' · ') : undefined}>
+        <Link href={`/customers/${id}/360`} className={buttons.secondary}>{w('ops.cust.full')}</Link>
+        {who?.conversationId ? (
+          <Link href={`/support?conversation=${who.conversationId}`} className={buttons.secondary}>
+            <MessageCircle className="size-4" aria-hidden="true" />
+            {w('ops.cust.message')}
+          </Link>
         ) : null}
+        {canWrite && who ? <button type="button" className={buttons.secondary} onClick={() => setOpen('edit')}>{w('ops.cust.edit')}</button> : null}
+        {canWrite && who && who.plans.length > 0 ? (
+          off ? (
+            <button type="button" className={buttons.primary} disabled={busy} onClick={() => void resume()}><Play className="size-4" aria-hidden="true" />{w('ops.cust.resume')}</button>
+          ) : (
+            <button type="button" className={buttons.primary} onClick={() => setOpen('pause')}><Pause className="size-4" aria-hidden="true" />{w('ops.cust.pause')}</button>
+          )
+        ) : null}
+      </PageHeader>
+      <div role="tablist" className="flex gap-2 overflow-x-auto">
+        {TABS.map((item) => (
+          <button key={item} type="button" role="tab" aria-selected={tab === item} className={`shrink-0 rounded-full px-3 py-1 text-sm font-semibold ${tab === item ? 'bg-[#0E2218] text-white' : 'text-[#4A5A52] hover:bg-[#F1F4F2]'}`} onClick={() => setTab(item)}>
+            {w(`ops.cust.tab.${item}`)}
+          </button>
+        ))}
       </div>
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      {profile ? (
-        <>
-          <div className="flex gap-2 overflow-x-auto">
-            {tabs.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                className={`shrink-0 rounded-full px-3 py-1.5 text-sm ${tab === item.key ? 'bg-[#0E2218] font-medium text-white' : 'text-[#4A5A52]'}`}
-                onClick={() => setTab(item.key)}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-          {tab === 'plan' ? (
-            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_260px]">
-              <div className="space-y-4">
-                <section className={panel}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h2 className="text-base font-semibold text-[#0E2218]">{t('admin.customers.subscription')}</h2>
-                      {plan ? (
-                        <>
-                          <p className="mt-3 text-lg font-semibold text-[#0E2218]">
-                            {plan.qtyPerDay} × {plan.product.split(' ').at(-1) ?? plan.product} · {t('admin.customers.everyDay')}
-                          </p>
-                          <p className="mt-1 text-sm text-[#4A5A52]">
-                            {plan.slot === 'EVENING' ? t('admin.deliveries.evening') : t('admin.deliveries.morning')} · {t('admin.customers.started')} {dayLabel(plan.startDate, lang, true)}
-                          </p>
-                        </>
-                      ) : (
-                        <p className="mt-3 text-sm text-[#4A5A52]">{t('admin.customers.empty')}</p>
-                      )}
-                    </div>
-                    {plan ? <StatusPill {...planPill(plan, t, lang)} /> : null}
-                  </div>
-                  <div className="mt-4 grid grid-cols-3 gap-3">
-                    <Count label={t('admin.customers.delivered')} value={profile.counts.delivered} />
-                    <Count label={t('admin.customers.missed')} value={profile.counts.missed} tone="amber" />
-                    <Count label={t('admin.customers.pausedDays')} value={profile.counts.pausedDays} />
-                  </div>
-                </section>
-                <section className={panel}>
-                  <h2 className="text-base font-semibold text-[#0E2218]">{t('admin.customers.address')}</h2>
-                  {address ? (
-                    <>
-                      <p className="mt-3 text-sm text-[#0E2218]">{address.text}</p>
-                      {address.instructions ? <p className="mt-1 text-sm text-[#4A5A52]">{address.instructions}</p> : null}
-                    </>
-                  ) : (
-                    <p className="mt-3 text-sm text-[#4A5A52]">{t('admin.customers.none')}</p>
-                  )}
-                  <div className="mt-4 flex h-36 items-center justify-center rounded-xl bg-[#EAF5EE] text-sm text-[#4A5A52]">
-                    {t('admin.customers.mapPreview')}
-                  </div>
-                </section>
-                <section className={panel}>
-                  <h2 className="text-base font-semibold text-[#0E2218]">{t('admin.customers.balance')}</h2>
-                  <div className="mt-3 flex items-start justify-between gap-3 text-sm">
-                    <div>
-                      {invoice ? (
-                        <p>{dayLabel(invoice.periodStart, lang, false)} – {dayLabel(invoice.periodEnd, lang, false)} · {invoice.status}</p>
-                      ) : (
-                        <p className="text-[#4A5A52]">{t('admin.customers.none')}</p>
-                      )}
-                      {invoicePayments.some((payment) => payment.proof && payment.status === 'CONFIRMED') ? <p className="mt-2">{t('admin.customers.proofReceived')}</p> : null}
-                    </div>
-                    <div className="text-end">
-                      <p className="font-semibold text-[#C56A1A]">{money(invoice ? invoice.total : profile.balancePaisa)}</p>
-                      {invoicePayments.some((payment) => payment.status === 'PENDING') ? <p className="mt-2 text-[#4A5A52]">{t('admin.customers.proofWaiting')}</p> : null}
-                    </div>
-                  </div>
-                  <Button variant="outline" className="mt-4" asChild>
-                    <Link href="/billing">{t('admin.billing.recordPayment')}</Link>
-                  </Button>
-                </section>
+      {profile.error || customer.error || error ? <Notice tone="danger">{profile.error || customer.error || error}</Notice> : null}
+      {note ? <Notice tone="success">{note}</Notice> : null}
+      {profile.data && who ? tab === 'plan' ? <Overview profile={profile.data} customer={who} /> : <Records tab={tab} profile={profile.data} conversationId={who.conversationId} /> : null}
+      {open === 'edit' && who ? <EditCustomer customer={who} onClose={() => setOpen(null)} onDone={() => void finish(w('ops.saved'))} /> : null}
+      {open === 'pause' && who ? <PauseDialog customer={who} onClose={() => setOpen(null)} onDone={() => void finish(w('ops.cust.pausedDone'))} /> : null}
+    </div>
+  );
+}
+
+function Overview({ profile, customer }: { profile: Profile; customer: Customer360 }) {
+  const words = useWords();
+  const { w, money, number, day } = words;
+  const canPay = useCan('billing.write');
+  const plan = profile.subscriptions[0];
+  const pause = plan?.pauses[0];
+  const address = customer.addresses[0];
+  const invoice = profile.invoices.find((row) => row.status === 'ISSUED');
+  const proof = profile.payments.find((row) => row.proof && row.status === 'PENDING');
+  const pin = useMemo(() => (address ? [{ id: address.id, lat: address.lat, lng: address.lng, initials: initialsOf(customer.name), tone: 'onTime' as const, title: address.text }] : []), [address, customer.name]);
+  return (
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="space-y-4">
+        <section className={panel}>
+          <h2 className="text-base font-semibold text-[#0E2218]">{w('ops.cust.tab.plan')}</h2>
+          {plan ? (
+            <div className="mt-2 flex items-center justify-between gap-3">
+              <div>
+                <p className="font-bold text-[#0E2218]">{w('ops.cust.everyDay', { qty: plan.qtyPerDay, product: plan.product })}</p>
+                <p className="text-sm text-[#4A5A52]">{w('ops.cust.started', { slot: w(plan.slot === 'EVENING' ? 'ops.cust.slot.EVENING' : 'ops.cust.slot.MORNING'), date: day(plan.startDate, true) })}</p>
               </div>
-              <section className={panel}>
-                <h2 className="text-base font-semibold text-[#0E2218]">{t('admin.customers.activity')}</h2>
-                {activity.length === 0 ? <p className="mt-3 text-sm text-[#4A5A52]">{t('admin.customers.none')}</p> : null}
-                <ul className="mt-3 space-y-3">
-                  {activity.map((item) => (
-                    <li key={item.id} className="flex gap-2 text-sm">
-                      <span className={`mt-1 size-2 shrink-0 rounded-full ${item.tone === 'green' ? 'bg-[#00803A]' : 'bg-[#C56A1A]'}`} />
-                      <span>
-                        <span className="text-[#4A5A52]">{dayLabel(item.at, lang, true)}</span>
-                        <span className="ms-2 text-[#0E2218]">{item.text}</span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
+              <Badge tone={pause ? 'warning' : statusTone(plan.status)}>{pause ? w('ops.cust.pausedRange', { range: `${day(pause.from)} – ${day(pause.to)}` }) : statusName(plan.status, words)}</Badge>
             </div>
-          ) : null}
-          {tab === 'deliveries' ? (
-            <Section title={t('admin.customers.deliveries')}>
-              {profile.deliveries.length === 0 ? <Empty label={t('admin.customers.none')} /> : null}
-              {profile.deliveries.map((delivery) => (
-                <p key={delivery.id}>{dayLabel(delivery.date, lang, false)} · {delivery.slot} · {delivery.qty} · {delivery.status}</p>
-              ))}
-            </Section>
-          ) : null}
-          {tab === 'invoices' ? (
-            <Section title={t('admin.customers.invoices')}>
-              {profile.invoices.length === 0 ? <Empty label={t('admin.customers.none')} /> : null}
-              {profile.invoices.map((row) => (
-                <p key={row.id}>{dayLabel(row.periodStart, lang, false)} – {dayLabel(row.periodEnd, lang, false)} · {money(row.total)} · {row.status}</p>
-              ))}
-            </Section>
-          ) : null}
-          {tab === 'payments' ? (
-            <Section title={t('admin.customers.payments')}>
-              {profile.payments.length === 0 ? <Empty label={t('admin.customers.none')} /> : null}
-              {profile.payments.map((payment) => (
-                <p key={payment.id}>{dayLabel(payment.at, lang, false)} · {money(payment.amount)} · {payment.method} · {payment.status}</p>
-              ))}
-            </Section>
-          ) : null}
-          {tab === 'tickets' ? (
-            <Section title={t('admin.customers.tickets')}>
-              {profile.tickets.length === 0 ? <Empty label={t('admin.customers.none')} /> : null}
-              {profile.tickets.map((ticket) => (
-                <p key={ticket.id}>{ticket.subject} · {ticket.category} · {ticket.priority} · {ticket.status}{ticket.overdue ? ` · ${t('admin.support.overdue')}` : ''}</p>
-              ))}
-            </Section>
-          ) : null}
-          {tab === 'audit' ? (
-            <>
-              <Section title={t('admin.ops.walletLedger')}>
-                {profile.wallet ? <p>{money(profile.wallet.balance)}</p> : <Empty label={t('admin.customers.none')} />}
-                {profile.wallet?.entries.map((entry) => (
-                  <p key={entry.id}>{dayLabel(entry.at, lang, false)} · {entry.type} · {money(entry.amount)}</p>
-                ))}
-              </Section>
-              <Section title={t('admin.ops.orders')}>
-                {profile.orders.length === 0 ? <Empty label={t('admin.customers.none')} /> : null}
-                {profile.orders.map((order) => (
-                  <p key={order.id}>{dayLabel(order.date, lang, false)} · {order.status} · {money(order.total)}</p>
-                ))}
-              </Section>
-              <Section title={t('admin.ops.ratings')}>
-                {profile.ratings.length === 0 ? <Empty label={t('admin.customers.none')} /> : null}
-                {profile.ratings.map((rating) => (
-                  <p key={rating.id}>{rating.stars} · {rating.comment}</p>
-                ))}
-              </Section>
-              <Section title={t('admin.ops.devices')}>
-                <p>{t('admin.ops.lastSignIn')} {profile.lastSignIn ? dayLabel(profile.lastSignIn, lang, false) : t('admin.customers.none')}</p>
-                {profile.devices.map((device) => (
-                  <p key={device.id}>{device.platform} · {dayLabel(device.at, lang, false)}</p>
-                ))}
-              </Section>
-            </>
-          ) : null}
-          {tab === 'chat' ? (
-            <Section title={t('admin.customers.conversation')}>
-              {profile.messages.length === 0 ? <Empty label={t('admin.customers.noMessages')} /> : null}
-              {profile.messages.map((message) => (
-                <p key={message.id}><span className="text-[#4A5A52]">{message.direction}</span> {message.body}</p>
-              ))}
-              {profile.conversationId ? (
-                <p className="mt-3">
-                  <Link className="text-[#00803A] underline-offset-4 hover:underline" href={`/support?conversation=${profile.conversationId}`}>{t('admin.customers.openInbox')}</Link>
-                </p>
-              ) : null}
-            </Section>
-          ) : null}
-        </>
+          ) : (
+            <p className="mt-2 text-sm text-[#4A5A52]">{w('ops.cust.noPlan')}</p>
+          )}
+          <div className="mt-4 grid grid-cols-3 gap-3">
+            <StatCard label={w('ops.cust.delivered')} value={number(profile.counts.delivered)} />
+            <StatCard label={w('ops.cust.missed')} value={number(customer.missed)} />
+            <StatCard label={w('ops.cust.pausedDays')} value={number(profile.counts.pausedDays)} />
+          </div>
+        </section>
+        {address ? (
+          <section className={panel}>
+            <h2 className="text-base font-semibold text-[#0E2218]">{w('ops.cust.address')}</h2>
+            <p className="mt-2 text-sm font-semibold text-[#0E2218]">{address.text}</p>
+            {address.instructions ? <p className="mt-1.5 text-sm text-[#4A5A52]">{address.instructions}</p> : null}
+            <StreetMap className="mt-3 h-[180px]" center={{ lat: address.lat, lng: address.lng }} riders={pin} />
+          </section>
+        ) : null}
+        <section className={panel}>
+          <h2 className="text-base font-semibold text-[#0E2218]">{w('ops.cust.balance')}</h2>
+          <div className="mt-2 space-y-2 text-sm">
+            {customer.wallet ? <Line label={w('ops.cust.walletAt')} value={money(customer.wallet.balance)} /> : null}
+            {invoice ? (
+              <Line label={`${invoiceName(invoice.number)} · ${day(invoice.periodStart)} – ${day(invoice.periodEnd)}`} value={money(invoice.total)} tone="text-[#B45309]" />
+            ) : (
+              <p className="text-[#4A5A52]">{w('ops.cust.noInvoice')}</p>
+            )}
+            {proof ? <Line label={w('ops.cust.proof')} value={w('ops.cust.proofWaiting')} /> : null}
+          </div>
+          {canPay && invoice ? <Link href={`/billing?pay=${invoice.id}`} className={`${buttons.secondary} mt-3`}>{w('ops.cust.record')}</Link> : null}
+        </section>
+      </div>
+      <Panel title={w('ops.cust.activity')}>
+        {customer.timeline.length === 0 ? <p className="text-sm text-[#4A5A52]">{w('ops.none')}</p> : null}
+        <ul className="space-y-3">
+          {customer.timeline.slice(0, 14).map((row) => (
+            <li key={`${row.kind}-${row.at}-${row.amount ?? ''}`} className="flex gap-2 text-sm">
+              <span className={`mt-1.5 size-2 shrink-0 rounded-full ${isTrouble(row) ? 'bg-[#B45309]' : 'bg-[#00803A]'}`} />
+              <span className="w-20 shrink-0 text-xs leading-5 text-[#4A5A52]">{day(row.at, true)}</span>
+              <span className="min-w-0 text-[#0E2218]">{w(`ops.cust.e.${row.kind}`)}{eventDetail(row, words) ? <span className="text-[#4A5A52]"> · {eventDetail(row, words)}</span> : null}</span>
+            </li>
+          ))}
+        </ul>
+      </Panel>
+    </div>
+  );
+}
+
+function Line({ label, value, tone = 'text-[#0E2218]' }: { label: string; value: string; tone?: string }) {
+  return (
+    <p className="flex justify-between gap-3">
+      <span className="text-[#4A5A52]">{label}</span>
+      <span className={`font-semibold ${tone}`}>{value}</span>
+    </p>
+  );
+}
+
+function Records({ tab, profile, conversationId }: { tab: Exclude<Tab, 'plan'>; profile: Profile; conversationId: string | null }) {
+  const words = useWords();
+  const { w, money, day, when } = words;
+  const status = (row: { status: string }) => <Badge tone={statusTone(row.status)}>{statusName(row.status, words)}</Badge>;
+  const slot = (row: { slot: string }) => w(row.slot === 'EVENING' ? 'ops.cust.slot.EVENING' : 'ops.cust.slot.MORNING');
+  const none = w('ops.none');
+  const st = { key: 'status', label: w('ops.status'), cell: status };
+  return (
+    <Panel title={w(`ops.cust.tab.${tab}`)}>
+      {tab === 'deliveries' ? (
+        <DataTable rows={profile.deliveries} rowKey={(row) => row.id} empty={none} columns={[{ key: 'date', label: w('ops.date'), cell: (row) => day(row.date, true) }, { key: 'slot', label: w('ops.cust.slot'), cell: slot }, { key: 'qty', label: w('ops.cust.qty'), cell: (row) => row.qty }, st]} />
       ) : null}
-    </div>
+      {tab === 'invoices' ? (
+        <DataTable rows={profile.invoices} rowKey={(row) => row.id} empty={none} columns={[{ key: 'number', label: w('ops.cust.invoice'), cell: (row) => <Link className={buttons.link} href={`/billing/${row.id}`}>{invoiceName(row.number)}</Link> }, { key: 'period', label: w('ops.cust.period'), cell: (row) => `${day(row.periodStart)} – ${day(row.periodEnd)}` }, { key: 'total', label: w('ops.cust.total'), cell: (row) => money(row.total) }, st]} />
+      ) : null}
+      {tab === 'payments' ? (
+        <DataTable rows={profile.payments} rowKey={(row) => row.id} empty={none} columns={[{ key: 'at', label: w('ops.date'), cell: (row) => when(row.at) }, { key: 'amount', label: w('ops.amount'), cell: (row) => money(row.amount) }, { key: 'method', label: w('ops.cust.method'), cell: (row) => w(`ops.cust.m.${row.method}` as MessageKey) }, st]} />
+      ) : null}
+      {tab === 'tickets' ? (
+        <DataTable rows={profile.tickets} rowKey={(row) => row.id} empty={none} columns={[{ key: 'at', label: w('ops.date'), cell: (row) => when(row.at) }, { key: 'subject', label: w('ops.cust.subject'), cell: (row) => row.subject }, st]} />
+      ) : null}
+      {tab === 'audit' ? (
+        <DataTable
+          rows={profile.subscriptions.flatMap((plan) => plan.changes.map((change) => ({ ...change, product: plan.product }))).sort((left, right) => right.at.localeCompare(left.at))}
+          rowKey={(row) => row.id}
+          empty={none}
+          columns={[{ key: 'at', label: w('ops.date'), cell: (row) => when(row.at) }, { key: 'change', label: w('ops.cust.change'), cell: (row) => `${row.qtyPerDay} × ${row.product} · ${slot(row)} · ${w(`ops.cust.source.${row.source}` as MessageKey)}` }, st]}
+        />
+      ) : null}
+      {tab === 'chat' ? (
+        <div className="space-y-2.5">
+          {profile.messages.length === 0 ? <p className="text-sm text-[#4A5A52]">{w('ops.cust.noMessages')}</p> : null}
+          {profile.messages.map((message) => {
+            const mine = message.direction !== 'INBOUND';
+            return (
+              <div key={message.id} className={`max-w-[70%] rounded-xl px-3.5 py-2.5 text-sm whitespace-pre-line ${mine ? 'ms-auto bg-[#D3ECDC]' : 'bg-[#F1F4F2]'}`}>
+                {message.body}
+                <span className="mt-1 block text-xs text-[#4A5A52]">{w(mine ? 'ops.cust.from.team' : 'ops.cust.from.customer')} · {when(message.at)}</span>
+              </div>
+            );
+          })}
+          {conversationId ? <Link className={buttons.link} href={`/support?conversation=${conversationId}`}>{w('ops.cust.thread')}</Link> : null}
+        </div>
+      ) : null}
+    </Panel>
   );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className={`${panel} space-y-1 text-sm`}>
-      <h2 className="mb-2 text-base font-semibold text-[#0E2218]">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
-function Empty({ label }: { label: string }) {
-  return <p className="text-[#4A5A52]">{label}</p>;
-}
-
-function Count({ label, value, tone }: { label: string; value: number; tone?: 'amber' }) {
-  return (
-    <div className="rounded-xl border border-[#E2E9E5] px-3 py-3">
-      <p className="text-sm text-[#4A5A52]">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold ${tone === 'amber' ? 'text-[#C56A1A]' : 'text-[#0E2218]'}`}>{value}</p>
-    </div>
-  );
-}
-
-function StatusPill({ label, tone }: { label: string; tone: 'green' | 'amber' }) {
-  const color = tone === 'green' ? 'bg-[#EAF8EF] text-[#00803A]' : 'bg-[#FFF6E8] text-[#C56A1A]';
-  return <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${color}`}>{label}</span>;
-}
-
-function planPill(
-  plan: Profile['subscriptions'][number],
-  translate: (key: 'admin.status.paused' | 'admin.status.active') => string,
-  locale: 'en' | 'ur',
-): { label: string; tone: 'green' | 'amber' } {
-  const pause = plan.pauses[0];
-  if (plan.status === 'PAUSED' || pause) {
-    const range = pause ? ` ${dayLabel(pause.from, locale, false)}–${dayLabel(pause.to, locale, false)}` : '';
-    return { label: `${translate('admin.status.paused')}${range}`, tone: 'amber' };
-  }
-  return { label: translate('admin.status.active'), tone: 'green' };
-}
-
-function activityItems(
-  profile: Profile,
-  translate: (key: MessageKey) => string,
-): { id: string; at: string; tone: 'green' | 'amber'; text: string }[] {
-  const items: { id: string; at: string; tone: 'green' | 'amber'; text: string }[] = [];
-  for (const ticket of profile.tickets) {
-    items.push({ id: ticket.id, at: ticket.at, tone: 'amber', text: `${ticket.subject} · ${ticket.status}` });
-  }
-  for (const plan of profile.subscriptions) {
-    for (const change of plan.changes) {
-      const paused = change.status === 'PAUSED';
-      items.push({
-        id: change.id,
-        at: change.at,
-        tone: paused ? 'amber' : 'green',
-        text: `${paused ? translate('admin.status.paused') : translate('admin.status.active')} · ${change.source}`,
-      });
-    }
-  }
-  for (const delivery of profile.deliveries) {
-    if (delivery.status !== 'MISSED' && delivery.status !== 'FAILED') {
-      continue;
-    }
-    items.push({ id: delivery.id, at: delivery.date, tone: 'amber', text: `${delivery.status} · ${delivery.qty}` });
-  }
-  return items.sort((left, right) => right.at.localeCompare(left.at)).slice(0, 12);
-}
-
-function dayLabel(iso: string, locale: 'en' | 'ur', withWeekday: boolean): string {
-  const date = new Date(iso.includes('T') ? iso : `${iso.slice(0, 10)}T00:00:00Z`);
-  if (Number.isNaN(date.getTime())) {
-    return iso;
-  }
-  return new Intl.DateTimeFormat(locale === 'ur' ? 'ur-PK' : 'en-GB', {
-    weekday: withWeekday ? 'short' : undefined,
-    day: 'numeric',
-    month: 'short',
-    timeZone: iso.includes('T') ? 'Asia/Karachi' : 'UTC',
-  }).format(date);
 }

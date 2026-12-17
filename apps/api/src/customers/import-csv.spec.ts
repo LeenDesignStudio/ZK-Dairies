@@ -81,10 +81,10 @@ describe('customer import', () => {
       catalog,
     );
     expect(plan.ready.map((row) => row.phone)).toEqual(['+923002223366']);
-    expect(plan.errors).toEqual([
+    expect(plan.existing).toEqual([{ row: 5, phone: '923001110001', message: 'This phone is already a customer' }]);
+    expect(plan.errors.map(({ row, message }) => ({ row, message }))).toEqual([
       { row: 3, message: 'This address is outside the delivery area' },
       { row: 4, message: 'This phone is already in the file' },
-      { row: 5, message: 'This phone is already a customer' },
       { row: 6, message: 'Name the pack size, for example 1L' },
       { row: 7, message: 'This zone does not offer that slot' },
       { row: 8, message: 'Quantity must be from 1 to 10' },

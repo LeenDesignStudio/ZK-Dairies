@@ -1,56 +1,50 @@
-import { Body, Controller, Get, Inject, NotFoundException, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Inject, NotFoundException, Param, Patch, Post, Query, Req } from '@nestjs/common';
 import { PrismaClient } from '@zk/db';
-import { businessDateIso } from '@zk/shared';
 import { z } from 'zod';
+import type { WriteRequest } from '../auth/audit.interceptor.js';
 import { RequirePermission } from '../auth/metadata.js';
 import { parseBody } from '../parse.js';
 import { slaOverdue } from '../support/handoff.js';
 import { serviceWindowOpen } from '../whatsapp/window.js';
+import { toCsv } from '../reports/sheet.js';
+import { AccountsService } from './accounts.service.js';
 import { balanceDue } from './balance.js';
 import { ImportService, type ImportReport } from './import.service.js';
+import { LeadsService, type LeadRow } from './leads.service.js';
+import { CustomerListService } from './list.service.js';
 
-type SubscriptionRow = {
-  id: string;
-  name: string;
-  phone: string;
-  zone: string;
-  product: string;
-  qtyPerDay: number;
-  slot: string;
-  startDate: string;
-  status: 'ACTIVE' | 'PAUSED';
-  nextDate: string | null;
-  nextStatus: string | null;
-  balancePaisa: number;
+const csvSchema = z.object({
+  csv: z.string().trim().min(1).max(2_000_000),
+  dryRun: z.boolean().optional(),
+});
+
+const accountFields = {
+  name: z.string().trim().min(1).max(120),
+  language: z.enum(['EN', 'UR']).default('EN'),
+  whatsappOptIn: z.boolean().default(false),
+  address: z.string().trim().min(1).max(300),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  instructions: z.string().trim().max(300).nullable().default(null),
+  productId: z.string().trim().min(1),
+  qtyPerDay: z.number().int().min(1).max(10),
+  slot: z.enum(['MORNING', 'EVENING']),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 };
 
-type ChangeRow = {
-  id: string;
-  name: string;
-  phone: string;
-  qtyPerDay: number;
-  slot: string;
-  status: string;
-  source: string;
-  at: string;
-};
+const convertSchema = z.object(accountFields);
+const addSchema = z.object({ ...accountFields, phone: z.string().trim().min(5).max(30) });
+const leadSchema = z.object({ status: z.enum(['OUT_OF_ZONE', 'CONTACTED', 'NOT_INTERESTED']) });
 
-type TicketRow = {
-  id: string;
-  name: string;
-  phone: string;
-  subject: string;
-  status: string;
-};
-
-type LeadRow = {
-  id: string;
-  name: string;
-  phone: string;
-  area: string;
-  address: string;
-  status: 'OUT_OF_ZONE';
-};
+const listSchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  status: z.enum(['ACTIVE', 'PAUSED', 'NEW', 'OVERDUE', 'STOPPED', 'LEAD']).optional(),
+  zoneId: z.string().trim().min(1).optional(),
+  slot: z.enum(['MORNING', 'EVENING']).optional(),
+  due: z.enum(['1']).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  size: z.coerce.number().int().min(1).max(100).default(20),
+});
 
 /** Calendar date as stored: UTC midnight for the business date. */
 function dateOnly(value: Date): string {
@@ -72,108 +66,60 @@ export class CustomersController {
   constructor(
     @Inject(PrismaClient) private readonly prisma: PrismaClient,
     @Inject(ImportService) private readonly imports: ImportService,
+    @Inject(CustomerListService) private readonly people: CustomerListService,
+    @Inject(AccountsService) private readonly accounts: AccountsService,
+    @Inject(LeadsService) private readonly leads: LeadsService,
   ) {}
 
   @Post('import')
   @RequirePermission('users.write')
   importCustomers(@Body() body: unknown): Promise<ImportReport> {
-    const parsed = parseBody(
-      z.object({
-        csv: z.string().trim().min(1).max(2_000_000),
-        dryRun: z.boolean().optional(),
-      }),
-      body,
-    );
+    const parsed = parseBody(csvSchema, body);
     return this.imports.run(parsed.csv, parsed.dryRun ?? true);
   }
 
   @Get()
   @RequirePermission('support.read')
-  async list(): Promise<{ subscriptions: SubscriptionRow[]; leads: LeadRow[]; changes: ChangeRow[]; tickets: TicketRow[] }> {
-    const today = businessDateIso(new Date());
-    const customers = await this.prisma.customer.findMany({
-      orderBy: { createdAt: 'desc' },
-      include: {
-        subscriptions: {
-          where: { status: { in: ['ACTIVE', 'PAUSED'] } },
-          include: {
-            product: true,
-            address: { include: { zone: true } },
-            deliveries: true,
-            changes: { orderBy: { createdAt: 'desc' }, take: 5 },
-          },
-          orderBy: { updatedAt: 'desc' },
-          take: 1,
-        },
-        tickets: { where: { status: 'OPEN' }, orderBy: { createdAt: 'desc' }, take: 3 },
-        invoices: { select: { id: true, status: true, total: true, carriedAt: true } },
-        payments: { select: { status: true, amount: true, invoiceId: true } },
-      },
-    });
-    const subscriptions: SubscriptionRow[] = [];
-    const changes: ChangeRow[] = [];
-    const tickets: TicketRow[] = [];
-    for (const customer of customers) {
-      const subscription = customer.subscriptions[0];
-      if (subscription && (subscription.status === 'ACTIVE' || subscription.status === 'PAUSED')) {
-        const upcoming = subscription.deliveries
-          .filter((delivery) => dateOnly(delivery.date) >= today)
-          .sort((left, right) => dateOnly(left.date).localeCompare(dateOnly(right.date)))[0];
-        subscriptions.push({
-          id: customer.id,
-          name: customer.name,
-          phone: customer.phone,
-          zone: subscription.address.zone.name,
-          product: `${subscription.product.name} ${subscription.product.unit}`,
-          qtyPerDay: subscription.qtyPerDay,
-          slot: subscription.slot,
-          startDate: dateOnly(subscription.startDate),
-          status: subscription.status,
-          nextDate: upcoming ? dateOnly(upcoming.date) : null,
-          nextStatus: upcoming ? upcoming.status : null,
-          balancePaisa: balanceDue(
-            customer.invoices.map((invoice) => ({ id: invoice.id, status: invoice.status, total: invoice.total, carried: invoice.carriedAt !== null })),
-            customer.payments,
-          ),
-        });
-        for (const change of subscription.changes) {
-          changes.push({
-            id: change.id,
-            name: customer.name,
-            phone: customer.phone,
-            qtyPerDay: change.qtyPerDay,
-            slot: change.slot,
-            status: change.status,
-            source: change.source,
-            at: change.createdAt.toISOString(),
-          });
-        }
-      }
-      for (const ticket of customer.tickets) {
-        tickets.push({
-          id: ticket.id,
-          name: customer.name,
-          phone: customer.phone,
-          subject: ticket.subject,
-          status: ticket.status,
-        });
-      }
-    }
-    changes.sort((left, right) => right.at.localeCompare(left.at));
-    const leads = await this.prisma.lead.findMany({ orderBy: { createdAt: 'desc' } });
-    return {
-      subscriptions,
-      changes: changes.slice(0, 30),
-      tickets,
-      leads: leads.map((lead) => ({
-        id: lead.id,
-        name: lead.name,
-        phone: lead.phone,
-        area: lead.area,
-        address: lead.addressText,
-        status: lead.status,
-      })),
-    };
+  list(@Query() query: unknown): ReturnType<CustomerListService['page']> {
+    const { page, size, due, ...filter } = parseBody(listSchema, query);
+    return this.people.page({ ...filter, due: due === '1' }, page, size);
+  }
+
+  @Post()
+  @RequirePermission('support.write')
+  add(@Body() body: unknown): Promise<{ id: string }> {
+    return this.accounts.add(parseBody(addSchema, body));
+  }
+
+  @Get('options')
+  @RequirePermission('support.read')
+  options(): ReturnType<AccountsService['options']> {
+    return this.accounts.options();
+  }
+
+  @Get('leads')
+  @RequirePermission('support.read')
+  leadList(): ReturnType<LeadsService['list']> {
+    return this.leads.list();
+  }
+
+  @Get('leads/export')
+  @RequirePermission('support.read')
+  leadExport(): Promise<{ csv: string }> {
+    return this.leads.exportCsv();
+  }
+
+  @Patch('leads/:id')
+  @RequirePermission('support.write')
+  async leadStatus(@Param('id') id: string, @Body() body: unknown, @Req() request: WriteRequest): Promise<LeadRow> {
+    request.auditBefore = { status: (await this.leads.get(id)).status };
+    return this.leads.setStatus(id, parseBody(leadSchema, body).status);
+  }
+
+  @Post('leads/:id/convert')
+  @RequirePermission('support.write')
+  leadConvert(@Param('id') id: string, @Body() body: unknown): Promise<{ id: string; customerId: string }> {
+    return this.leads.convert(id, parseBody(convertSchema, body));
   }
 
   @Get('export')
@@ -183,8 +129,12 @@ export class CustomersController {
       orderBy: { name: 'asc' },
       select: { name: true, phone: true, status: true, language: true },
     });
-    const lines = ['name,phone,status,language', ...customers.map((customer) => [customer.name, customer.phone, customer.status, customer.language].map(csvCell).join(','))];
-    return { csv: lines.join('\n') };
+    return {
+      csv: toCsv(
+        ['name', 'phone', 'status', 'language'],
+        customers.map((customer) => [customer.name, customer.phone, customer.status, customer.language]),
+      ),
+    };
   }
 
   @Get(':id')
@@ -281,6 +231,7 @@ export class CustomersController {
       })),
       invoices: customer.invoices.map((invoice) => ({
         id: invoice.id,
+        number: invoice.number,
         periodStart: dateOnly(invoice.periodStart),
         periodEnd: dateOnly(invoice.periodEnd),
         total: invoice.total,
@@ -353,13 +304,6 @@ export class CustomersController {
   }
 }
 
-function csvCell(value: string): string {
-  if (/[",\n]/.test(value)) {
-    return `"${value.replaceAll('"', '""')}"`;
-  }
-  return value;
-}
-
 type Profile = {
   id: string;
   name: string;
@@ -385,7 +329,7 @@ type Profile = {
     changes: { id: string; qtyPerDay: number; slot: string; status: string; source: string; at: string }[];
   }[];
   deliveries: { id: string; date: string; slot: string; qty: number; status: string }[];
-  invoices: { id: string; periodStart: string; periodEnd: string; total: number; status: string }[];
+  invoices: { id: string; number: number; periodStart: string; periodEnd: string; total: number; status: string }[];
   payments: { id: string; amount: number; method: string; status: string; invoiceId: string | null; proof: boolean; at: string }[];
   tickets: {
     id: string;

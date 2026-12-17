@@ -6,6 +6,7 @@ import type { MapsProvider, StorageProvider, WhatsAppProvider } from '../provide
 import { MAPS, STORAGE, WHATSAPP } from '../providers/tokens.js';
 import { loadOutByProduct } from '../inventory/balance.js';
 import { NotifyService } from '../notify/notify.service.js';
+import { WhatsAppUpdates } from '../whatsapp/updates.service.js';
 import { RewardsService } from '../rewards/rewards.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
 import { manifestPdf } from './manifest-pdf.js';
@@ -89,6 +90,7 @@ export class DispatchService {
     @Inject(WalletService) private readonly wallet: WalletService,
     @Inject(RewardsService) private readonly rewards: RewardsService,
     @Optional() @Inject(NotifyService) private readonly notify?: NotifyService,
+    @Optional() @Inject(WhatsAppUpdates) private readonly updates?: WhatsAppUpdates,
   ) {}
 
   async board(date: string, slot: SlotName): Promise<Board> {
@@ -222,6 +224,8 @@ export class DispatchService {
     status: 'DELIVERED' | 'FAILED',
     reason: string | null,
     deliveredQty: number | null,
+    /** The rider app tells the customer itself, once the proof is saved. */
+    tell = true,
   ): Promise<{ id: string; status: string }> {
     if (status === 'FAILED' && (!reason || reason.trim().length === 0)) {
       throw new BadRequestException('A failed stop needs a reason');
@@ -254,16 +258,20 @@ export class DispatchService {
     if (delivered > 0) {
       await this.noteReward(stop.deliveryId, stop.delivery.subscription.customerId);
     }
-    await this.tell(stop.delivery.subscription.customerId, status);
+    if (tell) {
+      await this.tell(stop.delivery.subscription.customerId, stop.deliveryId, status);
+    }
     return { id: stop.id, status };
   }
 
-  private async tell(customerId: string, detail: string): Promise<void> {
+  async tell(customerId: string, deliveryId: string, status: 'DELIVERED' | 'FAILED'): Promise<void> {
     if (!this.notify) {
       return;
     }
+    const updates = this.updates;
+    const chat = updates ? () => (status === 'DELIVERED' ? updates.delivered(deliveryId) : updates.failed(deliveryId)) : undefined;
     try {
-      await this.notify.sendEvent({ customerId, event: 'DELIVERY', detail });
+      await this.notify.sendEvent({ customerId, event: 'DELIVERY', detail: status, chat });
     } catch (error) {
       console.error(`Notify: ${error instanceof Error ? error.message : 'failed'}`);
     }

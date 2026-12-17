@@ -1,7 +1,10 @@
 import Constants from 'expo-constants';
-import { flush, type OutboxItem } from './queue';
-import { readSession, saveSession, type TokenStore } from './session';
+import { addItem, listItems, removeItems, settleItem } from './outbox';
+import { flush, queueDecision, type Meta, type SendResult } from './queue';
+import { deviceId, readSession, saveSession, type TokenStore } from './session';
 import { deviceStore } from './store';
+
+const TIMEOUT_MS = 20_000;
 
 export class ApiError extends Error {
   constructor(
@@ -10,65 +13,6 @@ export class ApiError extends Error {
   ) {
     super(message);
   }
-}
-
-type Sqlite = {
-  execSync(sql: string): void;
-  runSync(sql: string, params: (string | number)[]): void;
-  getAllSync(sql: string): OutboxItem[];
-};
-
-let database: Sqlite | null | undefined;
-
-async function db(): Promise<Sqlite | null> {
-  if (database !== undefined) {
-    return database;
-  }
-  try {
-    const sqlite = await import('expo-sqlite');
-    const opened = sqlite.openDatabaseSync('zk-rider');
-    opened.execSync(
-      'CREATE TABLE IF NOT EXISTS outbox (id TEXT PRIMARY KEY, path TEXT NOT NULL, body TEXT NOT NULL)',
-    );
-    database = opened;
-  } catch {
-    database = null;
-  }
-  return database;
-}
-
-const memory: OutboxItem[] = [];
-let sequence = 0;
-
-export async function enqueue(path: string, body: unknown): Promise<void> {
-  sequence += 1;
-  const item = { id: `${Date.now()}-${sequence}`, path, body: JSON.stringify(body) };
-  const sqlite = await db();
-  if (!sqlite) {
-    memory.push(item);
-    return;
-  }
-  sqlite.runSync('INSERT INTO outbox (id, path, body) VALUES (?, ?, ?)', [item.id, item.path, item.body]);
-}
-
-async function pending(): Promise<OutboxItem[]> {
-  const sqlite = await db();
-  if (!sqlite) {
-    return [...memory];
-  }
-  return sqlite.getAllSync('SELECT id, path, body FROM outbox ORDER BY rowid');
-}
-
-async function removeItem(id: string): Promise<void> {
-  const sqlite = await db();
-  if (!sqlite) {
-    const index = memory.findIndex((item) => item.id === id);
-    if (index >= 0) {
-      memory.splice(index, 1);
-    }
-    return;
-  }
-  sqlite.runSync('DELETE FROM outbox WHERE id = ?', [id]);
 }
 
 export function apiBase(): string {
@@ -84,35 +28,8 @@ export async function request(
   body?: unknown,
   retried = false,
 ): Promise<unknown> {
-  const headers: Record<string, string> = {};
-  if (body !== undefined) {
-    headers['content-type'] = 'application/json';
-  }
-  if (token) {
-    headers.authorization = `Bearer ${token}`;
-  }
-  let response: Response;
-  try {
-    response = await fetch(`${apiBase()}${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } catch (error) {
-    if (method === 'POST' && body !== undefined && path.startsWith('/run/')) {
-      await enqueue(path, body);
-    }
-    throw error;
-  }
-  const text = await response.text();
-  let payload: unknown = null;
-  if (text.length > 0) {
-    try {
-      payload = JSON.parse(text) as unknown;
-    } catch {
-      payload = null;
-    }
-  }
+  const response = await call(path, method, token, body === undefined ? undefined : JSON.stringify(body));
+  const payload = await payloadOf(response);
   if (response.status === 401 && token && !retried && path !== '/auth/rider/refresh') {
     const next = await refreshSession(deviceStore());
     if (next) {
@@ -125,51 +42,166 @@ export async function request(
   return payload;
 }
 
-export async function syncOutbox(store: TokenStore): Promise<void> {
-  const session = await readSession(store);
-  if (!session) {
-    return;
+async function call(path: string, method: 'GET' | 'POST', token: string | undefined, body: string | undefined): Promise<Response> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
+  try {
+    return await fetch(`${apiBase()}${path}`, {
+      method,
+      headers: {
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body,
+      signal: abort.signal,
+    });
+  } finally {
+    clearTimeout(timer);
   }
-  let access = session.accessToken;
-  await flush(
-    await pending(),
+}
+
+async function payloadOf(response: Response): Promise<unknown> {
+  const text = await response.text();
+  try {
+    return text.length > 0 ? (JSON.parse(text) as unknown) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Read with the saved session. */
+export async function read(path: string): Promise<unknown> {
+  const session = await readSession(deviceStore());
+  if (!session) {
+    throw new ApiError('Sign in required', 401);
+  }
+  return request(path, 'GET', session.accessToken);
+}
+
+/** Send now or not at all. For things that are no use later, such as a customer code or a call. */
+export async function send(path: string, body: unknown): Promise<unknown> {
+  const session = await readSession(deviceStore());
+  if (!session) {
+    throw new ApiError('Sign in required', 401);
+  }
+  return request(path, 'POST', session.accessToken, body);
+}
+
+export type WriteResult = { queued: true } | { queued: false; value: unknown };
+
+let turn: Promise<unknown> = Promise.resolve();
+
+/** One at a time, so a saved action is never overtaken by a newer one. */
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const next = turn.then(work, work);
+  turn = next.catch(() => undefined);
+  return next;
+}
+
+/**
+ * Send an action, or keep it on the phone when there is no connection.
+ * A refusal from the server is thrown, because waiting would not change it.
+ */
+export function write(path: string, body: Record<string, unknown>, meta: Meta): Promise<WriteResult> {
+  return inTurn(async () => {
+    const at = new Date().toISOString();
+    const keep = async (): Promise<WriteResult> => {
+      await addItem({ path, body, meta, state: 'WAITING', at });
+      return { queued: true };
+    };
+    if (!(await flushWaiting())) {
+      return keep();
+    }
+    try {
+      const value = await send(path, body);
+      await addItem({ path, body, meta, state: 'SENT', at });
+      return { queued: false, value };
+    } catch (error) {
+      if (error instanceof ApiError) {
+        throw error;
+      }
+      return keep();
+    }
+  });
+}
+
+/** A position is only useful while it is fresh, so one waiting position replaces the last. */
+export function writePoint(point: { lat: number; lng: number }): Promise<void> {
+  return inTurn(async () => {
+    const at = new Date().toISOString();
+    const body = { ...point, at };
+    try {
+      await send('/run/location', body);
+    } catch (error) {
+      if (error instanceof ApiError) {
+        return;
+      }
+      const old = (await listItems()).filter((item) => item.state === 'WAITING' && item.meta.action === 'LOCATION');
+      await removeItems(old.map((item) => item.id));
+      await addItem({ path: '/run/location', body, meta: { action: 'LOCATION' }, state: 'WAITING', at });
+    }
+  });
+}
+
+/** Send everything that is waiting. False when something is still waiting. */
+export function syncOutbox(): Promise<boolean> {
+  return inTurn(flushWaiting);
+}
+
+async function flushWaiting(): Promise<boolean> {
+  const waiting = (await listItems()).filter((item) => item.state === 'WAITING');
+  if (waiting.length === 0) {
+    return true;
+  }
+  const store = deviceStore();
+  return flush(
+    waiting,
     async (item) => {
-      const post = async (token: string): Promise<number | null> => {
-        try {
-          const response = await fetch(`${apiBase()}${item.path}`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-            body: item.body,
-          });
-          return response.status;
-        } catch {
-          return null;
-        }
-      };
-      const status = await post(access);
-      if (status !== 401) {
-        return status;
+      const session = await readSession(store);
+      if (!session) {
+        return { status: 401, message: '' };
+      }
+      const first = await post(item.path, item.body, session.accessToken);
+      if (first.status !== 401) {
+        return first;
       }
       const next = await refreshSession(store);
-      if (!next) {
-        return 401;
-      }
-      access = next;
-      return post(next);
+      return next ? post(item.path, item.body, next) : first;
     },
-    async (id) => {
-      await removeItem(id);
-    },
+    (item, state, note) => settleItem(item.id, state, note),
   );
 }
 
-export async function refreshSession(store: TokenStore): Promise<string | null> {
+async function post(path: string, body: string, token: string): Promise<SendResult> {
+  try {
+    const response = await call(path, 'POST', token, body);
+    const refused = queueDecision(response.status) === 'rejected';
+    return { status: response.status, message: refused ? messageOf(await payloadOf(response)) : '' };
+  } catch {
+    return { status: null, message: '' };
+  }
+}
+
+let refreshing: Promise<string | null> | null = null;
+
+/** Two requests can expire together. They share one refresh, because a used token signs the rider out. */
+export function refreshSession(store: TokenStore): Promise<string | null> {
+  refreshing ??= renew(store).finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+async function renew(store: TokenStore): Promise<string | null> {
   const session = await readSession(store);
   if (!session) {
     return null;
   }
   try {
-    const payload = await request('/auth/rider/refresh', 'POST', undefined, { refreshToken: session.refreshToken });
+    const payload = await request('/auth/rider/refresh', 'POST', undefined, {
+      refreshToken: session.refreshToken,
+      deviceId: await deviceId(store),
+    });
     if (!isSession(payload)) {
       return null;
     }
@@ -180,7 +212,7 @@ export async function refreshSession(store: TokenStore): Promise<string | null> 
   }
 }
 
-function isSession(value: unknown): value is { accessToken: string; refreshToken: string } {
+export function isSession(value: unknown): value is { accessToken: string; refreshToken: string } {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
@@ -190,8 +222,7 @@ function isSession(value: unknown): value is { accessToken: string; refreshToken
 
 function messageOf(body: unknown): string {
   if (typeof body !== 'object' || body === null || !('message' in body)) {
-    return 'That did not work';
+    return '';
   }
-  const message = body.message;
-  return typeof message === 'string' && message.length > 0 ? message : 'That did not work';
+  return typeof body.message === 'string' ? body.message : '';
 }

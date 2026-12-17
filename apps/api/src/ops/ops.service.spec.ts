@@ -51,7 +51,7 @@ function harness(): { ops: OpsService; adjusted: unknown[] } {
     refundToWallet: async () => ({ id: 'led_1', balance: 5000 }),
   };
   return {
-    ops: new OpsService(prisma as unknown as ConstructorParameters<typeof OpsService>[0], wallets as unknown as ConstructorParameters<typeof OpsService>[1], {} as unknown as ConstructorParameters<typeof OpsService>[2]),
+    ops: new OpsService(prisma as unknown as ConstructorParameters<typeof OpsService>[0], wallets as unknown as ConstructorParameters<typeof OpsService>[1]),
     adjusted,
   };
 }

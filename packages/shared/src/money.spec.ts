@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertPaisa, formatPaisa } from './money';
+import { assertPaisa, formatPaisa, formatRupees } from './money';
 
 describe('assertPaisa', () => {
   it('accepts a safe integer, including zero and negatives', () => {
@@ -27,5 +27,13 @@ describe('formatPaisa', () => {
 
   it('rejects a non-integer before formatting', () => {
     expect(() => formatPaisa(10.5)).toThrow(/integer number of paisa/);
+  });
+});
+
+describe('formatRupees', () => {
+  it('drops the paisa only when there are none', () => {
+    expect(formatRupees(100000)).toBe('PKR\u00a01,000');
+    expect(formatRupees(1050)).toBe('PKR\u00a010.50');
+    expect(formatRupees(0)).toBe('PKR\u00a00');
   });
 });

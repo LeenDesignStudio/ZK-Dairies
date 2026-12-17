@@ -1,171 +1,115 @@
-import { formatPaisa } from '@zk/shared';
-import { t } from '@zk/i18n';
-import { Body, Button, Field, Title } from '@zk/mobile-ui';
-import { createElement, useEffect, useState } from 'react';
-import { Linking, Platform } from 'react-native';
-import { deviceConfirmed } from '../src/biometric';
-import { authed, loadHome, rupeesToPaisa, setAutoTopUp, startBank, startTopUp, statementText, type Home } from '../src/client';
-import { Page } from '../src/frame';
-import { Back, fault, useToken } from '../src/gate';
-import { useLocale } from '../src/locale';
-import { readDevicePin } from '../src/pin';
+import { Badge, Banner, Btn, Card, Grow, IconTile, Link, Row, Rule, Txt, dark, font, muted, white } from '@zk/mobile-ui';
+import { formatRupees } from '@zk/shared';
+import { ChevronRight, RefreshCw, TriangleAlert, WalletMinimal } from 'lucide-react-native';
+import { Text, View } from 'react-native';
+import { loadHome, loadMovements, loadPlans, loadWallet } from '../src/client';
+import { MovementRow } from '../src/movement';
+import { Screen, Section, useGo, useLoad, useWords } from '../src/ui';
+import { cutoffText, slotText } from '../src/words';
 
-type Proof = { base64: string; type: string };
+async function loadAll() {
+  const [wallet, history, home, plans] = await Promise.all([loadWallet(), loadMovements('all'), loadHome(), loadPlans()]);
+  return { wallet, recent: history.items.slice(0, 4), cutoff: home.cutoff, held: plans.filter((plan) => plan.onHold) };
+}
 
 export default function WalletScreen() {
-  const { locale } = useLocale();
-  const token = useToken();
-  const [home, setHome] = useState<Home | null>(null);
-  const [amount, setAmount] = useState('');
-  const [pin, setPin] = useState('');
-  const [proof, setProof] = useState<Proof | null>(null);
-  const [statement, setStatement] = useState('');
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const { locale, w } = useWords();
+  const go = useGo();
+  const { data, error, offline } = useLoad('wallet', loadAll);
+  if (!data) {
+    return <Screen tab="wallet" top title={w('cust.wallet.title')} error={error} loading>{null}</Screen>;
+  }
+  const { wallet } = data;
+  const off = offline !== null;
+  const alert = formatRupees(wallet.alertBelow);
 
-  useEffect(() => {
-    if (!token) {
-      return;
-    }
-    let active = true;
-    void authed(loadHome)
-      .then((next) => {
-        if (active) {
-          setHome(next);
-        }
-      })
-      .catch((caught: unknown) => {
-        if (active) {
-          setError(fault(caught));
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [token]);
-
-  const secret = async (): Promise<string> => {
-    const ok = await deviceConfirmed(t(locale, 'app.confirmPay'));
-    if (!ok) {
-      return pin;
-    }
-    return (await readDevicePin()) ?? pin;
-  };
-
-  const topUp = (gateway: 'jazzcash' | 'easypaisa' | 'card') => {
-    const paisa = rupeesToPaisa(amount);
-    if (!token || paisa === null) {
-      setError(t(locale, 'app.amountLead'));
-      return;
-    }
-    setError('');
-    void secret()
-      .then((code) => authed((access) => startTopUp(access, gateway, paisa, code)))
-      .then((url) => Linking.openURL(url))
-      .catch((caught: unknown) => setError(fault(caught)));
-  };
-
-  const bank = () => {
-    const paisa = rupeesToPaisa(amount);
-    if (!token || paisa === null || !proof) {
-      setError(t(locale, 'app.proof'));
-      return;
-    }
-    setError('');
-    void secret()
-      .then((code) => authed((access) => startBank(access, paisa, code, proof.base64, proof.type)))
-      .then(() => setNotice(t(locale, 'app.bank')))
-      .catch((caught: unknown) => setError(fault(caught)));
-  };
-
-  const remind = () => {
-    const paisa = rupeesToPaisa(amount);
-    if (!token || !home || (home.autoTopUp === false && paisa === null)) {
-      setError(t(locale, 'app.amountLead'));
-      return;
-    }
-    const next = !home.autoTopUp;
-    setError('');
-    void authed((access) => setAutoTopUp(access, next, next ? paisa : null))
-      .then(() => setHome({ ...home, autoTopUp: next, autoTopUpAmount: next ? paisa : null }))
-      .catch((caught: unknown) => setError(fault(caught)));
-  };
-
-  const download = () => {
-    if (!token) {
-      return;
-    }
-    setError('');
-    void authed(statementText)
-      .then((csv) => {
-        if (!saveCsv(csv)) {
-          setStatement(csv);
-        }
-      })
-      .catch((caught: unknown) => setError(fault(caught)));
-  };
+  if (wallet.onHold) {
+    return (
+      <Screen tab="wallet" top title={w('cust.wallet.title')} offline={offline}>
+        <Banner icon={TriangleAlert} tone="danger" title={w('cust.low.title')} text={w('cust.low.body', { balance: formatRupees(wallet.balance) })} />
+        <Btn label={w('cust.low.action')} disabled={off} onPress={() => go('/top-up')} />
+        {data.held.map((plan) => (
+          <Card key={plan.id}>
+            <Row>
+              <Grow>
+                <Section>{`${w('cust.home.tomorrow')} · ${slotText(locale, plan.slot)}`}</Section>
+              </Grow>
+              <Badge tone="warning" label={w('cust.plan.onHold')} />
+            </Row>
+            <Txt v="h3">{`${plan.qty} × ${plan.unit} ${plan.product}`}</Txt>
+            <Txt v="small">{w('cust.low.hold', { time: cutoffText(locale, data.cutoff.time) })}</Txt>
+          </Card>
+        ))}
+        <Card>
+          <Txt v="strong">{w('cust.low.how')}</Txt>
+          <Txt v="small">{w('cust.low.step1', { alert })}</Txt>
+          <Txt v="small">{w('cust.low.step2')}</Txt>
+          <Txt v="small">{w('cust.low.step3')}</Txt>
+        </Card>
+        <Btn kind="secondary" label={w('cust.tx.title')} onPress={() => go('/transactions')} />
+      </Screen>
+    );
+  }
 
   return (
-    <Page locale={locale}>
-      <Title>{t(locale, 'app.nav.wallet')}</Title>
-      <Body>{home ? `${t(locale, 'app.balance')} ${formatPaisa(home.balance, locale)}` : t(locale, 'app.loading')}</Body>
-      <Body>{t(locale, 'app.amountLead')}</Body>
-      <Field label={t(locale, 'app.amount')} value={amount} onChangeText={setAmount} keyboard="decimal-pad" />
-      <Field label={t(locale, 'app.pin')} value={pin} onChangeText={setPin} keyboard="number-pad" secure />
-      <Button label="JazzCash" onPress={() => topUp('jazzcash')} />
-      <Button label="Easypaisa" onPress={() => topUp('easypaisa')} />
-      <Button label={t(locale, 'app.topUp')} onPress={() => topUp('card')} />
-      {Platform.OS === 'web' ? <ProofPick onPick={setProof} /> : <Body>{t(locale, 'app.proof')}</Body>}
-      <Button label={t(locale, 'app.bank')} onPress={bank} />
-      <Button label={t(locale, 'app.autoTopUp')} onPress={remind} />
-      <Body>{home?.autoTopUp ? t(locale, 'app.active') : t(locale, 'app.paused')}</Body>
-      <Button label={t(locale, 'app.statement')} onPress={download} />
-      {statement.length > 0 ? <Body>{statement}</Body> : null}
-      {notice.length > 0 ? <Body>{notice}</Body> : null}
-      {error.length > 0 ? <Body>{error}</Body> : null}
-      <Back locale={locale} />
-    </Page>
+    <Screen tab="wallet" top title={w('cust.wallet.title')} offline={offline}>
+      <View style={{ borderRadius: 18, padding: 18, gap: 8, backgroundColor: dark }}>
+        <Txt v="small" color="#C5DDCF">{w('cust.wallet.available')}</Txt>
+        <Text style={{ fontFamily: font.display, fontSize: 32, color: white, textAlign: locale === 'ur' ? 'right' : 'left' }}>{formatRupees(wallet.balance)}</Text>
+        <Txt v="small" color="#C5DDCF">{wallet.minBalance > 0 ? w('cust.wallet.limits', { minimum: formatRupees(wallet.minBalance), alert }) : w('cust.wallet.alertOnly', { alert })}</Txt>
+        <Row>
+          <Btn grow kind="secondary" label={w('cust.wallet.topUp')} disabled={off} onPress={() => go('/top-up')} />
+          <Btn grow kind="soft" label={w('cust.wallet.statement')} onPress={() => go('/bills')} />
+        </Row>
+      </View>
+      <Card label={w('cust.wallet.auto')} onPress={() => go('/auto-top-up')}>
+        <Row>
+          <IconTile icon={RefreshCw} tone="brand" />
+          <Grow>
+            <Txt v="strong">{w('cust.wallet.auto')}</Txt>
+            <Txt v="small">
+              {wallet.autoTopUp && wallet.autoTopUpAmount
+                ? w('cust.wallet.autoOn', { amount: formatRupees(wallet.autoTopUpAmount), below: formatRupees(wallet.autoTopUpBelow ?? wallet.alertBelow) })
+                : w('cust.wallet.autoOff')}
+            </Txt>
+          </Grow>
+          <View style={{ transform: [{ scaleX: locale === 'ur' ? -1 : 1 }] }}>
+            <ChevronRight size={18} color={muted} />
+          </View>
+        </Row>
+      </Card>
+      <Row style={{ alignItems: 'stretch' }}>
+        <Card style={{ flex: 1 }} label={w('cust.wallet.rewards')} onPress={() => go('/refer')}>
+          <Txt v="small">{w('cust.wallet.rewards')}</Txt>
+          <Txt v="h3">{formatRupees(wallet.rewards)}</Txt>
+          <Txt v="caption">{w('cust.wallet.referrals', { count: wallet.friends })}</Txt>
+        </Card>
+        <Card style={{ flex: 1 }}>
+          <Txt v="small">{w('cust.wallet.deposit')}</Txt>
+          <Txt v="h3">{formatRupees(wallet.deposit)}</Txt>
+          <Txt v="caption">{w(wallet.deposit > 0 ? 'cust.wallet.held' : 'cust.wallet.notHeld')}</Txt>
+        </Card>
+      </Row>
+      <Card style={{ gap: 0 }}>
+        <Row>
+          <Grow>
+            <Txt v="strong">{w('cust.wallet.activity')}</Txt>
+          </Grow>
+          {data.recent.length > 0 ? <Link label={w('cust.wallet.seeAll')} onPress={() => go('/transactions')} /> : null}
+        </Row>
+        {data.recent.length === 0 ? (
+          <Row style={{ paddingVertical: 16 }}>
+            <WalletMinimal size={18} color={muted} />
+            <Txt v="small">{w('cust.wallet.empty')}</Txt>
+          </Row>
+        ) : null}
+        {data.recent.map((row, index) => (
+          <View key={row.id}>
+            {index > 0 ? <Rule /> : null}
+            <MovementRow row={row} />
+          </View>
+        ))}
+      </Card>
+    </Screen>
   );
-}
-
-function ProofPick({ onPick }: { onPick: (proof: Proof) => void }) {
-  return createElement('input', {
-    type: 'file',
-    accept: 'image/jpeg,image/png,image/webp,application/pdf',
-    onChange: (event: Event) => {
-      const input = event.target;
-      if (!(input instanceof HTMLInputElement) || !input.files || input.files.length === 0) {
-        return;
-      }
-      const file = input.files[0];
-      if (!file) {
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = () => {
-        const text = typeof reader.result === 'string' ? reader.result : '';
-        const base64 = text.includes(',') ? (text.split(',')[1] ?? '') : text;
-        onPick({ base64, type: file.type });
-      };
-      reader.readAsDataURL(file);
-    },
-  });
-}
-
-function saveCsv(text: string): boolean {
-  if (!('document' in globalThis) || !('URL' in globalThis)) {
-    return false;
-  }
-  const scope = globalThis as unknown as {
-    document: { createElement: (tag: string) => { href: string; download: string; click: () => void } };
-    URL: { createObjectURL: (blob: Blob) => string; revokeObjectURL: (url: string) => void };
-  };
-  const blob = new Blob([text], { type: 'text/csv' });
-  const url = scope.URL.createObjectURL(blob);
-  const link = scope.document.createElement('a');
-  link.href = url;
-  link.download = 'statement.csv';
-  link.click();
-  scope.URL.revokeObjectURL(url);
-  return true;
 }

@@ -1,7 +1,9 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaClient } from '@zk/db';
 import { businessDateIso } from '@zk/shared';
-import { planSchedule, windowDates, type PlanSubscription, type SlotName } from './plan.js';
+import { earliestChangeDate, parseCutoff } from '../whatsapp/cutoff.js';
+import { closuresFrom } from './closures.js';
+import { MAX_WINDOW_DAYS, WINDOW_DAYS, planSchedule, windowDates, type PlanHoliday, type PlanSubscription, type SlotName } from './plan.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const LOCKED = new Set(['OUT', 'DELIVERED', 'FAILED', 'MISSED']);
@@ -22,29 +24,65 @@ function slotOf(value: string): SlotName {
 export class ScheduleService {
   constructor(@Inject(PrismaClient) private readonly prisma: PrismaClient) {}
 
-  async holidays(): Promise<string[]> {
-    const row = await this.prisma.setting.findUnique({ where: { key: 'holidays' } });
-    if (!row || !Array.isArray(row.value)) {
-      return [];
+  private closures(from: string): Promise<PlanHoliday[]> {
+    return closuresFrom(this.prisma, from);
+  }
+
+  /** Dates on which nothing runs anywhere. */
+  async holidays(from = businessDateIso(new Date())): Promise<string[]> {
+    const rows = await this.closures(from);
+    return [...new Set(rows.filter((row) => row.zoneIds.length === 0 && row.slots.length === 2).map((row) => row.date))];
+  }
+
+  private async changeCutoff(): Promise<string> {
+    const row = await this.prisma.setting.findUnique({ where: { key: 'cutoff.changes' } });
+    return typeof row?.value === 'string' && parseCutoff(row.value) !== null ? row.value : '21:00';
+  }
+
+  private async windowDays(): Promise<number> {
+    const value = (await this.prisma.setting.findUnique({ where: { key: 'schedule.windowDays' } }))?.value;
+    return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_WINDOW_DAYS ? value : WINDOW_DAYS;
+  }
+
+  /** Move scheduled prices into place. Days already delivered keep the price they were delivered at. */
+  async applyPrices(today: string): Promise<number> {
+    const due = await this.prisma.productPrice.findMany({
+      where: { appliedAt: null, effectiveFrom: { lte: asDate(today) } },
+      orderBy: { effectiveFrom: 'asc' },
+    });
+    for (const row of due) {
+      await this.prisma.$transaction(async (tx) => {
+        const product = await tx.product.findUniqueOrThrow({ where: { id: row.productId } });
+        await tx.delivery.updateMany({
+          where: { unitPrice: null, status: 'DELIVERED', date: { lt: row.effectiveFrom }, subscription: { productId: row.productId } },
+          data: { unitPrice: product.price },
+        });
+        await tx.product.update({ where: { id: row.productId }, data: { price: row.price } });
+        await tx.productPrice.update({ where: { id: row.id }, data: { appliedAt: new Date() } });
+      });
     }
-    return row.value.filter((value): value is string => typeof value === 'string' && DATE.test(value));
+    return due.length;
   }
 
   async generate(now = new Date()): Promise<{ written: number }> {
     const today = businessDateIso(now);
-    const dates = windowDates(today);
+    const windowDays = await this.windowDays();
+    const dates = windowDates(today, windowDays);
+    await this.applyPrices(today);
     const [subscriptions, existing, holidays] = await Promise.all([
       this.prisma.subscription.findMany({
         where: { status: { in: ['ACTIVE', 'PAUSED', 'CANCELLED'] } },
-        include: { address: { include: { zone: true } }, pauses: true },
+        include: { address: { include: { zone: true } }, pauses: true, dayChanges: { where: { date: { gte: asDate(today) } } } },
       }),
       this.prisma.delivery.findMany({
         where: { date: { gte: asDate(dates[0] ?? today), lte: asDate(dates[dates.length - 1] ?? today) } },
       }),
-      this.holidays(),
+      this.closures(today),
     ]);
     const planned = planSchedule({
       today,
+      windowDays,
+      frozenBefore: earliestChangeDate(now, await this.changeCutoff()),
       holidays,
       subscriptions: subscriptions.map(
         (subscription): PlanSubscription => ({
@@ -56,6 +94,8 @@ export class ScheduleService {
           zoneId: subscription.address.zoneId,
           zoneSlots: subscription.address.zone.slots.map(slotOf),
           pauses: subscription.pauses.map((pause) => ({ fromDate: iso(pause.fromDate), toDate: iso(pause.toDate) })),
+          days: subscription.days,
+          dayQty: new Map(subscription.dayChanges.map((change) => [iso(change.date), change.qty])),
         }),
       ),
       existing: existing.map((delivery) => ({
@@ -96,20 +136,19 @@ export class ScheduleService {
     if (!DATE.test(date)) {
       throw new BadRequestException('date: invalid');
     }
-    const current = new Set(await this.holidays());
     if (marked) {
-      current.add(date);
+      const existing = await this.prisma.holiday.findFirst({ where: { date: asDate(date), zoneIds: { isEmpty: true } } });
+      const slots: SlotName[] = ['MORNING', 'EVENING'];
+      if (existing) {
+        await this.prisma.holiday.update({ where: { id: existing.id }, data: { slots } });
+      } else {
+        await this.prisma.holiday.create({ data: { date: asDate(date), name: 'Holiday', slots } });
+      }
     } else {
-      current.delete(date);
+      await this.prisma.holiday.deleteMany({ where: { date: asDate(date) } });
     }
-    const holidays = [...current].sort();
-    await this.prisma.setting.upsert({
-      where: { key: 'holidays' },
-      create: { key: 'holidays', value: holidays },
-      update: { value: holidays },
-    });
     await this.generate(now);
-    return holidays;
+    return this.holidays(businessDateIso(now));
   }
 
   async assignRider(id: string, riderId: string | null): Promise<{ id: string; riderId: string | null }> {
@@ -153,7 +192,7 @@ export class ScheduleService {
     }[];
   }> {
     const today = businessDateIso(now);
-    const dates = windowDates(today);
+    const dates = windowDates(today, await this.windowDays());
     const [deliveries, holidays, zones, riders] = await Promise.all([
       this.prisma.delivery.findMany({
         where: {

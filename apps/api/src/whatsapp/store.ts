@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@zk/db';
 import type { InboundMessage, StatusUpdate } from './parse-webhook.js';
 import { normalizePhone } from './phone.js';
@@ -18,8 +18,20 @@ export interface WhatsAppStore {
   markFailed(messageId: string): Promise<void>;
 }
 
+/** Messages written in our own app are kept in the same thread, but they do not open the 24-hour window. */
+export const FROM_WHATSAPP = {
+  direction: 'INBOUND',
+  OR: [{ providerMessageId: null }, { NOT: { providerMessageId: { startsWith: 'app-' } } }],
+} satisfies Prisma.MessageWhereInput;
+
 export function isDuplicateError(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+}
+
+/** WhatsApp gives whole seconds. A message that just came in takes the clock time, so it sorts after the reply it answers. */
+function sentAt(timestamp: number, now: Date): Date {
+  const sent = timestamp * 1000;
+  return Math.abs(now.getTime() - sent) < 5_000 ? now : new Date(sent);
 }
 
 @Injectable()
@@ -76,7 +88,7 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
           body: message.body,
           providerMessageId: message.id,
           status: 'DELIVERED',
-          createdAt: new Date(message.timestamp * 1000),
+          createdAt: sentAt(message.timestamp, new Date()),
         },
       });
       return 'created';
@@ -97,7 +109,7 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
 
   async latestInboundAt(customerId: string): Promise<Date | null> {
     const row = await this.prisma.message.findFirst({
-      where: { direction: 'INBOUND', conversation: { customerId } },
+      where: { ...FROM_WHATSAPP, conversation: { customerId } },
       orderBy: { createdAt: 'desc' },
     });
     return row?.createdAt ?? null;
@@ -137,50 +149,5 @@ export class PrismaWhatsAppStore implements WhatsAppStore {
 
   async markFailed(messageId: string): Promise<void> {
     await this.prisma.message.update({ where: { id: messageId }, data: { status: 'FAILED' } });
-  }
-
-  listTemplates(): Promise<
-    { id: string; name: string; language: 'EN' | 'UR'; variables: Prisma.JsonValue; approved: boolean }[]
-  > {
-    return this.prisma.messageTemplate.findMany({
-      orderBy: [{ name: 'asc' }, { language: 'asc' }],
-      select: { id: true, name: true, language: true, variables: true, approved: true },
-    });
-  }
-
-  saveTemplate(input: {
-    name: string;
-    language: 'EN' | 'UR';
-    variables: string[];
-    approved: boolean;
-  }): Promise<{ id: string; name: string; language: 'EN' | 'UR'; variables: Prisma.JsonValue; approved: boolean }> {
-    const data = { variables: input.variables, approved: input.approved };
-    return this.prisma.messageTemplate.upsert({
-      where: { name_language: { name: input.name, language: input.language } },
-      create: { name: input.name, language: input.language, ...data },
-      update: data,
-      select: { id: true, name: true, language: true, variables: true, approved: true },
-    });
-  }
-
-  async updateTemplate(
-    id: string,
-    input: { variables?: string[]; approved?: boolean },
-  ): Promise<{ id: string; name: string; language: 'EN' | 'UR'; variables: Prisma.JsonValue; approved: boolean }> {
-    try {
-      return await this.prisma.messageTemplate.update({
-        where: { id },
-        data: {
-          ...(input.variables ? { variables: input.variables } : {}),
-          ...(input.approved === undefined ? {} : { approved: input.approved }),
-        },
-        select: { id: true, name: true, language: true, variables: true, approved: true },
-      });
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
-        throw new NotFoundException('Template not found');
-      }
-      throw error;
-    }
   }
 }

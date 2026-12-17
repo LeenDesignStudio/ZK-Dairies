@@ -1,0 +1,8 @@
+# Types the four-digit payment PIN on the app's own pad.
+appId: pk.zkpremier.customer.dev
+---
+- assertVisible: "Enter your PIN"
+- tapOn: ${PIN[0]}
+- tapOn: ${PIN[1]}
+- tapOn: ${PIN[2]}
+- tapOn: ${PIN[3]}

@@ -49,7 +49,7 @@ describe('rider run', () => {
         findFirst: async () => ({ id: 'route_1', loadOut: null, deliveries: [] }),
       },
       riderShift: { findFirst: async () => null },
-      ledgerEntry: { findUnique: async () => (credits.length > 0 ? { id: 'led_1' } : null) },
+      ledgerEntry: { findUnique: async () => (credits.length > 0 ? { id: 'led_1', createdAt: new Date('2026-12-17T03:00:00Z'), wallet: { balance: 100 } } : null) },
       cashCollection: {
         upsert: async (input: { create: { amount: number } }) => {
           collections.push(input.create.amount);
@@ -92,11 +92,13 @@ describe('rider run', () => {
 
   it('credits a cash top-up once and dials a masked number', async () => {
     const run = service('OUT', false);
-    await expect(run.topUp('token', { customerId: 'cus_1', amount: 50000, key: 'cash-key-1' })).resolves.toEqual({
+    await expect(run.topUp('token', { customerId: 'cus_1', amount: 50000, key: 'cash-key-1' })).resolves.toMatchObject({
       id: 'led_1',
+      receipt: 'RC-LED_1',
+      balance: 100,
       repeated: false,
     });
-    await expect(run.topUp('token', { customerId: 'cus_1', amount: 50000, key: 'cash-key-1' })).resolves.toEqual({
+    await expect(run.topUp('token', { customerId: 'cus_1', amount: 50000, key: 'cash-key-1' })).resolves.toMatchObject({
       id: 'led_1',
       repeated: true,
     });

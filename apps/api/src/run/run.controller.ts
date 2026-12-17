@@ -1,15 +1,19 @@
-import { Body, Controller, Get, Headers, Inject, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Inject, Param, Post, Query } from '@nestjs/common';
 import { Public } from '../auth/metadata.js';
+import { RunDayService } from './day.service.js';
 import { RunService } from './run.service.js';
 
 @Controller('run')
 export class RunController {
-  constructor(@Inject(RunService) private readonly run: RunService) {}
+  constructor(
+    @Inject(RunService) private readonly run: RunService,
+    @Inject(RunDayService) private readonly day: RunDayService,
+  ) {}
 
   @Public()
   @Get()
   home(@Headers('authorization') header?: string) {
-    return this.run.home(header);
+    return this.day.home(header);
   }
 
   @Public()
@@ -21,7 +25,7 @@ export class RunController {
   @Public()
   @Get('route')
   route(@Headers('authorization') header?: string) {
-    return this.run.route(header);
+    return this.day.route(header);
   }
 
   @Public()
@@ -33,7 +37,25 @@ export class RunController {
   @Public()
   @Get('stops/:id')
   stop(@Headers('authorization') header: string | undefined, @Param('id') id: string) {
-    return this.run.stop(header, id);
+    return this.day.stop(header, id);
+  }
+
+  @Public()
+  @Get('stops/:id/map')
+  map(@Headers('authorization') header: string | undefined, @Param('id') id: string) {
+    return this.day.map(header, id);
+  }
+
+  @Public()
+  @Get('cash')
+  cashList(@Headers('authorization') header?: string) {
+    return this.day.cash(header);
+  }
+
+  @Public()
+  @Get('profile')
+  profile(@Headers('authorization') header: string | undefined, @Query('device') device?: string) {
+    return this.day.profile(header, device);
   }
 
   @Public()
@@ -52,6 +74,12 @@ export class RunController {
   @Post('stops/:id/fail')
   fail(@Headers('authorization') header: string | undefined, @Param('id') id: string, @Body() body: unknown) {
     return this.run.fail(header, id, body);
+  }
+
+  @Public()
+  @Post('stops/:id/later')
+  later(@Headers('authorization') header: string | undefined, @Param('id') id: string, @Body() body: unknown) {
+    return this.run.later(header, id, body);
   }
 
   @Public()

@@ -1,13 +1,11 @@
 appId: pk.zkpremier.customer.dev
 ---
 - runFlow: login.yaml
-- tapOn: "Wallet"
-- assertVisible: "Amount in rupees"
-- tapOn:
-    id: "Amount"
-- inputText: "500"
-- tapOn:
-    id: "PIN"
-- inputText: ${PIN}
+- tapOn: "Top up"
+- tapOn: "1,000"
 - tapOn: "JazzCash"
-- assertNotVisible: "That did not work"
+- tapOn: "Pay PKR.*"
+- runFlow: pin.yaml
+- extendedWaitUntil:
+    visible: "Approve the payment|PKR.*1,000 added"
+    timeout: 15000

@@ -1,6 +1,6 @@
 import type { Response } from 'express';
 import type { Env } from '../env.js';
-import { REFRESH_COOKIE, REFRESH_TTL_MS } from './policy.js';
+import { REFRESH_COOKIE, REFRESH_TTL_MS, SESSION_PREFIX, TRUST_COOKIE, TRUST_TTL_MS } from './policy.js';
 
 export function readCookie(header: string | string[] | undefined, name: string): string | undefined {
   const raw = Array.isArray(header) ? header[0] : header;
@@ -38,7 +38,12 @@ function cookieOptions(env: Env): {
 }
 
 export function setRefreshCookie(res: Response, token: string, env: Env): void {
-  res.cookie(REFRESH_COOKIE, token, cookieOptions(env));
+  const { maxAge, ...session } = cookieOptions(env);
+  res.cookie(REFRESH_COOKIE, token, token.startsWith(SESSION_PREFIX) ? session : { ...session, maxAge });
+}
+
+export function setTrustCookie(res: Response, token: string, env: Env): void {
+  res.cookie(TRUST_COOKIE, token, { ...cookieOptions(env), maxAge: TRUST_TTL_MS });
 }
 
 export function clearRefreshCookie(res: Response, env: Env): void {

@@ -92,8 +92,10 @@ export function StreetMap({
   draft,
   riders = [],
   onPick,
+  onMoveCorner,
   className = '',
   fitKey = '',
+  fitToDraft = false,
   children,
 }: {
   center: MapPoint;
@@ -101,20 +103,27 @@ export function StreetMap({
   draft?: { label: string; points: MapPoint[] } | null;
   riders?: MapRider[];
   onPick?: (point: MapPoint) => void;
+  /** Given, the corners of the draft can be dragged. */
+  onMoveCorner?: (index: number, point: MapPoint) => void;
   className?: string;
   /** Change it to zoom to the shown zones and riders again, for example after a filter. */
   fitKey?: string;
+  /** Open on the shape being edited instead of on every zone. */
+  fitToDraft?: boolean;
   children?: ReactNode;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<{ lib: typeof import('maplibre-gl'); map: MapLibreMap } | null>(null);
   const pickRef = useRef(onPick);
+  const moveRef = useRef(onMoveCorner);
+  const canMove = onMoveCorner !== undefined;
   const startRef = useRef(center);
   // What the view was last fitted to, and whether the user has since moved the map themselves.
   const fittedTo = useRef('');
   const userMoved = useRef(false);
   const pins = useRef<MapLibreMarker[]>([]);
   pickRef.current = onPick;
+  moveRef.current = onMoveCorner;
 
   useEffect(() => {
     fittedTo.current = '';
@@ -153,12 +162,13 @@ export function StreetMap({
       };
       instance.on('dragstart', moved);
       instance.on('zoomstart', moved);
-      instance.on('load', () => {
+      // Keep the map credit folded into its small (i) button, as the design shows no text there.
+      instance.once('load', () => instance.getContainer().querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
+      // Zones and riders show as soon as the map can draw, even when the street tiles do not arrive.
+      instance.once('style.load', () => {
         if (!active) {
           return;
         }
-        // Keep the map credit folded into its small (i) button, as the design shows no text there.
-        instance.getContainer().querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
         instance.addSource('zones', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
         instance.addSource('draft', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
         const fill = ['match', ['get', 'tone'], 'late', DRAFT.fill, 'draft', DRAFT.fill, ZONE.fill] as never;
@@ -242,6 +252,20 @@ export function StreetMap({
       label(draftPoints, draft.label, DRAFT.text);
     }
 
+    if (canMove) {
+      for (const [index, point] of draftPoints.entries()) {
+        const element = document.createElement('div');
+        element.className = 'size-4 cursor-grab rounded-full border-2 bg-white';
+        element.style.borderColor = DRAFT.line;
+        element.dataset.corner = String(index);
+        // A click that ends a drag must not add a corner underneath.
+        element.addEventListener('click', (event) => event.stopPropagation());
+        const pin = new lib.Marker({ element, anchor: 'center', draggable: true }).setLngLat([point.lng, point.lat]).addTo(instance);
+        pin.on('dragend', () => moveRef.current?.(index, pin.getLngLat()));
+        pins.current.push(pin);
+      }
+    }
+
     for (const rider of riders) {
       const element = document.createElement('div');
       element.className = 'flex size-[30px] items-center justify-center rounded-full border-[3px] border-white text-[10px] font-bold text-white shadow-[0_1px_3px_rgba(14,34,24,0.25)]';
@@ -252,16 +276,17 @@ export function StreetMap({
     }
 
     // Zoom so every zone and rider is on screen, again whenever a zone or rider appears, until the user moves the map.
-    const fitFor = [...shown.map((zone) => zone.id), ...riders.map((rider) => rider.id)].join(',');
-    if (!userMoved.current && draftPoints.length === 0 && fitFor !== '' && fitFor !== fittedTo.current) {
+    // A shape being drawn or edited only sets the view when the page opens on it.
+    const fitFor = fitToDraft ? (draftPoints.length >= 3 ? `draft-${fitKey}` : '') : [...shown.map((zone) => zone.id), ...riders.map((rider) => rider.id)].join(',');
+    if (!userMoved.current && fitFor !== '' && fitFor !== fittedTo.current) {
       fittedTo.current = fitFor;
       const bounds = new lib.LngLatBounds();
-      for (const point of [...shown.flatMap((zone) => zone.points), ...riders]) {
+      for (const point of fitToDraft ? draftPoints : [...shown.flatMap((zone) => zone.points), ...riders]) {
         bounds.extend([point.lng, point.lat]);
       }
       instance.fitBounds(bounds, { padding: 48, maxZoom: 15 });
     }
-  }, [map, zones, draft, riders, fitKey]);
+  }, [map, zones, draft, riders, fitKey, canMove, fitToDraft]);
 
   return (
     <div className={`relative isolate overflow-hidden rounded-[14px] bg-[#E6EEEA] ${className}`}>

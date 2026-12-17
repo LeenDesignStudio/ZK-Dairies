@@ -16,7 +16,7 @@ describe('staff access', () => {
     expect(new Set(menus).size).toBe(STAFF_ROLES.length);
     expect(navFor(['DISPATCHER']).map((item) => item.href)).toEqual([
       '/',
-      '/reports',
+      '/reports', '/analytics',
       '/design',
       '/dispatch',
       '/deliveries',
@@ -28,7 +28,7 @@ describe('staff access', () => {
     ]);
     expect(navFor(['BILLING']).map((item) => item.href)).toEqual([
       '/',
-      '/reports',
+      '/reports', '/analytics',
       '/design',
       '/billing',
       '/wallet',
@@ -37,7 +37,7 @@ describe('staff access', () => {
     ]);
     expect(navFor(['SUPPORT_AGENT']).map((item) => item.href)).toEqual([
       '/',
-      '/reports',
+      '/reports', '/analytics',
       '/design',
       '/support',
       '/customers',

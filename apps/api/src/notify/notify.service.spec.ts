@@ -185,4 +185,19 @@ describe('notifications', () => {
     expect(notes).toHaveLength(250);
     expect(campaigns[0]?.status).toBe('SENT');
   });
+
+  it('sends the fuller chat message instead of SMS, and never beside a push', async () => {
+    const { service, notes, texts, pushes, customer } = harness();
+    const now = new Date('2026-12-07T07:00:00.000Z');
+    const chat = vi.fn(async () => true);
+    await service.sendEvent({ customerId: 'cus_1', event: 'DELIVERY', now, chat });
+    expect(chat).not.toHaveBeenCalled();
+    expect(pushes).toHaveLength(1);
+    customer.deviceTokens = [];
+    await service.sendEvent({ customerId: 'cus_1', event: 'DELIVERY', now, chat });
+    expect(texts).toHaveLength(0);
+    expect(notes.at(-1)).toMatchObject({ channel: 'WHATSAPP', status: 'SENT' });
+    await service.sendEvent({ customerId: 'cus_1', event: 'DELIVERY', now, chat: async () => false });
+    expect(texts).toHaveLength(1);
+  });
 });

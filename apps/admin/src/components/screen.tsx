@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 export const screenTitle = 'text-3xl font-semibold tracking-tight text-[#0E2218]';
 export const screenLead = 'mt-1 text-sm text-[#4A5A52]';
 export const panel = 'rounded-2xl border border-[#E2E9E5] bg-white p-5';
-export const field = 'h-10 rounded-xl border border-[#E2E9E5] bg-white px-3 text-sm outline-none focus:border-[#00803A]';
+export const field = 'h-10 rounded-[10px] border border-[#CCD6D0] bg-white px-3 text-sm outline-none focus:border-[#00803A]';
 
 export function PageHeader({ title, lead, children }: { title: string; lead?: string; children?: ReactNode }) {
   return (

@@ -7,6 +7,9 @@ export type InboundMessage = {
   flowResponse?: unknown;
   mediaId?: string;
   mediaType?: string;
+  /** Words sent with a photo or file. */
+  caption?: string;
+  location?: { lat: string; lng: string };
 };
 
 export type StatusUpdate = {
@@ -54,16 +57,30 @@ function replyIdOf(message: Record<string, unknown>): string | undefined {
   if (reply && typeof reply.id === 'string' && reply.id.length > 0) {
     return reply.id;
   }
-  return undefined;
+  const button = record(message.button);
+  return button && typeof button.payload === 'string' && button.payload.length > 0 ? button.payload : undefined;
 }
 
-function mediaOf(message: Record<string, unknown>): { mediaId: string; mediaType: string } | null {
+function mediaOf(message: Record<string, unknown>): { mediaId: string; mediaType: string; caption?: string } | null {
   const image = record(message.image);
-  if (!image || typeof image.id !== 'string' || image.id.length === 0) {
+  const media = image ?? record(message.document);
+  if (!media || typeof media.id !== 'string' || media.id.length === 0) {
     return null;
   }
-  const mime = typeof image.mime_type === 'string' && image.mime_type.length > 0 ? image.mime_type : 'image/jpeg';
-  return { mediaId: image.id, mediaType: mime };
+  const mime = typeof media.mime_type === 'string' && media.mime_type.length > 0 ? media.mime_type : image ? 'image/jpeg' : 'application/pdf';
+  return {
+    mediaId: media.id,
+    mediaType: mime,
+    ...(typeof media.caption === 'string' && media.caption.trim().length > 0 ? { caption: media.caption.trim() } : {}),
+  };
+}
+
+function locationOf(message: Record<string, unknown>): { lat: string; lng: string } | null {
+  const location = record(message.location);
+  if (!location || typeof location.latitude !== 'number' || typeof location.longitude !== 'number') {
+    return null;
+  }
+  return { lat: location.latitude.toFixed(6), lng: location.longitude.toFixed(6) };
 }
 
 function flowResponseOf(message: Record<string, unknown>): unknown {
@@ -119,14 +136,16 @@ export function parseWebhook(payload: unknown): ParsedWebhook {
           const flowResponse = flowResponseOf(message);
           const replyId = replyIdOf(message);
           const media = mediaOf(message);
+          const location = locationOf(message);
           messages.push({
             from: message.from,
             id: message.id,
             timestamp: Number.isFinite(timestamp) ? timestamp : Math.floor(Date.now() / 1000),
-            body: textOf(message),
+            body: media?.caption ? `${textOf(message)} ${media.caption}` : textOf(message),
             ...(replyId !== undefined ? { replyId } : {}),
             ...(flowResponse !== undefined ? { flowResponse } : {}),
             ...(media ?? {}),
+            ...(location ? { location } : {}),
           });
         }
       }

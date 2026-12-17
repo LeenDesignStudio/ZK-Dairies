@@ -28,6 +28,7 @@ const bankSchema = z.object({
   proofBase64: z.string().trim().min(1).max(3_000_000),
   contentType: z.string().trim().min(1).max(100),
   code: z.string().trim().min(3).max(20).optional(),
+  reference: z.string().trim().max(60).optional(),
 });
 
 const callbackSchema = z.record(z.string(), z.string());
@@ -84,6 +85,7 @@ export class TopUpService {
         gateway: 'bank',
         amount: input.amount,
         status: 'PENDING',
+        ...(input.reference ? { reference: input.reference } : {}),
         ...(promoCode ? { promoCode } : {}),
       },
     });
@@ -106,6 +108,11 @@ export class TopUpService {
     }
     await this.prisma.topUp.update({ where: { id: topup.id }, data: { rawCallback: payload as Prisma.InputJsonValue } });
     return this.settle(topup.id);
+  }
+
+  /** Ask the gateway about one top-up now, instead of waiting for its callback. */
+  refresh(id: string): Promise<{ status: string }> {
+    return this.settle(id);
   }
 
   async review(id: string, decision: unknown, actorId: string): Promise<{ status: string }> {

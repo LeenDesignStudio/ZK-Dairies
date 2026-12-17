@@ -1,7 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@zk/db';
 import { isDuplicateError } from './store.js';
-import { DuplicateSubmission, type ProductChoice, type RegistrationInput, type RegistrationStore, type SlotName } from './register.js';
+import { addressLine, DuplicateSubmission, type ProductChoice, type RegistrationInput, type RegistrationStore, type SlotName } from './register.js';
+import { slotSettings } from '../schedule/closures.js';
+import type { SlotHours } from '../schedule/slots.js';
 import type { ZoneShape } from './zone.js';
 
 function payload(value: Record<string, unknown>): Prisma.InputJsonValue {
@@ -24,11 +26,12 @@ export class PrismaRegistrationStore implements RegistrationStore {
   }
 
   async products(): Promise<ProductChoice[]> {
-    const rows = await this.prisma.product.findMany({ where: { active: true }, orderBy: { name: 'asc' } });
+    const rows = await this.prisma.product.findMany({ where: { active: true, addon: false }, orderBy: { name: 'asc' } });
     return rows.map((product) => ({
       id: product.id,
       name: product.name,
       unit: product.unit,
+      price: product.price,
       active: product.active,
     }));
   }
@@ -74,9 +77,10 @@ export class PrismaRegistrationStore implements RegistrationStore {
   }
 
   async saveSubscribed(
-    input: RegistrationInput & { zoneId: string; lat: string; lng: string },
-  ): Promise<{ customerId: string; subscriptionId: string }> {
+    input: RegistrationInput & { zoneId: string; lat: string; lng: string; firstDay: string },
+  ): Promise<{ customerId: string; subscriptionId: string; hours: SlotHours }> {
     try {
+      const hours = await slotSettings(this.prisma);
       return await this.prisma.$transaction(async (tx) => {
         await tx.flowSubmission.create({
           data: { phone: input.phone, token: input.token, payload: payload(input.raw) },
@@ -97,12 +101,16 @@ export class PrismaRegistrationStore implements RegistrationStore {
         if (existing) {
           throw new DuplicateSubmission();
         }
-        await tx.lead.deleteMany({ where: { phone: input.phone } });
+        // Staff still see where this customer came from.
+        await tx.lead.updateMany({ where: { phone: input.phone }, data: { status: 'CONVERTED', customerId: customer.id } });
+        const hasDefault = (await tx.address.count({ where: { customerId: customer.id, isDefault: true } })) > 0;
         const address = await tx.address.create({
           data: {
             customerId: customer.id,
             label: 'Home',
-            text: input.address,
+            text: addressLine(input),
+            instructions: input.instructions ?? null,
+            isDefault: !hasDefault,
             lat: input.lat,
             lng: input.lng,
             zoneId: input.zoneId,
@@ -115,6 +123,7 @@ export class PrismaRegistrationStore implements RegistrationStore {
             productId: input.productId,
             qtyPerDay: input.qtyPerDay,
             slot: input.slot,
+            days: input.days,
             startDate: new Date(`${input.startDate}T00:00:00.000Z`),
             status: 'ACTIVE',
           },
@@ -122,14 +131,14 @@ export class PrismaRegistrationStore implements RegistrationStore {
         await tx.delivery.create({
           data: {
             subscriptionId: subscription.id,
-            date: new Date(`${input.startDate}T00:00:00.000Z`),
+            date: new Date(`${input.firstDay}T00:00:00.000Z`),
             slot: input.slot,
             zoneId: input.zoneId,
             qty: input.qtyPerDay,
             status: 'SCHEDULED',
           },
         });
-        return { customerId: customer.id, subscriptionId: subscription.id };
+        return { customerId: customer.id, subscriptionId: subscription.id, hours };
       });
     } catch (error) {
       if (isDuplicateError(error) || error instanceof DuplicateSubmission) {
@@ -139,34 +148,25 @@ export class PrismaRegistrationStore implements RegistrationStore {
     }
   }
 
-  async saveLead(input: RegistrationInput & { lat: string; lng: string }): Promise<{ leadId: string }> {
+  async saveLead(input: RegistrationInput & { lat: string; lng: string; unit: string }): Promise<{ leadId: string }> {
     try {
       return await this.prisma.$transaction(async (tx) => {
         await tx.flowSubmission.create({
           data: { phone: input.phone, token: input.token, payload: payload(input.raw) },
         });
-        const lead = await tx.lead.upsert({
-          where: { phone: input.phone },
-          create: {
-            phone: input.phone,
-            name: input.name,
-            addressText: input.address,
-            area: input.area,
-            lat: input.lat,
-            lng: input.lng,
-            status: 'OUT_OF_ZONE',
-            flowToken: input.token,
-          },
-          update: {
-            name: input.name,
-            addressText: input.address,
-            area: input.area,
-            lat: input.lat,
-            lng: input.lng,
-            status: 'OUT_OF_ZONE',
-            flowToken: input.token,
-          },
-        });
+        const data = {
+          name: input.name,
+          addressText: addressLine(input),
+          area: input.area,
+          lat: input.lat,
+          lng: input.lng,
+          status: 'OUT_OF_ZONE' as const,
+          flowToken: input.token,
+          wantedQty: input.qtyPerDay,
+          wantedUnit: input.unit,
+          wantedSlot: input.slot,
+        };
+        const lead = await tx.lead.upsert({ where: { phone: input.phone }, create: { phone: input.phone, ...data }, update: data });
         return { leadId: lead.id };
       });
     } catch (error) {

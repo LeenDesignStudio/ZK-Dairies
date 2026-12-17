@@ -38,6 +38,11 @@ export interface SmsProvider {
   send(input: { to: string; body: string }): Promise<{ id: string }>;
 }
 
+export interface EmailProvider {
+  readonly name: string;
+  send(input: { to: string; subject: string; body: string }): Promise<{ id: string }>;
+}
+
 export type GeoPoint = { lat: string; lng: string; formatted: string };
 
 export type RouteStopPoint = { id: string; lat: string; lng: string };

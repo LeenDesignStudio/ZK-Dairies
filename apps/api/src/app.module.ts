@@ -2,6 +2,7 @@ import './load-dotenv.js';
 import { Module } from '@nestjs/common';
 import { AuditModule } from './audit/audit.module.js';
 import { BillingModule } from './billing/billing.module.js';
+import { BusinessModule } from './business/business.module.js';
 import { CustomersModule } from './customers/customers.module.js';
 import { DispatchModule } from './dispatch/dispatch.module.js';
 import { AuthModule } from './auth/auth.module.js';
@@ -21,6 +22,7 @@ import { RiderAuthModule } from './rider-auth/rider-auth.module.js';
 import { RunModule } from './run/run.module.js';
 import { RewardsModule } from './rewards/rewards.module.js';
 import { RolesModule } from './roles/roles.module.js';
+import { HolidaysModule } from './schedule/holidays.module.js';
 import { ScheduleModule } from './schedule/schedule.module.js';
 import { SecurityModule } from './http/security.module.js';
 import { SupportModule } from './support/support.module.js';
@@ -52,6 +54,8 @@ loadEnv();
     WhatsAppModule,
     CustomersModule,
     ScheduleModule,
+    HolidaysModule,
+    BusinessModule,
     DispatchModule,
     InventoryModule,
     SupportModule,

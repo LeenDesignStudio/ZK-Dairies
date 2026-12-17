@@ -26,7 +26,8 @@ function describe(input: OutboundPayload): string {
     case 'flow':
       return input.body;
     case 'template':
-      return `[template] ${input.name}`;
+      // The wording goes into the inbox too, so staff can read what the customer got.
+      return [`[template] ${input.name}`, ...input.variables].join('\n');
   }
 }
 

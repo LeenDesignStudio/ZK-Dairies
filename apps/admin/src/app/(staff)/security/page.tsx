@@ -1,138 +1,138 @@
 'use client';
 
 import type { MessageKey } from '@zk/i18n';
-import { Stack } from '@zk/ui';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { Dialog } from '@/components/dialog';
+import { Badge, DataTable, Notice, buttons } from '@/components/kit';
 import { Panel } from '@/components/screen';
-import { Button } from '@/components/ui/button';
-import { useLocale } from '@/lib/locale';
-import { messageFrom, useSession } from '@/lib/session';
+import { reasonText } from '@/lib/flags';
+import { saveFile, useAct, useCan, useLoad, useWords } from '@/lib/page';
+import { useSession } from '@/lib/session';
 
-type PrivacyRequest = { id: string; kind: string; status: string; customer: string; at: string };
-type SessionRow = { id: string; kind: string; who: string; at: string };
-
-const KINDS: Record<string, MessageKey> = {
-  EXPORT: 'admin.security.export',
-  DELETION: 'admin.security.deletion',
-  staff: 'admin.security.staff',
-  customer: 'admin.security.customer',
-  rider: 'admin.security.rider',
-  device: 'admin.security.device',
-};
-
-function kindLabel(translate: (key: MessageKey) => string, kind: string): string {
-  const key = KINDS[kind];
-  return key ? translate(key) : kind;
-}
+type Request = { id: string; kind: 'DELETION' | 'EXPORT'; status: 'PENDING' | 'DONE' | 'REJECTED'; customer: string; at: string };
+type Flag = { id: string; customer: string; kind: string; reason: string; amount: number; at: string };
+type Session = { id: string; kind: 'staff' | 'customer' | 'rider' | 'device'; who: string; role: string | null; device: string | null; at: string };
 
 export default function SecurityPage() {
-  const { call, session } = useSession();
-  const { locale, t } = useLocale();
-  const canWrite = session?.user.permissions.includes('users.write') ?? false;
-  const [requests, setRequests] = useState<PrivacyRequest[]>([]);
-  const [sessions, setSessions] = useState<SessionRow[]>([]);
-  const [error, setError] = useState('');
+  const words = useWords();
+  const { w, money, when } = words;
+  const { call } = useSession();
+  const canWrite = useCan('users.write');
+  const requests = useLoad<Request[]>('/privacy/requests');
+  const flags = useLoad<Flag[]>('/privacy/flags');
+  const sessions = useLoad<Session[]>('/privacy/sessions');
+  const { busy, error, act } = useAct();
+  const [erasing, setErasing] = useState<Request | null>(null);
 
-  async function load(): Promise<void> {
-    const [requestResponse, sessionResponse] = await Promise.all([call('/privacy/requests'), call('/privacy/sessions')]);
-    const requestBody: unknown = await requestResponse.json().catch(() => null);
-    const sessionBody: unknown = await sessionResponse.json().catch(() => null);
-    if (!requestResponse.ok || !Array.isArray(requestBody)) {
-      setError(messageFrom(locale, requestBody));
-      return;
+  const decide = async (row: Request, decision: 'approve' | 'reject') => {
+    if (await act('POST', `/privacy/requests/${row.id}`, { decision })) {
+      await requests.reload();
     }
-    if (!sessionResponse.ok || !Array.isArray(sessionBody)) {
-      setError(messageFrom(locale, sessionBody));
-      return;
+    setErasing(null);
+  };
+  const download = async (row: Request) => {
+    const response = await call(`/privacy/requests/${row.id}/export`);
+    if (response.ok) {
+      saveFile(`customer-${row.id}.json`, JSON.stringify(await response.json(), null, 2), 'application/json');
     }
-    setError('');
-    setRequests(requestBody as PrivacyRequest[]);
-    setSessions(sessionBody as SessionRow[]);
-  }
-
-  useEffect(() => {
-    void load();
-  }, []);
-
-  async function decide(id: string, decision: 'approve' | 'reject'): Promise<void> {
-    const response = await call(`/privacy/requests/${id}`, { method: 'POST', body: JSON.stringify({ decision }) });
-    const payload: unknown = await response.json().catch(() => null);
-    if (!response.ok) {
-      setError(messageFrom(locale, payload));
-      return;
+  };
+  const revoke = async (row: Session) => {
+    if (await act('POST', `/privacy/sessions/${row.id}/revoke`, { kind: row.kind })) {
+      await sessions.reload();
     }
-    const exported = payload && typeof payload === 'object' && 'export' in payload ? payload.export : undefined;
-    if (exported) {
-      const blob = new Blob([JSON.stringify(exported, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `customer-${id}.json`;
-      link.click();
-      URL.revokeObjectURL(url);
-    }
-    await load();
-  }
-
-  async function revoke(row: SessionRow): Promise<void> {
-    const response = await call(`/privacy/sessions/${row.id}/revoke`, {
-      method: 'POST',
-      body: JSON.stringify({ kind: row.kind }),
-    });
-    const payload: unknown = await response.json().catch(() => null);
-    if (!response.ok) {
-      setError(messageFrom(locale, payload));
-      return;
-    }
-    await load();
-  }
+  };
+  const staff = (sessions.data ?? []).filter((row) => row.kind === 'staff');
+  const others = (sessions.data ?? []).filter((row) => row.kind !== 'staff');
+  const since = { key: 'since', label: w('ops.sec.since'), cell: (row: Session) => <span className="whitespace-nowrap">{when(row.at)}</span> };
+  const end = { key: 'action', label: '', end: true, cell: (row: Session) => (canWrite ? <button type="button" className={buttons.dangerLink} disabled={busy} onClick={() => void revoke(row)}>{w('ops.sec.revoke')}</button> : null) };
 
   return (
-    <Stack>
-      {error ? <p className="text-sm text-[#DC2626]">{error}</p> : null}
-      <Panel title={t('admin.security.requests')}>
-        {requests.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.security.empty')}</p> : null}
-        <ul className="divide-y divide-[#E2E9E5]">
-          {requests.map((row) => (
-            <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <div>
-                <p className="font-medium text-[#0E2218]">{row.customer}</p>
-                <p className="text-sm text-[#4A5A52]">
-                  {kindLabel(t, row.kind)} · {row.status}
-                </p>
-              </div>
-              {canWrite && row.status === 'PENDING' ? (
-                <div className="flex gap-2">
-                  <Button type="button" onClick={() => void decide(row.id, 'approve')}>
-                    {t('admin.security.approve')}
-                  </Button>
-                  <Button type="button" variant="outline" onClick={() => void decide(row.id, 'reject')}>
-                    {t('admin.security.reject')}
-                  </Button>
-                </div>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+    <div className="space-y-4">
+      {requests.error || flags.error || sessions.error || error ? <Notice tone="danger">{requests.error || flags.error || sessions.error || error}</Notice> : null}
+      <Panel title={w('ops.sec.requests')}>
+        <DataTable
+          rows={requests.data ?? []}
+          rowKey={(row) => row.id}
+          empty={w('ops.none')}
+          columns={[
+            { key: 'customer', label: w('ops.customer'), cell: (row) => <span className="font-semibold">{row.customer}</span> },
+            { key: 'request', label: w('ops.sec.request'), cell: (row) => w(`ops.sec.${row.kind}`) },
+            { key: 'asked', label: w('ops.sec.asked'), cell: (row) => when(row.at) },
+            { key: 'status', label: w('ops.status'), cell: (row) => <Badge tone={row.status === 'PENDING' ? 'warning' : row.status === 'DONE' ? 'success' : 'neutral'}>{w(row.status === 'DONE' && row.kind === 'DELETION' ? 'ops.sec.DELETED' : `ops.sec.${row.status}`)}</Badge> },
+            {
+              key: 'action',
+              label: '',
+              end: true,
+              cell: (row) =>
+                !canWrite ? null : row.status === 'PENDING' ? (
+                  <span className="flex justify-end gap-4">
+                    <button type="button" className={buttons.link} disabled={busy} onClick={() => (row.kind === 'DELETION' ? setErasing(row) : void decide(row, 'approve'))}>{w('ops.approve')}</button>
+                    <button type="button" className={buttons.dangerLink} disabled={busy} onClick={() => void decide(row, 'reject')}>{w('ops.reject')}</button>
+                  </span>
+                ) : row.status === 'DONE' && row.kind === 'EXPORT' ? (
+                  <button type="button" className={buttons.link} onClick={() => void download(row)}>{w('ops.sec.download')}</button>
+                ) : null,
+            },
+          ]}
+        />
       </Panel>
-      <Panel title={t('admin.security.sessions')}>
-        {sessions.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.security.empty')}</p> : null}
-        <ul className="divide-y divide-[#E2E9E5]">
-          {sessions.map((row) => (
-            <li key={`${row.kind}-${row.id}`} className="flex flex-wrap items-center justify-between gap-3 py-3">
-              <div>
-                <p className="font-medium text-[#0E2218]">{row.who}</p>
-                <p className="text-sm text-[#4A5A52]">{kindLabel(t, row.kind)}</p>
-              </div>
-              {canWrite ? (
-                <Button type="button" variant="outline" onClick={() => void revoke(row)}>
-                  {t('admin.security.revoke')}
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      </Panel>
-    </Stack>
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <Panel title={w('ops.sec.flags')}>
+          <DataTable
+            rows={flags.data ?? []}
+            rowKey={(row) => row.id}
+            empty={w('ops.none')}
+            columns={[
+              { key: 'customer', label: w('ops.customer'), cell: (row) => <span className="font-semibold">{row.customer}</span> },
+              { key: 'flag', label: w('ops.sec.flag'), cell: (row) => reasonText(row.reason, words) },
+              { key: 'amount', label: w('ops.amount'), end: true, cell: (row) => (row.amount > 0 ? money(row.amount) : '—') },
+            ]}
+          />
+        </Panel>
+        <Panel title={w('ops.sec.sessions')}>
+          <DataTable
+            rows={staff}
+            rowKey={(row) => row.id}
+            empty={w('ops.none')}
+            columns={[
+              { key: 'user', label: w('ops.sec.user'), cell: (row) => <span className="font-semibold">{row.role ? `${row.who} (${row.role})` : row.who}</span> },
+              { key: 'device', label: w('ops.sec.device'), cell: (row) => row.device ?? '—' },
+              since,
+              end,
+            ]}
+          />
+        </Panel>
+      </div>
+      {others.length > 0 ? (
+        <Panel title={w('ops.sec.others')}>
+          <DataTable
+            rows={others}
+            rowKey={(row) => `${row.kind}-${row.id}`}
+            empty={w('ops.none')}
+            columns={[
+              { key: 'user', label: w('ops.sec.user'), cell: (row) => <span className="font-semibold">{row.who}</span> },
+              { key: 'kind', label: w('ops.prod.type'), cell: (row) => w(`ops.sec.kind.${row.kind}` as MessageKey) },
+              { key: 'device', label: w('ops.sec.device'), cell: (row) => row.device ?? '—' },
+              since,
+              end,
+            ]}
+          />
+        </Panel>
+      ) : null}
+      {erasing ? (
+        <Dialog
+          title={w('ops.sec.DELETION')}
+          onClose={() => setErasing(null)}
+          footer={
+            <>
+              <button type="button" className={buttons.secondary} onClick={() => setErasing(null)}>{w('ops.cancel')}</button>
+              <button type="button" className={buttons.danger} disabled={busy} onClick={() => void decide(erasing, 'approve')}>{w('ops.sec.erase')}</button>
+            </>
+          }
+        >
+          <p className="text-sm">{w('ops.sec.deleteAsk', { name: erasing.customer })}</p>
+        </Dialog>
+      ) : null}
+    </div>
   );
 }

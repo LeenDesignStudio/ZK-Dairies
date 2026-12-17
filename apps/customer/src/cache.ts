@@ -13,11 +13,12 @@ export async function remember<T>(
   store: TokenStore,
   key: string,
   load: () => Promise<T>,
-): Promise<{ value: T; cached: boolean }> {
+  now = new Date(),
+): Promise<{ value: T; cached: boolean; at: string }> {
   try {
     const value = await load();
-    await store.set(cacheKey(key), JSON.stringify(value));
-    return { value, cached: false };
+    await store.set(cacheKey(key), JSON.stringify({ at: now.toISOString(), value }));
+    return { value, cached: false, at: now.toISOString() };
   } catch (error) {
     if (isHttpError(error)) {
       throw error;
@@ -27,7 +28,8 @@ export async function remember<T>(
       throw error;
     }
     try {
-      return { value: JSON.parse(saved) as T, cached: true };
+      const copy = JSON.parse(saved) as { at: string; value: T };
+      return { value: copy.value, cached: true, at: copy.at };
     } catch {
       throw error;
     }

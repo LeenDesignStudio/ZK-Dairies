@@ -4,17 +4,16 @@ import { messages, type MessageKey } from '@zk/i18n';
 import { navFor } from '@zk/shared';
 import {
   BarChart3,
+  ChartLine,
   ClipboardList,
   House,
   Inbox,
   Map as MapIcon,
   Megaphone,
-  MapPinned,
   Package,
   Receipt,
   Scale,
   Settings,
-  Shield,
   Tag,
   Truck,
   Users,
@@ -28,34 +27,24 @@ import { useLocale } from '@/lib/locale';
 import { useSession } from '@/lib/session';
 
 const mainOrder = ['/', '/dispatch', '/deliveries', '/customers', '/support', '/billing', '/reconciliation', '/inventory', '/reports'] as const;
-const phaseOrder = ['/wallet', '/map', '/promotions', '/campaigns'] as const;
-const settingsOrder = ['/zones', '/products', '/templates', '/users', '/roles', '/security', '/audit', '/design'] as const;
+const phaseOrder = ['/wallet', '/map', '/promotions', '/campaigns', '/analytics'] as const;
+const settingsOrder = ['/zones', '/products', '/users', '/templates', '/holidays', '/audit', '/business', '/security'] as const;
+/** Pages that open from another page, so its line in the menu stays marked. */
+const parents: Record<string, string> = { '/segments': '/campaigns', '/riders/devices': '/map', '/riders/payouts': '/map', '/riders': '/dispatch', '/roles': '/users' };
 
-function settingsLabel(href: string, fallback: MessageKey): MessageKey {
-  if (href === '/zones') {
-    return 'admin.settings.tab.zones';
-  }
-  if (href === '/products') {
-    return 'admin.settings.tab.products';
-  }
-  if (href === '/templates') {
-    return 'admin.settings.tab.templates';
-  }
-  if (href === '/users') {
-    return 'admin.settings.tab.users';
-  }
-  return fallback;
-}
+const settingsLabels: Record<string, MessageKey> = {
+  '/zones': 'admin.settings.tab.zones',
+  '/products': 'admin.settings.tab.products',
+  '/templates': 'admin.settings.tab.templates',
+  '/users': 'admin.settings.tab.users',
+};
 
 const icons: Record<string, LucideIcon> = {
   '/': House,
   '/dispatch': Truck,
   '/deliveries': ClipboardList,
   '/map': MapIcon,
-  '/riders': Truck,
-  '/zones': MapPinned,
   '/customers': Users,
-  '/segments': Users,
   '/campaigns': Megaphone,
   '/support': Inbox,
   '/billing': Receipt,
@@ -63,21 +52,17 @@ const icons: Record<string, LucideIcon> = {
   '/promotions': Tag,
   '/reconciliation': Scale,
   '/inventory': Package,
-  '/products': Package,
   '/reports': BarChart3,
-  '/users': Settings,
-  '/security': Shield,
-  '/roles': Settings,
-  '/templates': Settings,
-  '/audit': Settings,
-  '/design': Settings,
+  '/analytics': ChartLine,
 };
 
 function selected(pathname: string, href: string): boolean {
   if (href === '/') {
     return pathname === '/';
   }
-  return pathname === href || pathname.startsWith(`${href}/`);
+  const parent = Object.entries(parents).find(([path]) => pathname === path || pathname.startsWith(`${path}/`))?.[1];
+  const open = parent ?? pathname;
+  return open === href || open.startsWith(`${href}/`);
 }
 
 function roleLabel(code: string): string {
@@ -124,7 +109,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-[#F6F8F7]">
-      <aside className="sticky top-0 flex h-screen w-64 shrink-0 flex-col overflow-hidden bg-[#0A4026] text-white">
+      <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col overflow-hidden bg-[#0E2218] text-white">
         <div className="flex items-center gap-2 px-5 py-5">
           <span className="flex size-8 items-center justify-center rounded-lg bg-white text-[#00803A]">
             <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true">
@@ -142,7 +127,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${on ? 'bg-[#00803A] font-medium text-white' : 'text-white/75 hover:bg-white/10'}`}
+                className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${on ? 'bg-[#0A3B22] font-semibold text-white' : 'text-white/75 hover:bg-white/10'}`}
               >
                 <Icon className="size-4" />
                 {label}
@@ -152,7 +137,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
           {settings.length > 0 ? (
             <Link
               href={settings[0]?.href ?? '/zones'}
-              className={`mt-1 flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${settingsActive ? 'bg-[#00803A] font-medium text-white' : 'text-white/75 hover:bg-white/10'}`}
+              className={`mt-1 flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${settingsActive ? 'bg-[#0A3B22] font-semibold text-white' : 'text-white/75 hover:bg-white/10'}`}
             >
               <Settings className="size-4" />
               {t('admin.nav.settings')}
@@ -169,7 +154,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${on ? 'bg-[#00803A] font-medium text-white' : 'text-white/75 hover:bg-white/10'}`}
+                className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${on ? 'bg-[#0A3B22] font-semibold text-white' : 'text-white/75 hover:bg-white/10'}`}
               >
                 <Icon className="size-4" />
                 {label}
@@ -177,7 +162,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-        <div className="relative z-10 shrink-0 border-t border-white/10 bg-[#0A4026] p-4">
+        <div className="relative z-10 shrink-0 border-t border-white/10 bg-[#0E2218] p-4">
           <div className="flex items-center gap-3">
             <span className="flex size-9 items-center justify-center rounded-full bg-white/15 text-xs font-semibold">{initials}</span>
             <span className="min-w-0">
@@ -204,12 +189,12 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
             <div className="mt-4 flex gap-6 overflow-x-auto border-b border-[#E2E9E5]">
               {settings.map((item) => {
                 const on = selected(pathname, item.href);
-                const label = settingsLabel(item.href, item.key as MessageKey);
+                const label = settingsLabels[item.href] ?? (item.key as MessageKey);
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
-                    className={`-mb-px shrink-0 border-b-2 pb-3 text-sm ${on ? 'border-[#00803A] font-medium text-[#0E2218]' : 'border-transparent text-[#4A5A52]'}`}
+                    className={`-mb-px shrink-0 border-b-2 pb-3 text-sm ${on ? 'border-[#00803A] font-semibold text-[#00803A]' : 'border-transparent text-[#4A5A52]'}`}
                   >
                     {t(label)}
                   </Link>

@@ -1,10 +1,14 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaClient } from '@zk/db';
-import { serviceWindowOpen } from '../whatsapp/window.js';
+import { businessDateIso } from '@zk/shared';
+import { balanceDue } from '../customers/balance.js';
 import { WhatsAppOutbound } from '../whatsapp/outbound.js';
-import { handoffAfter, slaDueAt, slaOverdue, type Handoff } from './handoff.js';
+import { FROM_WHATSAPP } from '../whatsapp/store.js';
+import { serviceWindowOpen } from '../whatsapp/window.js';
+import { handoffAfter, type Handoff } from './handoff.js';
+import { TicketsService, type TicketRow } from './tickets.service.js';
 
-const SLA_KEY = 'ticket.slaHours';
+const THREAD_LENGTH = 100;
 
 export type WaitingRow = {
   id: string;
@@ -15,28 +19,14 @@ export type WaitingRow = {
   lastAt: string | null;
   windowOpen: boolean;
   handoff: string;
-};
-
-export type TicketRow = {
-  id: string;
-  customerId: string;
-  name: string;
-  phone: string;
-  subject: string;
-  status: string;
-  category: string;
-  priority: string;
-  assigneeId: string | null;
-  assignee: string;
-  slaDueAt: string | null;
-  overdue: boolean;
+  ticket: { id: string; number: number; category: string; assigneeId: string | null } | null;
 };
 
 export type Inbox = {
   waiting: WaitingRow[];
   chats: WaitingRow[];
   tickets: TicketRow[];
-  templates: { name: string; language: string }[];
+  templates: { name: string; language: string; body: string; variables: string[] }[];
   agents: { id: string; name: string }[];
   customers: { id: string; name: string; phone: string }[];
 };
@@ -48,35 +38,17 @@ export type Thread = {
   phone: string;
   handoff: string;
   windowOpen: boolean;
-  messages: { id: string; direction: string; body: string; at: string }[];
+  messages: { id: string; direction: string; body: string; at: string; status: string }[];
+  zone: string;
+  plan: { qty: number; unit: string; slot: string; status: string; pause: { from: string; to: string } | null } | null;
+  balance: number;
+  invoice: { id: string; number: number; pending: boolean } | null;
+  tickets: { id: string; number: number; category: string; status: string }[];
 };
 
-export type TicketDetail = {
-  id: string;
-  notes: { id: string; body: string; author: string; at: string }[];
-};
+type ReplyInput = { body?: string; templateName?: string; language?: string; variables?: string[] };
 
-type ReplyInput = {
-  body?: string;
-  templateName?: string;
-  language?: string;
-  variables?: string[];
-};
-
-type TicketInput = {
-  customerId: string;
-  subject: string;
-  category: 'COMPLAINT' | 'DELIVERY' | 'BILLING' | 'OTHER';
-  priority: 'LOW' | 'NORMAL' | 'HIGH';
-  body: string;
-};
-
-type TicketPatch = {
-  status?: 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED';
-  assigneeId?: string | null;
-  priority?: 'LOW' | 'NORMAL' | 'HIGH';
-  category?: 'COMPLAINT' | 'DELIVERY' | 'BILLING' | 'OTHER';
-};
+const isoOf = (value: Date): string => value.toISOString().slice(0, 10);
 
 function asHandoff(value: string): Handoff {
   return value === 'HUMAN' ? 'HUMAN' : 'BOT';
@@ -87,68 +59,63 @@ export class SupportService {
   constructor(
     @Inject(PrismaClient) private readonly prisma: PrismaClient,
     @Inject(WhatsAppOutbound) private readonly outbound: WhatsAppOutbound,
+    @Inject(TicketsService) private readonly tickets: TicketsService,
   ) {}
 
   async inbox(now = new Date()): Promise<Inbox> {
     const conversations = await this.prisma.conversation.findMany({
       include: {
-        customer: true,
+        customer: {
+          select: {
+            name: true,
+            phone: true,
+            tickets: { where: { status: { in: ['OPEN', 'IN_PROGRESS', 'WAITING'] } }, orderBy: { number: 'desc' }, take: 1 },
+          },
+        },
         messages: { orderBy: { createdAt: 'desc' }, take: 1 },
       },
       orderBy: { updatedAt: 'desc' },
       take: 80,
     });
-    const chats: WaitingRow[] = [];
-    for (const conversation of conversations) {
-      const latest = conversation.messages[0];
-      chats.push({
-        id: conversation.id,
-        customerId: conversation.customerId,
-        name: conversation.customer.name,
-        phone: conversation.customer.phone,
-        lastBody: latest?.body ?? '',
-        lastAt: latest ? latest.createdAt.toISOString() : null,
-        windowOpen: await this.windowOpen(conversation.id, now),
-        handoff: conversation.handoffState,
-      });
-    }
-    const tickets = await this.prisma.ticket.findMany({
-      include: { customer: true, assignee: true },
-      orderBy: { updatedAt: 'desc' },
-      take: 50,
+    const inbound = await this.prisma.message.groupBy({
+      by: ['conversationId'],
+      where: { ...FROM_WHATSAPP, conversationId: { in: conversations.map((row) => row.id) } },
+      _max: { createdAt: true },
     });
-    const templates = await this.prisma.messageTemplate.findMany({
-      where: { approved: true },
-      orderBy: { name: 'asc' },
-    });
-    const agents = await this.prisma.user.findMany({
-      where: { active: true, roles: { some: { role: { code: { in: ['SUPPORT_AGENT', 'SUPER_ADMIN'] } } } } },
-      select: { id: true, name: true },
-      orderBy: { name: 'asc' },
-    });
-    const customers = await this.prisma.customer.findMany({
-      select: { id: true, name: true, phone: true },
-      orderBy: { name: 'asc' },
-      take: 200,
-    });
+    const lastInbound = new Map(inbound.map((row) => [row.conversationId, row._max.createdAt]));
+    const chats = conversations
+      .map((conversation): WaitingRow => {
+        const latest = conversation.messages[0];
+        const ticket = conversation.customer.tickets[0];
+        return {
+          id: conversation.id,
+          customerId: conversation.customerId,
+          name: conversation.customer.name,
+          phone: conversation.customer.phone,
+          lastBody: latest?.body ?? '',
+          lastAt: latest ? latest.createdAt.toISOString() : null,
+          windowOpen: serviceWindowOpen(lastInbound.get(conversation.id) ?? null, now),
+          handoff: conversation.handoffState,
+          ticket: ticket ? { id: ticket.id, number: ticket.number, category: ticket.category, assigneeId: ticket.assigneeId } : null,
+        };
+      })
+      .sort((a, b) => (b.lastAt ?? '').localeCompare(a.lastAt ?? ''));
+    const [tickets, templates, agents, customers] = await Promise.all([
+      this.tickets.rows(now),
+      this.prisma.messageTemplate.findMany({ where: { approved: true }, orderBy: { name: 'asc' } }),
+      this.tickets.agents(),
+      this.prisma.customer.findMany({ select: { id: true, name: true, phone: true }, orderBy: { name: 'asc' }, take: 2000 }),
+    ]);
     return {
       waiting: chats.filter((chat) => chat.handoff === 'HUMAN'),
       chats,
-      tickets: tickets.map((ticket) => ({
-        id: ticket.id,
-        customerId: ticket.customerId,
-        name: ticket.customer.name,
-        phone: ticket.customer.phone,
-        subject: ticket.subject,
-        status: ticket.status,
-        category: ticket.category,
-        priority: ticket.priority,
-        assigneeId: ticket.assigneeId,
-        assignee: ticket.assignee?.name ?? '',
-        slaDueAt: ticket.slaDueAt ? ticket.slaDueAt.toISOString() : null,
-        overdue: slaOverdue(ticket.slaDueAt, now),
+      tickets,
+      templates: templates.map((template) => ({
+        name: template.name,
+        language: template.language,
+        body: template.body ?? '',
+        variables: Array.isArray(template.variables) ? template.variables.filter((item): item is string => typeof item === 'string') : [],
       })),
-      templates: templates.map((template) => ({ name: template.name, language: template.language })),
       agents,
       customers,
     };
@@ -158,34 +125,72 @@ export class SupportService {
     const conversation = await this.prisma.conversation.findUnique({
       where: { id },
       include: {
-        customer: true,
-        messages: { orderBy: { createdAt: 'asc' }, take: 100 },
+        messages: { orderBy: { createdAt: 'desc' }, take: THREAD_LENGTH },
+        customer: {
+          include: {
+            addresses: { include: { zone: true }, take: 1 },
+            subscriptions: {
+              where: { status: { in: ['ACTIVE', 'PAUSED'] } },
+              include: { product: true, pauses: { orderBy: { fromDate: 'asc' } } },
+              orderBy: { updatedAt: 'desc' },
+              take: 1,
+            },
+            invoices: { orderBy: { createdAt: 'desc' } },
+            payments: { select: { status: true, amount: true, invoiceId: true } },
+            tickets: { where: { status: { in: ['OPEN', 'IN_PROGRESS', 'WAITING'] } }, orderBy: { number: 'desc' } },
+          },
+        },
       },
     });
     if (!conversation) {
       throw new NotFoundException('Conversation not found');
     }
+    const { customer } = conversation;
+    const plan = customer.subscriptions[0];
+    const today = businessDateIso(now);
+    const pause = plan?.pauses.find((row) => isoOf(row.toDate) >= today);
+    const invoice = customer.invoices.find((row) => row.kind === 'INVOICE' && row.status === 'ISSUED' && row.carriedAt === null);
     return {
       id: conversation.id,
       customerId: conversation.customerId,
-      name: conversation.customer.name,
-      phone: conversation.customer.phone,
+      name: customer.name,
+      phone: customer.phone,
       handoff: conversation.handoffState,
       windowOpen: await this.windowOpen(conversation.id, now),
-      messages: conversation.messages.map((message) => ({
+      messages: conversation.messages.reverse().map((message) => ({
         id: message.id,
         direction: message.direction,
         body: message.body,
         at: message.createdAt.toISOString(),
+        status: message.status,
       })),
+      zone: customer.addresses[0]?.zone.name ?? '',
+      plan: plan
+        ? {
+            qty: plan.qtyPerDay,
+            unit: plan.product.unit,
+            slot: plan.slot,
+            status: plan.status,
+            pause: pause ? { from: isoOf(pause.fromDate), to: isoOf(pause.toDate) } : null,
+          }
+        : null,
+      balance: balanceDue(
+        customer.invoices.map((row) => ({ id: row.id, status: row.status, total: row.total, carried: row.carriedAt !== null })),
+        customer.payments,
+      ),
+      invoice: invoice
+        ? {
+            id: invoice.id,
+            number: invoice.number,
+            pending: customer.payments.some((row) => row.invoiceId === invoice.id && row.status === 'PENDING'),
+          }
+        : null,
+      tickets: customer.tickets.map((row) => ({ id: row.id, number: row.number, category: row.category, status: row.status })),
     };
   }
 
   async reply(id: string, input: ReplyInput, now = new Date()): Promise<{ messageId: string }> {
-    const conversation = await this.prisma.conversation.findUnique({
-      where: { id },
-      include: { customer: true },
-    });
+    const conversation = await this.prisma.conversation.findUnique({ where: { id }, include: { customer: true } });
     if (!conversation) {
       throw new NotFoundException('Conversation not found');
     }
@@ -226,89 +231,22 @@ export class SupportService {
     return { handoff };
   }
 
-  async createTicket(input: TicketInput, now = new Date()): Promise<{ id: string }> {
-    const customer = await this.prisma.customer.findUnique({ where: { id: input.customerId } });
-    if (!customer) {
-      throw new NotFoundException('Customer not found');
-    }
-    const ticket = await this.prisma.ticket.create({
-      data: {
-        customerId: input.customerId,
-        subject: input.subject,
-        category: input.category,
-        priority: input.priority,
-        slaDueAt: slaDueAt(await this.slaHours(), now),
-        messages: { create: { body: input.body, internal: false } },
-      },
+  /** Ends the chat: its open tickets are resolved and the bot answers from here. */
+  async resolve(id: string): Promise<{ handoff: Handoff; resolved: number }> {
+    const { handoff } = await this.returnToBot(id);
+    const conversation = await this.prisma.conversation.findUniqueOrThrow({ where: { id }, select: { customerId: true } });
+    const tickets = await this.prisma.ticket.updateMany({
+      where: { customerId: conversation.customerId, status: { in: ['OPEN', 'IN_PROGRESS', 'WAITING'] } },
+      data: { status: 'RESOLVED' },
     });
-    return { id: ticket.id };
-  }
-
-  async updateTicket(id: string, patch: TicketPatch): Promise<{ id: string }> {
-    const ticket = await this.prisma.ticket.findUnique({ where: { id } });
-    if (!ticket) {
-      throw new NotFoundException('Ticket not found');
-    }
-    if (patch.assigneeId) {
-      const agent = await this.prisma.user.findUnique({ where: { id: patch.assigneeId } });
-      if (!agent) {
-        throw new BadRequestException('Assignee not found');
-      }
-    }
-    await this.prisma.ticket.update({
-      where: { id },
-      data: {
-        status: patch.status,
-        priority: patch.priority,
-        category: patch.category,
-        assigneeId: patch.assigneeId === undefined ? undefined : patch.assigneeId,
-      },
-    });
-    return { id };
-  }
-
-  async addNote(id: string, body: string, authorUserId: string): Promise<{ id: string }> {
-    const ticket = await this.prisma.ticket.findUnique({ where: { id } });
-    if (!ticket) {
-      throw new NotFoundException('Ticket not found');
-    }
-    const note = await this.prisma.ticketMessage.create({
-      data: { ticketId: id, body, internal: true, authorUserId },
-    });
-    return { id: note.id };
-  }
-
-  async notes(id: string): Promise<TicketDetail> {
-    const ticket = await this.prisma.ticket.findUnique({
-      where: { id },
-      include: { messages: { orderBy: { createdAt: 'asc' }, include: { author: true } } },
-    });
-    if (!ticket) {
-      throw new NotFoundException('Ticket not found');
-    }
-    return {
-      id: ticket.id,
-      notes: ticket.messages
-        .filter((message) => message.internal)
-        .map((message) => ({
-          id: message.id,
-          body: message.body,
-          author: message.author?.name ?? '',
-          at: message.createdAt.toISOString(),
-        })),
-    };
+    return { handoff, resolved: tickets.count };
   }
 
   private async windowOpen(conversationId: string, now: Date): Promise<boolean> {
     const inbound = await this.prisma.message.findFirst({
-      where: { conversationId, direction: 'INBOUND' },
+      where: { ...FROM_WHATSAPP, conversationId },
       orderBy: { createdAt: 'desc' },
     });
     return serviceWindowOpen(inbound?.createdAt ?? null, now);
-  }
-
-  private async slaHours(): Promise<number> {
-    const row = await this.prisma.setting.findUnique({ where: { key: SLA_KEY } });
-    return typeof row?.value === 'number' ? row.value : 24;
   }
 }

@@ -1,121 +1,69 @@
 'use client';
 
-import { Stack } from '@zk/ui';
-import { useEffect, useState } from 'react';
-import { PageHeader, Panel } from '@/components/screen';
-import { Button } from '@/components/ui/button';
-import { useLocale } from '@/lib/locale';
-import { messageFrom, useSession } from '@/lib/session';
-
-const box = 'h-10 w-full rounded-xl border border-[#E2E9E5] bg-white px-3 text-sm';
-
-type Campaign = {
-  id: string;
-  name: string;
-  kind: string;
-  status: string;
-  sendAt: string | null;
-  segment: string | null;
-  sent: number;
-  failed: number;
-  queued: number;
-};
-
-type Segment = { id: string; name: string };
+import Link from 'next/link';
+import { useState } from 'react';
+import { CampaignHeader, CampaignQuickForm, type Campaign } from '@/components/campaign-form';
+import { Badge, DataTable, Notice, buttons } from '@/components/kit';
+import { Panel } from '@/components/screen';
+import { useCan, useLoad, useWords } from '@/lib/page';
 
 export default function CampaignsPage() {
-  const { call, session } = useSession();
-  const { locale, t } = useLocale();
-  const canWrite = session?.user.permissions.includes('support.write') ?? false;
-  const [rows, setRows] = useState<Campaign[]>([]);
-  const [segments, setSegments] = useState<Segment[]>([]);
-  const [name, setName] = useState('');
-  const [kind, setKind] = useState('MESSAGE');
-  const [segmentId, setSegmentId] = useState('');
-  const [body, setBody] = useState('');
-  const [sendAt, setSendAt] = useState('');
-  const [error, setError] = useState('');
-
-  async function load(): Promise<void> {
-    if (canWrite) {
-      await call('/notify/run', { method: 'POST' });
-    }
-    const [campaigns, listed] = await Promise.all([call('/notify/campaigns'), call('/ops/segments')]);
-    const campaignBody: unknown = await campaigns.json().catch(() => null);
-    const segmentBody: unknown = await listed.json().catch(() => null);
-    if (!campaigns.ok || !Array.isArray(campaignBody)) {
-      setError(messageFrom(locale, campaignBody));
-      return;
-    }
-    setError('');
-    setRows(campaignBody as Campaign[]);
-    setSegments(Array.isArray(segmentBody) ? (segmentBody as Segment[]) : []);
-  }
-
-  useEffect(() => {
-    void load();
-  }, []);
-
-  async function save(): Promise<void> {
-    const response = await call('/notify/campaigns', {
-      method: 'POST',
-      body: JSON.stringify({
-        name,
-        kind,
-        body,
-        ...(kind === 'MESSAGE' && segmentId ? { segmentId } : {}),
-        ...(sendAt ? { sendAt } : {}),
-      }),
-    });
-    const payload: unknown = await response.json().catch(() => null);
-    if (!response.ok) {
-      setError(messageFrom(locale, payload));
-      return;
-    }
-    setName('');
-    setBody('');
-    setSendAt('');
-    await load();
-  }
+  const { w, number, dayWord, when } = useWords();
+  const canWrite = useCan('support.write');
+  const { data, error, reload } = useLoad<Campaign[]>('/notify/campaigns');
+  const [editing, setEditing] = useState<Campaign | null>(null);
+  const [round, setRound] = useState(0);
+  const [note, setNote] = useState('');
 
   return (
-    <Stack>
-      <PageHeader title={t('admin.nav.campaigns')} lead={t('admin.ops.campaignLead')} />
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      {rows.map((row) => (
-        <Panel key={row.id} title={row.name}>
-          <p className="text-sm text-[#4A5A52]">
-            {row.kind} · {row.status}
-            {row.segment ? ` · ${row.segment}` : ''}
-          </p>
-          <p className="text-sm">
-            {t('admin.ops.sent')} {row.sent} · {t('admin.ops.failed')} {row.failed} · {t('admin.ops.queued')} {row.queued}
-          </p>
+    <div className="space-y-5">
+      <CampaignHeader active="/campaigns">
+        {canWrite ? <Link href="/campaigns/new" className={buttons.primary}>{w('ops.camp.tab.new')}</Link> : null}
+      </CampaignHeader>
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+      {note ? <Notice tone="success">{note}</Notice> : null}
+      <div className={`grid items-start gap-4 ${canWrite ? 'xl:grid-cols-[440px_minmax(0,1fr)]' : ''}`}>
+        {canWrite ? (
+          <CampaignQuickForm
+            key={`${editing?.id ?? 'new'}-${round}`}
+            start={editing}
+            onSaved={(text) => {
+              setEditing(null);
+              setRound((value) => value + 1);
+              setNote(text);
+              void reload();
+            }}
+          />
+        ) : null}
+        <Panel title={w('ops.camp.recent')}>
+          <DataTable
+            rows={data ?? []}
+            rowKey={(row) => row.id}
+            empty={w('ops.none')}
+            selectedKey={editing?.id}
+            columns={[
+              {
+                key: 'name',
+                label: w('ops.camp.campaign'),
+                cell: (row) => (
+                  <>
+                    <span className="block font-semibold">{row.name}</span>
+                    <Badge tone={row.status === 'SENT' ? 'neutral' : row.status === 'SCHEDULED' ? 'brand' : 'warning'}>
+                      {row.status === 'DRAFT' ? w('ops.camp.status.DRAFT') : w(row.status === 'SENT' ? 'ops.camp.status.SENT' : 'ops.camp.status.SCHEDULED', { when: row.sendAt ? (row.status === 'SENT' ? dayWord(row.sendAt) : when(row.sendAt)) : '' })}
+                    </Badge>
+                  </>
+                ),
+              },
+              { key: 'sent', label: w('ops.camp.sent'), end: true, cell: (row) => number(row.sent) },
+              { key: 'read', label: w('ops.camp.read'), end: true, cell: (row) => (row.readable > 0 ? `${Math.round((row.read / row.readable) * 100)}%` : '—') },
+              { key: 'result', label: w('ops.camp.result'), cell: (row) => (row.result > 0 ? w(`ops.camp.result.${row.kind}`, { count: number(row.result) }) : '—') },
+              ...(canWrite
+                ? [{ key: 'edit', label: '', end: true, cell: (row: Campaign) => (row.status === 'SENT' ? null : <button type="button" className={buttons.link} onClick={() => setEditing(row)}>{w('ops.camp.edit')}</button>) }]
+                : []),
+            ]}
+          />
         </Panel>
-      ))}
-      {rows.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.ops.empty')}</p> : null}
-      {canWrite ? (
-        <div className="grid max-w-md gap-2">
-          <input className={box} value={name} onChange={(event) => setName(event.target.value)} placeholder={t('admin.nav.campaigns')} />
-          <select className={box} value={kind} onChange={(event) => setKind(event.target.value)}>
-            <option value="MESSAGE">{t('admin.ops.messageKind')}</option>
-            <option value="WINBACK">{t('admin.ops.winback')}</option>
-            <option value="REFERRAL">{t('admin.ops.referralPromo')}</option>
-          </select>
-          {kind === 'MESSAGE' ? (
-            <select className={box} value={segmentId} onChange={(event) => setSegmentId(event.target.value)}>
-              <option value="">{t('admin.ops.segment')}</option>
-              {segments.map((segment) => (
-                <option key={segment.id} value={segment.id}>{segment.name}</option>
-              ))}
-            </select>
-          ) : null}
-          <textarea className={`${box} h-24 py-2`} value={body} onChange={(event) => setBody(event.target.value)} placeholder={t('admin.ops.notice')} />
-          <input className={box} type="datetime-local" value={sendAt} onChange={(event) => setSendAt(event.target.value)} aria-label={t('admin.ops.when')} />
-          <Button type="button" disabled={name.trim().length === 0 || body.trim().length === 0} onClick={() => void save()}>{t('admin.ops.save')}</Button>
-          <Button type="button" variant="outline" onClick={() => void load()}>{t('admin.ops.due')}</Button>
-        </div>
-      ) : null}
-    </Stack>
+      </div>
+    </div>
   );
 }

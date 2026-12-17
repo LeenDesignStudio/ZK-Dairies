@@ -1,97 +1,32 @@
-import { t } from '@zk/i18n';
-import { Body, Button, Field, Title } from '@zk/mobile-ui';
-import { useEffect, useState } from 'react';
-import { Linking, Text } from 'react-native';
-import { remember } from '../src/cache';
-import { addAddress, authed, loadAddresses, type Address } from '../src/client';
-import { Page } from '../src/frame';
-import { Back, fault, useToken } from '../src/gate';
-import { useLocale } from '../src/locale';
-import { deviceStore } from '../src/store';
+import { Badge, Btn, Card, Grow, Link, Row, Txt } from '@zk/mobile-ui';
+import { Plus } from 'lucide-react-native';
+import { loadAddresses, type Address } from '../src/client';
+import { Screen, useGo, useLoad, useWords } from '../src/ui';
 
 export default function AddressesScreen() {
-  const { locale } = useLocale();
-  const token = useToken();
-  const [rows, setRows] = useState<Address[]>([]);
-  const [label, setLabel] = useState('');
-  const [text, setText] = useState('');
-  const [lat, setLat] = useState('');
-  const [lng, setLng] = useState('');
-  const [instructions, setInstructions] = useState('');
-  const [error, setError] = useState('');
-  const [cached, setCached] = useState(false);
-
-  const reload = () => {
-    void remember(deviceStore(), 'addresses', () => authed(loadAddresses))
-      .then((result) => {
-        setRows(result.value);
-        setCached(result.cached);
-      })
-      .catch((caught: unknown) => setError(fault(caught)));
-  };
-
-  useEffect(() => {
-    if (!token) {
-      return;
-    }
-    let active = true;
-    void remember(deviceStore(), 'addresses', () => authed(loadAddresses))
-      .then((result) => {
-        if (!active) {
-          return;
-        }
-        setRows(result.value);
-        setCached(result.cached);
-      })
-      .catch((caught: unknown) => {
-        if (active) {
-          setError(fault(caught));
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [token]);
-
-  const save = () => {
-    const latitude = Number(lat);
-    const longitude = Number(lng);
-    if (!token || label.trim().length === 0 || text.trim().length < 5 || !Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-      setError(t(locale, 'app.error'));
-      return;
-    }
-    setError('');
-    void authed((access) => addAddress(access, { label, text, lat: latitude, lng: longitude, instructions }))
-      .then(() => {
-        setLabel('');
-        setText('');
-        setInstructions('');
-        reload();
-      })
-      .catch((caught: unknown) => setError(fault(caught)));
-  };
-
+  const { w } = useWords();
+  const go = useGo();
+  const { data, error, offline } = useLoad('addresses', loadAddresses);
+  const plans = (row: Address) => (row.plans === 0 ? w('cust.address.noPlans') : row.plans === 1 ? w('cust.address.plan') : w('cust.address.plans', { count: row.plans }));
   return (
-    <Page locale={locale}>
-      <Title>{t(locale, 'app.nav.addresses')}</Title>
-      {cached ? <Body>{t(locale, 'app.cached')}</Body> : null}
-      {rows.map((row) => (
-        <Text
-          key={row.id}
-          style={{ fontSize: 18, color: '#0E2218', marginBottom: 12 }}
-          onPress={() => void Linking.openURL(`https://maps.google.com/?q=${row.lat},${row.lng}`)}
-        >
-          {`${row.label} · ${row.text} · ${row.zone}${row.instructions.length > 0 ? ` · ${row.instructions}` : ''}`}
-        </Text>
+    <Screen tab="account" title={w('cust.address.listTitle')} error={error} loading={!data} offline={offline}>
+      {data?.map((row) => (
+        <Card key={row.id}>
+          <Row gap={8}>
+            <Grow>
+              <Row gap={8}>
+                <Txt v="strong">{row.label}</Txt>
+                {row.isDefault ? <Badge tone="success" label={w('cust.address.default')} /> : null}
+                {row.paused ? <Badge tone="warning" label={w('cust.status.paused')} /> : null}
+              </Row>
+            </Grow>
+            {offline ? null : <Link label={w('cust.common.edit')} onPress={() => go(`/address?id=${row.id}`)} />}
+          </Row>
+          <Txt v="body">{row.text}</Txt>
+          <Txt v="small">{[row.instructions, plans(row)].filter(Boolean).join(' · ')}</Txt>
+        </Card>
       ))}
-      <Field label={t(locale, 'app.label')} value={label} onChangeText={setLabel} />
-      <Field label={t(locale, 'app.address')} value={text} onChangeText={setText} />
-      <Field label={t(locale, 'app.lat')} value={lat} onChangeText={setLat} keyboard="decimal-pad" />
-      <Field label={t(locale, 'app.lng')} value={lng} onChangeText={setLng} keyboard="decimal-pad" />
-      <Field label={t(locale, 'app.instructions')} value={instructions} onChangeText={setInstructions} />
-      {error.length > 0 ? <Body>{error}</Body> : null}
-      <Button label={t(locale, 'app.save')} onPress={save} />
-      <Back locale={locale} />
-    </Page>
+      <Btn kind="soft" icon={Plus} label={w('cust.address.add')} disabled={offline !== null} onPress={() => go('/address')} />
+    </Screen>
   );
 }
