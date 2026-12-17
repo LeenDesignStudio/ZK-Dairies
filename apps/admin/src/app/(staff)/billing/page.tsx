@@ -3,6 +3,7 @@
 import type { MessageKey } from '@zk/i18n';
 import { formatPaisa } from '@zk/shared';
 import { Plus, Search, X } from 'lucide-react';
+import Link from 'next/link';
 import { rupeesToPaisa } from '@/lib/money';
 import { useEffect, useState, type FormEvent } from 'react';
 import { panel, screenLead, screenTitle } from '@/components/screen';
@@ -210,6 +211,16 @@ export default function BillingPage() {
   const customerInvoices = invoices
     .filter((invoice) => invoice.customerId === customerId && owed(invoice) > 0)
     .sort((left, right) => left.periodStart.localeCompare(right.periodStart));
+
+  async function openPdf(invoiceId: string): Promise<void> {
+    const response = await call(`/billing/invoices/${invoiceId}/pdf`);
+    if (!response.ok) {
+      setError(messageFrom(locale, await response.json().catch(() => null)));
+      return;
+    }
+    const url = URL.createObjectURL(await response.blob());
+    window.open(url, '_blank', 'noopener');
+  }
 
   return (
     <div className="flex min-w-0 flex-col gap-5">
@@ -571,8 +582,10 @@ export default function BillingPage() {
                     const status = invoiceStatus(invoice, today, t);
                     return (
                       <tr key={invoice.id} className="border-t border-[#E2E9E5]">
-                        <td className="py-3 font-medium text-[#0E2218]">{mark(invoice.id)}</td>
-                        <td className="py-3">{invoice.name}</td>
+                        <td className="py-3 font-medium text-[#0E2218]">
+                          <button type="button" className="hover:text-[#00803A]" onClick={() => void openPdf(invoice.id)}>{mark(invoice.id)}</button>
+                        </td>
+                        <td className="py-3">{invoice.customerId ? <Link className="hover:text-[#00803A]" href={`/customers/${invoice.customerId}`}>{invoice.name}</Link> : invoice.name}</td>
                         <td className="py-3 text-[#4A5A52]">{deliveredLabel(invoice.delivered ?? [])}</td>
                         <td className="py-3">{money(invoice.total)}</td>
                         <td className="py-3">{money(invoice.paid ?? 0)}</td>

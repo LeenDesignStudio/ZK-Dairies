@@ -35,6 +35,7 @@ type ZoneLine = {
 };
 
 type Book = {
+  id: string;
   phone: string;
   zone: string;
   product: string;
@@ -226,6 +227,10 @@ export default function HomePage() {
   const share = morningCount === 0 ? 0 : Math.round((morningDelivered / morningCount) * 100);
   const first = session.user.name.split(' ')[0] ?? session.user.name;
   const canDispatch = navFor(session.user.roles).some((item) => item.href === '/dispatch');
+  const canSupport = session.user.permissions.includes('support.read');
+  const canBilling = session.user.permissions.includes('billing.read');
+  const canDeliveries = session.user.permissions.includes('deliveries.read');
+  const canInventory = session.user.permissions.includes('inventory.read');
   const run = hour < 14 ? t('admin.home.runMorning') : t('admin.home.runEvening');
   const count = (value: number) => new Intl.NumberFormat(locale === 'ur' ? 'ur-PK' : 'en-GB').format(value);
 
@@ -245,11 +250,11 @@ export default function HomePage() {
       </div>
       {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Stat label={t('admin.home.deliveriesToday')} value={count(planned || today.delivered + today.failed + today.missed)} detail={`${count(morningCount)} ${t('admin.home.morningSlot').toLowerCase()} · ${count(eveningCount)} ${t('admin.home.eveningSlot').toLowerCase()}`} />
-        <Stat label={t('admin.home.deliveredSoFar')} value={count(deliveredQty || today.delivered)} detail={`${share}% ${t('admin.home.ofRun')}`} valueClass="text-[#16A34A]" />
-        <Stat label={t('admin.home.subscribers')} value={count(today.active)} detail={`+${count(attention.joined)} ${t('admin.home.thisWeek')} · ${count(attention.paused)} ${t('admin.home.pausedCount')}`} />
-        <Stat label={t('admin.home.failed')} value={count((failedQty + missedQty) || (today.failed + today.missed))} detail={`${count(missedQty || today.missed)} ${t('admin.home.notHome')} · ${count(failedQty || today.failed)} ${t('admin.home.reported')}`} valueClass="text-[#D97706]" />
-        <Stat label={t('admin.home.tickets')} value={count(today.openTickets)} detail={`${count(attention.chats)} ${t('admin.home.waitingPerson')}`} />
+        <Stat href={canDeliveries ? '/deliveries' : undefined} label={t('admin.home.deliveriesToday')} value={count(planned || today.delivered + today.failed + today.missed)} detail={`${count(morningCount)} ${t('admin.home.morningSlot').toLowerCase()} · ${count(eveningCount)} ${t('admin.home.eveningSlot').toLowerCase()}`} />
+        <Stat href={canDeliveries ? '/deliveries' : undefined} label={t('admin.home.deliveredSoFar')} value={count(deliveredQty || today.delivered)} detail={`${share}% ${t('admin.home.ofRun')}`} valueClass="text-[#16A34A]" />
+        <Stat href={canSupport ? '/customers' : undefined} label={t('admin.home.subscribers')} value={count(today.active)} detail={`+${count(attention.joined)} ${t('admin.home.thisWeek')} · ${count(attention.paused)} ${t('admin.home.pausedCount')}`} />
+        <Stat href={canDeliveries ? '/deliveries' : undefined} label={t('admin.home.failed')} value={count((failedQty + missedQty) || (today.failed + today.missed))} detail={`${count(missedQty || today.missed)} ${t('admin.home.notHome')} · ${count(failedQty || today.failed)} ${t('admin.home.reported')}`} valueClass="text-[#D97706]" />
+        <Stat href={canSupport ? '/support' : undefined} label={t('admin.home.tickets')} value={count(today.openTickets)} detail={`${count(attention.chats)} ${t('admin.home.waitingPerson')}`} />
       </div>
       <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(16rem,22rem)]">
         <section className="rounded-2xl border border-[#E2E9E5] bg-white px-5 py-4">
@@ -271,7 +276,9 @@ export default function HomePage() {
                   const clear = zone.late === 0;
                   return (
                     <tr key={zone.zone} className="border-t border-[#EEF2F0]">
-                      <td className="py-3.5 pe-3 font-medium text-[#0E2218]">{zone.zone}</td>
+                      <td className="py-3.5 pe-3 font-medium text-[#0E2218]">
+                        {canDeliveries ? <Link className="hover:text-[#00803A]" href="/deliveries">{zone.zone}</Link> : zone.zone}
+                      </td>
                       <td className="py-3.5 pe-3">{zone.riders}</td>
                       <td className="py-3.5 pe-3">{count(zone.pouches)}</td>
                       <td className="py-3.5 pe-3">
@@ -294,16 +301,23 @@ export default function HomePage() {
         <section className="rounded-2xl border border-[#E2E9E5] bg-white px-5 py-4">
           <h2 className="text-base font-semibold text-[#0E2218]">{t('admin.home.attention')}</h2>
           <ul className="mt-2 text-sm text-[#0E2218]">
-            <AttentionRow label={t('admin.home.proofs')} value={count(attention.proofs)} />
-            <AttentionRow label={t('admin.home.chatsWaiting')} value={count(attention.chats)} />
-            <AttentionRow label={t('admin.home.invoicesOverdue')} value={count(attention.overdue)} />
-            <AttentionRow label={t('admin.home.leadsOutside')} value={count(attention.leads)} />
+            <AttentionRow href={canBilling ? '/billing' : undefined} label={t('admin.home.proofs')} value={count(attention.proofs)} />
+            <AttentionRow href={canSupport ? '/support' : undefined} label={t('admin.home.chatsWaiting')} value={count(attention.chats)} />
+            <AttentionRow href={canBilling ? '/billing' : undefined} label={t('admin.home.invoicesOverdue')} value={count(attention.overdue)} />
+            <AttentionRow href={canSupport ? '/customers' : undefined} label={t('admin.home.leadsOutside')} value={count(attention.leads)} />
           </ul>
           {chiller ? (
-            <p className="mt-4 flex items-center gap-2 rounded-xl border border-[#F6C7C7] bg-[#FFF5F5] px-3 py-2.5 text-sm text-[#DC2626]">
-              <Bell className="size-4 shrink-0" aria-hidden="true" />
-              <span>{t('admin.home.chiller')} {chiller.location} {t('admin.home.atWord')} {chiller.temperature} °C ({t('admin.home.limit')} {chiller.limit} °C)</span>
-            </p>
+            canInventory ? (
+              <Link href="/inventory" className="mt-4 flex items-center gap-2 rounded-xl border border-[#F6C7C7] bg-[#FFF5F5] px-3 py-2.5 text-sm text-[#DC2626]">
+                <Bell className="size-4 shrink-0" aria-hidden="true" />
+                <span>{t('admin.home.chiller')} {chiller.location} {t('admin.home.atWord')} {chiller.temperature} °C ({t('admin.home.limit')} {chiller.limit} °C)</span>
+              </Link>
+            ) : (
+              <p className="mt-4 flex items-center gap-2 rounded-xl border border-[#F6C7C7] bg-[#FFF5F5] px-3 py-2.5 text-sm text-[#DC2626]">
+                <Bell className="size-4 shrink-0" aria-hidden="true" />
+                <span>{t('admin.home.chiller')} {chiller.location} {t('admin.home.atWord')} {chiller.temperature} °C ({t('admin.home.limit')} {chiller.limit} °C)</span>
+              </p>
+            )
           ) : null}
         </section>
       </div>
@@ -323,7 +337,11 @@ export default function HomePage() {
               {changes.map((change) => (
                 <tr key={change.id} className="border-t border-[#EEF2F0]">
                   <td className="py-3 pe-3 text-[#4A5A52]">{timeLabel(change.at, locale)}</td>
-                  <td className="py-3 pe-3 font-medium text-[#0E2218]">{change.name}</td>
+                  <td className="py-3 pe-3 font-medium text-[#0E2218]">
+                    {canSupport && books.some((row) => row.phone === change.phone) ? (
+                      <Link className="hover:text-[#00803A]" href={`/customers/${books.find((row) => row.phone === change.phone)?.id ?? ''}`}>{change.name}</Link>
+                    ) : change.name}
+                  </td>
                   <td className="py-3 pe-3">{changeLine(change, books, t)}</td>
                   <td className="py-3">
                     <span className="rounded-full bg-[#EEF2FF] px-2.5 py-1 text-xs font-medium text-[#4F46E5]">{channelLabel(change.source)}</span>
@@ -359,10 +377,11 @@ function booksOf(body: unknown): Book[] {
       return [];
     }
     const record = row as Record<string, unknown>;
-    if (typeof record.phone !== 'string' || typeof record.zone !== 'string' || typeof record.product !== 'string') {
+    if (typeof record.id !== 'string' || typeof record.phone !== 'string' || typeof record.zone !== 'string' || typeof record.product !== 'string') {
       return [];
     }
     return [{
+      id: record.id,
       phone: record.phone,
       zone: record.zone,
       product: record.product,
@@ -457,11 +476,19 @@ function chillerOf(body: unknown): Chiller | null {
   };
 }
 
-function AttentionRow({ label, value }: { label: string; value: string }) {
-  return (
-    <li className="flex items-center justify-between gap-3 border-b border-[#F3F6F4] py-3 last:border-0">
+function AttentionRow({ label, value, href }: { label: string; value: string; href?: string }) {
+  const row = (
+    <>
       <span>{label}</span>
       <span className="font-semibold">{value}</span>
+    </>
+  );
+  if (!href) {
+    return <li className="flex items-center justify-between gap-3 border-b border-[#F3F6F4] py-3 last:border-0">{row}</li>;
+  }
+  return (
+    <li className="border-b border-[#F3F6F4] last:border-0">
+      <Link href={href} className="flex items-center justify-between gap-3 py-3 hover:text-[#00803A]">{row}</Link>
     </li>
   );
 }
@@ -487,12 +514,16 @@ function channelLabel(source: string): string {
   return source.length > 0 ? source : '—';
 }
 
-function Stat({ label, value, detail, valueClass }: { label: string; value: string; detail?: string; valueClass?: string }) {
-  return (
+function Stat({ label, value, detail, valueClass, href }: { label: string; value: string; detail?: string; valueClass?: string; href?: string }) {
+  const card = (
     <article className="rounded-2xl border border-[#E2E9E5] bg-white p-4">
       <p className="text-sm text-[#4A5A52]">{label}</p>
       <p className={`mt-2 text-3xl font-semibold tracking-tight ${valueClass ?? 'text-[#0E2218]'}`}>{value}</p>
       {detail ? <p className="mt-1 text-xs text-[#4A5A52]">{detail}</p> : null}
     </article>
   );
+  if (!href) {
+    return card;
+  }
+  return <Link href={href} className="block rounded-2xl hover:ring-2 hover:ring-[#00803A]/30">{card}</Link>;
 }

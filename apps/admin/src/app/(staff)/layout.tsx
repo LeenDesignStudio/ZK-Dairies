@@ -28,7 +28,7 @@ import { useLocale } from '@/lib/locale';
 import { useSession } from '@/lib/session';
 
 const mainOrder = ['/', '/dispatch', '/deliveries', '/customers', '/support', '/billing', '/reconciliation', '/inventory', '/reports'] as const;
-const phaseOrder = ['/wallet', '/map', '/promotions', '/campaigns'] as const;
+const phaseOrder = ['/wallet', '/map', '/riders', '/promotions', '/campaigns', '/segments'] as const;
 const settingsOrder = ['/zones', '/products', '/templates', '/users', '/roles', '/security', '/audit', '/design'] as const;
 
 function settingsLabel(href: string, fallback: MessageKey): MessageKey {
@@ -109,7 +109,10 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
     const item = allowed.get(href);
     return item ? [item] : [];
   });
-  const settingsActive = settingsOrder.some((href) => selected(pathname, href));
+  const settingsActive = settingsOrder.some((href) => selected(pathname, href)) || pathname.startsWith('/holidays');
+  const holidayTab = session.user.permissions.includes('deliveries.read')
+    ? [{ href: '/holidays', key: 'admin.deliveries.holiday' as const }]
+    : [];
   const initials = session.user.name
     .split(' ')
     .slice(0, 2)
@@ -202,7 +205,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
             <h1 className="text-3xl font-semibold tracking-tight text-[#0E2218]">{t('admin.nav.settings')}</h1>
             <p className="mt-1 text-sm text-[#4A5A52]">{t('admin.settings.lead')}</p>
             <div className="mt-4 flex gap-6 overflow-x-auto border-b border-[#E2E9E5]">
-              {settings.map((item) => {
+              {[...settings, ...holidayTab].map((item) => {
                 const on = selected(pathname, item.href);
                 const label = settingsLabel(item.href, item.key as MessageKey);
                 return (

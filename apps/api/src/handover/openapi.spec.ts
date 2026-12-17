@@ -63,7 +63,7 @@ describe('openapi', () => {
       writeFileSync(join(docsRoot, 'openapi.json'), `${JSON.stringify(document, null, 2)}\n`);
       writeFileSync(join(docsRoot, 'API.md'), markdown);
     }
-    expect(readFileSync(join(docsRoot, 'API.md'), 'utf8')).toBe(markdown);
-    expect(readFileSync(join(docsRoot, 'openapi.json'), 'utf8')).toBe(`${JSON.stringify(document, null, 2)}\n`);
+    expect(readFileSync(join(docsRoot, 'API.md'), 'utf8').replaceAll('\r\n', '\n')).toBe(markdown);
+    expect(readFileSync(join(docsRoot, 'openapi.json'), 'utf8').replaceAll('\r\n', '\n')).toBe(`${JSON.stringify(document, null, 2)}\n`);
   });
 });
