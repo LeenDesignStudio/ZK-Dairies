@@ -1,0 +1,303 @@
+{
+  "version": "7.0",
+  "data_api_version": "3.0",
+  "routing_model": {
+    "NAME": ["ADDRESS"],
+    "ADDRESS": ["AREA"],
+    "AREA": ["PIN"],
+    "PIN": ["PRODUCT"],
+    "PRODUCT": ["PLAN"],
+    "PLAN": ["START"],
+    "START": ["SUCCESS"],
+    "SUCCESS": []
+  },
+  "screens": [
+    {
+      "id": "NAME",
+      "title": "Register",
+      "data": {},
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "form",
+            "children": [
+              { "type": "TextHeading", "text": "Your name" },
+              { "type": "TextInput", "name": "name", "label": "Name", "input-type": "text", "required": true },
+              {
+                "type": "Footer",
+                "label": "Continue",
+                "on-click-action": {
+                  "name": "navigate",
+                  "next": { "type": "screen", "name": "ADDRESS" },
+                  "payload": { "name": "${form.name}" }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ADDRESS",
+      "title": "Address",
+      "data": { "name": { "type": "string", "__example__": "Ayesha Khan" } },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "form",
+            "children": [
+              { "type": "TextHeading", "text": "Address" },
+              { "type": "TextArea", "name": "address", "label": "Address", "required": true },
+              {
+                "type": "Footer",
+                "label": "Continue",
+                "on-click-action": {
+                  "name": "navigate",
+                  "next": { "type": "screen", "name": "AREA" },
+                  "payload": { "name": "${data.name}", "address": "${form.address}" }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "AREA",
+      "title": "Area",
+      "data": {
+        "name": { "type": "string", "__example__": "Ayesha Khan" },
+        "address": { "type": "string", "__example__": "House 12, Street 4" }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "form",
+            "children": [
+              { "type": "TextHeading", "text": "Area" },
+              { "type": "TextInput", "name": "area", "label": "Area", "input-type": "text", "required": true },
+              {
+                "type": "Footer",
+                "label": "Continue",
+                "on-click-action": {
+                  "name": "navigate",
+                  "next": { "type": "screen", "name": "PIN" },
+                  "payload": { "name": "${data.name}", "address": "${data.address}", "area": "${form.area}" }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "PIN",
+      "title": "Location pin",
+      "data": {
+        "name": { "type": "string", "__example__": "Ayesha Khan" },
+        "address": { "type": "string", "__example__": "House 12, Street 4" },
+        "area": { "type": "string", "__example__": "DHA" }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "form",
+            "children": [
+              { "type": "TextHeading", "text": "Location pin" },
+              { "type": "TextBody", "text": "Enter the pin if you have it. Leave both blank and we will place the address." },
+              { "type": "TextInput", "name": "latitude", "label": "Latitude", "input-type": "text", "required": false },
+              { "type": "TextInput", "name": "longitude", "label": "Longitude", "input-type": "text", "required": false },
+              {
+                "type": "Footer",
+                "label": "Continue",
+                "on-click-action": {
+                  "name": "data_exchange",
+                  "payload": {
+                    "name": "${data.name}",
+                    "address": "${data.address}",
+                    "area": "${data.area}",
+                    "latitude": "${form.latitude}",
+                    "longitude": "${form.longitude}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "PRODUCT",
+      "title": "Product",
+      "data": {
+        "name": { "type": "string", "__example__": "Ayesha Khan" },
+        "address": { "type": "string", "__example__": "House 12, Street 4" },
+        "area": { "type": "string", "__example__": "DHA" },
+        "latitude": { "type": "string", "__example__": "31.48" },
+        "longitude": { "type": "string", "__example__": "74.44" },
+        "products": {
+          "type": "array",
+          "items": { "type": "object", "properties": { "id": { "type": "string" }, "title": { "type": "string" } } },
+          "__example__": [{ "id": "product_1l", "title": "Full cream milk 1L" }]
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "form",
+            "children": [
+              { "type": "TextHeading", "text": "Product" },
+              { "type": "Dropdown", "name": "product", "label": "Product", "data-source": "${data.products}", "required": true },
+              {
+                "type": "Footer",
+                "label": "Continue",
+                "on-click-action": {
+                  "name": "navigate",
+                  "next": { "type": "screen", "name": "PLAN" },
+                  "payload": {
+                    "name": "${data.name}",
+                    "address": "${data.address}",
+                    "area": "${data.area}",
+                    "latitude": "${data.latitude}",
+                    "longitude": "${data.longitude}",
+                    "product": "${form.product}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "PLAN",
+      "title": "Daily plan",
+      "data": {
+        "name": { "type": "string", "__example__": "Ayesha Khan" },
+        "address": { "type": "string", "__example__": "House 12, Street 4" },
+        "area": { "type": "string", "__example__": "DHA" },
+        "latitude": { "type": "string", "__example__": "31.48" },
+        "longitude": { "type": "string", "__example__": "74.44" },
+        "product": { "type": "string", "__example__": "product_1l" }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "form",
+            "children": [
+              { "type": "TextHeading", "text": "Quantity and slot" },
+              { "type": "TextInput", "name": "qty", "label": "Quantity per day", "input-type": "number", "required": true },
+              {
+                "type": "RadioButtonsGroup",
+                "name": "slot",
+                "label": "Slot",
+                "required": true,
+                "data-source": [
+                  { "id": "MORNING", "title": "Morning" },
+                  { "id": "EVENING", "title": "Evening" }
+                ]
+              },
+              {
+                "type": "Footer",
+                "label": "Continue",
+                "on-click-action": {
+                  "name": "data_exchange",
+                  "payload": {
+                    "name": "${data.name}",
+                    "address": "${data.address}",
+                    "area": "${data.area}",
+                    "latitude": "${data.latitude}",
+                    "longitude": "${data.longitude}",
+                    "product": "${data.product}",
+                    "qty": "${form.qty}",
+                    "slot": "${form.slot}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "START",
+      "title": "Start date",
+      "data": {
+        "name": { "type": "string", "__example__": "Ayesha Khan" },
+        "address": { "type": "string", "__example__": "House 12, Street 4" },
+        "area": { "type": "string", "__example__": "DHA" },
+        "latitude": { "type": "string", "__example__": "31.48" },
+        "longitude": { "type": "string", "__example__": "74.44" },
+        "product": { "type": "string", "__example__": "product_1l" },
+        "qty": { "type": "string", "__example__": "1" },
+        "slot": { "type": "string", "__example__": "MORNING" },
+        "min_date": { "type": "string", "__example__": "2026-12-05" },
+        "error_message": { "type": "string", "__example__": "Choose a later date" }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "Form",
+            "name": "form",
+            "children": [
+              { "type": "TextHeading", "text": "Start date" },
+              { "type": "TextBody", "text": "${data.error_message}" },
+              {
+                "type": "DatePicker",
+                "name": "start_date",
+                "label": "Start date",
+                "min-date": "${data.min_date}",
+                "required": true
+              },
+              {
+                "type": "Footer",
+                "label": "Register",
+                "on-click-action": {
+                  "name": "data_exchange",
+                  "payload": {
+                    "name": "${data.name}",
+                    "address": "${data.address}",
+                    "area": "${data.area}",
+                    "latitude": "${data.latitude}",
+                    "longitude": "${data.longitude}",
+                    "product": "${data.product}",
+                    "qty": "${data.qty}",
+                    "slot": "${data.slot}",
+                    "start_date": "${form.start_date}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "SUCCESS",
+      "title": "Registered",
+      "terminal": true,
+      "success": true,
+      "data": {},
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "TextHeading", "text": "Thank you" },
+          { "type": "TextBody", "text": "We have your registration." }
+        ]
+      }
+    }
+  ]
+}

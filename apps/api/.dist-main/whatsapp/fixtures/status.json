@@ -1,0 +1,15 @@
+{
+  "entry": [
+    {
+      "changes": [
+        {
+          "value": {
+            "statuses": [
+              { "id": "wamid.E2E.OUT", "status": "delivered" }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

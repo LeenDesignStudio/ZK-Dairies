@@ -1,0 +1,1 @@
+{"version":3,"file":"security.module.d.ts","sourceRoot":"","sources":["../../src/http/security.module.ts"],"names":[],"mappings":"AAAA,OAAO,EAAE,kBAAkB,EAAyB,KAAK,UAAU,EAAE,MAAM,gBAAgB,CAAC;AAG5F,qBACa,cAAe,YAAW,UAAU;IAC/C,SAAS,CAAC,QAAQ,EAAE,kBAAkB,GAAG,IAAI;CAG9C"}

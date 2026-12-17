@@ -1,0 +1,1 @@
+{"version":3,"file":"health.types.d.ts","sourceRoot":"","sources":["../../src/health/health.types.ts"],"names":[],"mappings":"AAAA,MAAM,WAAW,YAAY;IAC3B,MAAM,EAAE,IAAI,GAAG,OAAO,CAAC;IACvB,MAAM,EAAE;QACN,EAAE,EAAE,IAAI,GAAG,OAAO,CAAC;QACnB,KAAK,EAAE,IAAI,GAAG,OAAO,CAAC;KACvB,CAAC;CACH;AAED,MAAM,WAAW,SAAS;IACxB,IAAI,IAAI,OAAO,CAAC,MAAM,CAAC,CAAC;CACzB"}
