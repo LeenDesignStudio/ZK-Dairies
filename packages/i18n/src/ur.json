@@ -160,7 +160,7 @@
   "admin.users.email": "ای میل",
   "admin.users.role": "کردار",
   "admin.users.password": "پاس ورڈ",
-  "admin.users.create": "صارف بنائیں",
+  "admin.users.create": "صارف کو مدعو کریں",
   "admin.users.active": "فعال",
   "admin.users.inactive": "غیر فعال",
   "admin.users.empty": "ابھی کوئی صارف نہیں",
@@ -568,10 +568,10 @@
   "admin.login.totpNote": "ایڈمن اور بلنگ کے لیے دو مرحلہ تصدیق آن ہے۔",
   "admin.login.headline": "ہر پاؤچ، ہر رائیڈر، ہر روپیہ، ایک جگہ۔",
   "admin.login.headlineLead": "ڈیری ٹیم کے لیے ڈسپیچ، بلنگ، نقدی اور گاہک۔",
-  "admin.settings.lead": "ڈیلیوری زون، سلاٹ، پروڈکٹ، کٹ آف اور رسائی۔",
+  "admin.settings.lead": "کاروباری اصول اور سیٹ اپ",
   "admin.settings.tab.zones": "زون اور سلاٹ",
   "admin.settings.tab.products": "پروڈکٹ اور قیمتیں",
-  "admin.settings.tab.templates": "پیغام کے ٹیمپلیٹ",
+  "admin.settings.tab.templates": "واٹس ایپ ٹیمپلیٹ",
   "admin.settings.tab.users": "صارفین اور کردار",
   "admin.nav.settings": "ترتیبات",
   "admin.nav.phase2": "مرحلہ ۲",
@@ -896,5 +896,6 @@
   "app.track.masked": "کال ایک چھپے ہوئے نمبر سے جاتی ہے، اس لیے کوئی بھی دوسرے کا اصل نمبر نہیں دیکھتا۔",
   "app.track.call": "اپنے رائیڈر کو کال کریں",
   "app.track.chat": "ہمیں پیغام بھیجیں",
-  "app.track.noRider": "ابھی رائیڈر مقرر نہیں ہوا۔"
+  "app.track.noRider": "ابھی رائیڈر مقرر نہیں ہوا۔",
+  "admin.roles.unassigned": "غیر تفویض شدہ"
 }

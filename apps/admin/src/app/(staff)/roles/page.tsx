@@ -1,5 +1,6 @@
 'use client';
 
+import { messages, type MessageKey } from '@zk/i18n';
 import { PERMISSIONS, groupStaff, type Permission } from '@zk/shared';
 import { Stack } from '@zk/ui';
 import { useEffect, useState } from 'react';
@@ -13,6 +14,8 @@ type RoleRow = {
   name: string;
   permissions: Permission[];
 };
+
+const known = (key: string): key is MessageKey => key in messages.en;
 
 export default function RolesPage() {
   const { call } = useSession();
@@ -48,6 +51,13 @@ export default function RolesPage() {
       }
     })();
   }, [call]);
+
+  // Role names and the shared "Unassigned" come from data in English; show them in the reader's language.
+  const roleName = (code: string, fallback: string) => {
+    const key = `admin.roles.${code}`;
+    return known(key) ? t(key) : fallback;
+  };
+  const placeName = (value: string) => (value === 'Unassigned' ? t('admin.roles.unassigned') : value);
 
   function toggle(code: string, permission: Permission): void {
     setRoles((current) =>
@@ -89,13 +99,13 @@ export default function RolesPage() {
         <h2 className="font-medium">{t('admin.roles.byPlace')}</h2>
         {places.map((place) => (
           <p key={`${place.team}-${place.branch}`} className="mt-2 text-sm">
-            {place.team} · {place.branch} · {place.people.map((person) => `${person.name} (${person.role})`).join(', ')}
+            {placeName(place.team)} · {placeName(place.branch)} · {place.people.map((person) => `${person.name} (${roleName(person.role, person.role)})`).join(', ')}
           </p>
         ))}
       </section>
       {roles.map((role) => (
         <section key={role.id} className="rounded-md border p-4">
-          <h2 className="font-medium">{role.name}</h2>
+          <h2 className="font-medium">{roleName(role.code, role.name)}</h2>
           {role.code === 'SUPER_ADMIN' ? (
             <p className="mt-2 text-sm text-muted-foreground">{t('admin.roles.locked')}</p>
           ) : (

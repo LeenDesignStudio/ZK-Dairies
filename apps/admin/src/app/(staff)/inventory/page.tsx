@@ -49,6 +49,8 @@ type Movement = {
   batchId: string | null;
   product: string;
   unit: string;
+  note: string | null;
+  by: string | null;
 };
 
 type Board = {
@@ -177,7 +179,8 @@ export default function InventoryPage() {
           onSubmit={(event) => {
             event.preventDefault();
             const kind = (event.currentTarget.elements.namedItem('kind') as HTMLSelectElement).value;
-            void submit('/inventory/movements', { type: kind, productId, qty: Number(moveQty), date });
+            const note = (event.currentTarget.elements.namedItem('note') as HTMLInputElement).value.trim();
+            void submit('/inventory/movements', { type: kind, productId, qty: Number(moveQty), date, ...(note ? { note } : {}) });
           }}
         >
           <h2 className="font-medium sm:col-span-2">{t('admin.inventory.moveOpen')}</h2>
@@ -190,6 +193,10 @@ export default function InventoryPage() {
             </select>
           </label>
           <Field label={t('admin.inventory.qty')} value={moveQty} onChange={setMoveQty} />
+          <label className="text-sm text-[#4A5A52]">
+            {t('desk.invy.note')}
+            <input className={`mt-1 w-full ${field}`} name="note" maxLength={120} placeholder={t('desk.invy.notePlaceholder')} />
+          </label>
           <div className="self-end">
             <Button type="submit">{t('admin.inventory.save')}</Button>
           </div>
@@ -212,7 +219,7 @@ export default function InventoryPage() {
         </form>
       ) : null}
       <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(11rem,1fr))]">
-        {products.map((product) => (
+        {products.filter((product) => product.onHand !== 0).map((product) => (
           <Metric key={product.id} label={`${prettyUnit(product.unit)} ${t('admin.inventory.onHandWord')}`} value={count.format(product.onHand)} />
         ))}
         <Metric label={t('admin.inventory.loadedToday')} value={count.format(loaded)} />
@@ -283,7 +290,7 @@ export default function InventoryPage() {
                     {clock(reading.recordedAt, locale)} · {t('admin.inventory.loggedBy')} {reading.by}
                   </span>
                 </span>
-                <span className={`text-sm font-medium ${reading.alert ? 'text-[#DC2626]' : 'text-[#16A34A]'}`}>{degrees(reading.temperature, locale)}</span>
+                <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${readingTone(reading.temperature, board?.range.max ?? 4)}`}>{degrees(reading.temperature, locale)}</span>
               </li>
             ))}
           </ul>
@@ -313,10 +320,10 @@ export default function InventoryPage() {
                 board?.movements.map((movement) => (
                   <tr key={movement.id} className="border-t border-[#E2E9E5]">
                     <td className="py-3 text-[#0E2218]">{clock(movement.at, locale)}</td>
-                    <td className="py-3">{t(movementKey(movement.type))}</td>
+                    <td className="py-3">{t(movementKey(movement.type))}{movement.note ? ` · ${movement.note}` : ''}</td>
                     <td className="py-3 text-[#4A5A52]">{movement.batchId ? batchMark(movement.batchId) : t('admin.inventory.dash')}</td>
                     <td className="py-3">{count.format(movement.qty)}</td>
-                    <td className="py-3 text-[#4A5A52]">{t('admin.inventory.dash')}</td>
+                    <td className="py-3 text-[#4A5A52]">{movement.by ?? (movement.type === 'OUT_TO_ROUTE' ? t('desk.invy.dispatch') : t('admin.inventory.dash'))}</td>
                   </tr>
                 ))
               )}
@@ -413,6 +420,15 @@ function batchStatus(batch: Batch, date: string, expiryDays: number, t: (key: Me
     return { label: t('admin.inventory.expiresSoon'), tone: 'bg-[#FEF3C7] text-[#B45309]' };
   }
   return { label: t('admin.inventory.inStock'), tone: 'bg-[#E7F6EC] text-[#17803D]' };
+}
+
+/** Green inside the range, amber up to a degree over, red past that. */
+function readingTone(value: string, max: number): string {
+  const reading = Number(value);
+  if (reading <= max) {
+    return 'bg-[#E7F6EC] text-[#17803D]';
+  }
+  return reading <= max + 1 ? 'bg-[#FEF3C7] text-[#B45309]' : 'bg-[#FDE8E8] text-[#B91C1C]';
 }
 
 function movementKey(type: Movement['type']): MessageKey {

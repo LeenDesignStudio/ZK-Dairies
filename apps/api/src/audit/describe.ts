@@ -2,7 +2,7 @@ export type AuditChange = { key: string; from: string | number | boolean | null;
 
 type Primitive = string | number | boolean | null;
 
-const SKIPPED = new Set(['id', 'updatedAt', 'createdAt', 'ok', 'customerId', 'messageId']);
+const SKIPPED = new Set(['id', 'updatedAt', 'createdAt', 'ok', 'customerId', 'messageId', 'expiresIn']);
 const LIMIT = 4;
 
 function record(value: unknown): Record<string, unknown> {

@@ -1,7 +1,7 @@
 'use client';
 
 import type { MessageKey } from '@zk/i18n';
-import { formatPaisa } from '@zk/shared';
+import { formatRupees } from '@zk/shared';
 import { Download } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { panel, screenLead, screenTitle } from '@/components/screen';
@@ -141,7 +141,7 @@ export default function ReportsPage() {
   const [aging, setAging] = useState<Table | null>(null);
   const [error, setError] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
-  const money = (paisa: number) => formatPaisa(paisa, locale === 'ur' ? 'ur' : 'en');
+  const money = (paisa: number) => formatRupees(paisa, locale === 'ur' ? 'ur' : 'en');
 
   useEffect(() => {
     void (async () => {
@@ -321,7 +321,7 @@ export default function ReportsPage() {
                   const amount = typeof row.amount === 'number' ? row.amount : 0;
                   return (
                     <li key={bucket} className="flex items-center justify-between gap-3">
-                      <span className="text-[#4A5A52]">{bucket}</span>
+                      <span className="text-[#4A5A52]">{t('desk.rep.ageDays').replace('{range}', bucket.replace('-', '–'))}</span>
                       <span className={`font-medium ${AGE_COLOR[bucket] ?? 'text-[#0E2218]'}`}>{money(amount)}</span>
                     </li>
                   );

@@ -64,8 +64,8 @@ export class SupportController {
 
   @Post('conversations/:id/reply')
   @RequirePermission('support.write')
-  reply(@Param('id') id: string, @Body() body: unknown) {
-    return this.support.reply(id, parseBody(replySchema, body));
+  reply(@Param('id') id: string, @Body() body: unknown, @Req() request: AuthedRequest) {
+    return this.support.reply(id, parseBody(replySchema, body), request.user.id);
   }
 
   @Post('conversations/:id/return')

@@ -41,8 +41,8 @@ export class DispatchController {
   @Post('routes')
   @RequirePermission('deliveries.write')
   routes(@Body() body: unknown) {
-    const input = parseBody(runSchema, body);
-    return this.dispatch.build(input.date, input.slot);
+    const input = parseBody(runSchema.extend({ riderId: z.string().trim().min(1).max(64).optional() }), body);
+    return this.dispatch.build(input.date, input.slot, input.riderId);
   }
 
   @Post('stops/:id')
@@ -50,6 +50,16 @@ export class DispatchController {
   mark(@Param('id') id: string, @Body() body: unknown) {
     const input = parseBody(markSchema, body);
     return this.dispatch.markStop(id, input.status, input.reason ?? null, input.qty ?? null);
+  }
+
+  @Get('manifests')
+  @RequirePermission('deliveries.read')
+  manifests(@Query('date') date: string | undefined, @Query('slot') slot: string | undefined) {
+    const parsed = slotSchema.safeParse(slot ?? 'MORNING');
+    if (!parsed.success) {
+      throw new BadRequestException('slot: invalid');
+    }
+    return this.dispatch.manifests(parseDate(date), parsed.data);
   }
 
   @Get('manifests/:id/pdf')

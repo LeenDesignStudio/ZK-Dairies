@@ -1,6 +1,6 @@
 'use client';
 
-import { LIVE_REFRESH_MS, formatPaisa } from '@zk/shared';
+import { LIVE_REFRESH_MS, formatRupees } from '@zk/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { FleetTabs } from '@/components/fleet-header';
 import { Notice, buttons } from '@/components/kit';
@@ -202,7 +202,7 @@ export default function LiveMapPage() {
             const total = done + rider.open;
             const share = total === 0 ? 0 : Math.round((done / total) * 100);
             const stops = t('admin.ops.riderStops').replace('{done}', String(done)).replace('{total}', String(total));
-            const cash = t('admin.ops.riderCash').replace('{amount}', formatPaisa(rider.cashPaisa, locale).replace(/\.00$/, ''));
+            const cash = t('admin.ops.riderCash').replace('{amount}', formatRupees(rider.cashPaisa, locale).replace(/\.00$/, ''));
             const detail =
               tone === 'offline'
                 ? rider.at

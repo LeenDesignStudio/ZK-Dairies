@@ -148,3 +148,8 @@ export function initialsOf(name: string): string {
 export function isoDaysAgo(days: number): string {
   return businessDateIso(new Date(Date.now() - days * 86_400_000));
 }
+
+/** Last four digits only; the rest of a customer's phone stays hidden on shared screens. */
+export function maskPhone(phone: string): string {
+  return phone.length > 4 ? `${phone.slice(0, 3)} ••• ${phone.slice(-4)}` : phone;
+}

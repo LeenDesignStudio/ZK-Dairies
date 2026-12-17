@@ -21,6 +21,7 @@ const moveSchema = z.object({
   qty: z.number().int().positive().max(100000),
   date: dateField,
   batchId: z.string().trim().min(1).optional(),
+  note: z.string().trim().max(120).optional(),
 });
 
 const temperatureSchema = z.object({
@@ -45,14 +46,14 @@ export class InventoryController {
 
   @Post('batches')
   @RequirePermission('inventory.write')
-  receive(@Body() body: unknown) {
-    return this.inventory.receive(parseBody(receiveSchema, body));
+  receive(@Body() body: unknown, @Req() request: { user: AuthUser }) {
+    return this.inventory.receive(parseBody(receiveSchema, body), request.user.id);
   }
 
   @Post('movements')
   @RequirePermission('inventory.write')
-  move(@Body() body: unknown) {
-    return this.inventory.move(parseBody(moveSchema, body));
+  move(@Body() body: unknown, @Req() request: { user: AuthUser }) {
+    return this.inventory.move(parseBody(moveSchema, body), request.user.id);
   }
 
   @Post('temperatures')

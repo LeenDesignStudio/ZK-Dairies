@@ -131,6 +131,10 @@
   [role='button']:not(:disabled) {
     cursor: pointer;
   }
+  /* Headers line up with their cells; a column that needs the other side says so with a class. */
+  th {
+    text-align: start;
+  }
 }
 
 body {
@@ -139,4 +143,10 @@ body {
 
 h1 {
   font-family: var(--font-heading);
+}
+
+/* Rider manifests print one rider per A4 sheet. */
+@page {
+  size: A4 landscape;
+  margin: 12mm;
 }

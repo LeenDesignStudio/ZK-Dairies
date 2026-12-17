@@ -143,7 +143,7 @@ export class TicketsService {
       this.prisma.ticketMessage.create({ data: { ticketId: id, body, internal: false, authorUserId } }),
       this.prisma.ticket.update({ where: { id }, data: { status: statusAfterReply(ticket.status, wait) } }),
     ]);
-    return { id: row.id, whatsapp: await this.copy(ticket, body, now) };
+    return { id: row.id, whatsapp: await this.copy(ticket, body, now, authorUserId) };
   }
 
   async detail(id: string, now = new Date()): Promise<TicketDetail> {
@@ -165,12 +165,15 @@ export class TicketsService {
     return { ...toRow(ticket, now), windowOpen, messages: lines, notes: lines.filter((line) => line.internal) };
   }
 
-  private async copy(ticket: Stored, body: string, now: Date): Promise<ReplyDelivery> {
+  private async copy(ticket: Stored, body: string, now: Date, authorUserId?: string): Promise<ReplyDelivery> {
     if (!(await this.windowOpen(ticket.customerId, now))) {
       return 'WINDOW_CLOSED';
     }
     try {
-      await this.outbound.send({ kind: 'text', to: ticket.customer.phone, body }, now);
+      const sent = await this.outbound.send({ kind: 'text', to: ticket.customer.phone, body }, now);
+      if (authorUserId) {
+        await this.prisma.message.update({ where: { id: sent.messageId }, data: { authorUserId } });
+      }
       return 'SENT';
     } catch (error) {
       console.error(`Ticket reply: ${error instanceof Error ? error.message : 'failed'}`);

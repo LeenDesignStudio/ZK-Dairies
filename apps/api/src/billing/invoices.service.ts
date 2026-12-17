@@ -195,15 +195,16 @@ export class InvoicesService {
   }
 
   /** Customers for the payment and credit note forms, with what each still owes. */
-  async payers(q: string) {
+  async payers(q: string, id?: string) {
     const digits = q.replace(/\D/g, '').replace(/^0/, '');
     const customers = await this.prisma.customer.findMany({
+      where: id ? { id } : {},
       select: { id: true, name: true, phone: true, billingMode: true },
       orderBy: { name: 'asc' },
     });
     const text = q.trim().toLowerCase();
     // Phones are sealed in the database, so the match happens here.
-    const found = customers.filter((row) => row.name.toLowerCase().includes(text) || (digits.length >= 3 && row.phone.includes(digits))).slice(0, 20);
+    const found = id ? customers : customers.filter((row) => row.name.toLowerCase().includes(text) || (digits.length >= 3 && row.phone.includes(digits))).slice(0, 20);
     const open = await this.prisma.invoice.findMany({
       where: { customerId: { in: found.map((row) => row.id) }, kind: 'INVOICE', status: 'ISSUED', carriedAt: null },
       include: { payments: { select: { amount: true, status: true, method: true } } },

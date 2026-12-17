@@ -38,7 +38,8 @@ export type Thread = {
   phone: string;
   handoff: string;
   windowOpen: boolean;
-  messages: { id: string; direction: string; body: string; at: string; status: string }[];
+  /** `author` is the staff member who wrote an outbound message; empty means the bot or an automatic notice. */
+  messages: { id: string; direction: string; body: string; at: string; status: string; author: string | null }[];
   zone: string;
   plan: { qty: number; unit: string; slot: string; status: string; pause: { from: string; to: string } | null } | null;
   balance: number;
@@ -72,7 +73,7 @@ export class SupportService {
             tickets: { where: { status: { in: ['OPEN', 'IN_PROGRESS', 'WAITING'] } }, orderBy: { number: 'desc' }, take: 1 },
           },
         },
-        messages: { orderBy: { createdAt: 'desc' }, take: 1 },
+        messages: { orderBy: { createdAt: 'desc' }, take: 6 },
       },
       orderBy: { updatedAt: 'desc' },
       take: 80,
@@ -86,13 +87,15 @@ export class SupportService {
     const chats = conversations
       .map((conversation): WaitingRow => {
         const latest = conversation.messages[0];
+        // The list shows what the customer last said, which is what an agent needs to see first.
+        const said = conversation.messages.find((message) => message.direction === 'INBOUND') ?? latest;
         const ticket = conversation.customer.tickets[0];
         return {
           id: conversation.id,
           customerId: conversation.customerId,
           name: conversation.customer.name,
           phone: conversation.customer.phone,
-          lastBody: latest?.body ?? '',
+          lastBody: said?.body ?? '',
           lastAt: latest ? latest.createdAt.toISOString() : null,
           windowOpen: serviceWindowOpen(lastInbound.get(conversation.id) ?? null, now),
           handoff: conversation.handoffState,
@@ -125,7 +128,7 @@ export class SupportService {
     const conversation = await this.prisma.conversation.findUnique({
       where: { id },
       include: {
-        messages: { orderBy: { createdAt: 'desc' }, take: THREAD_LENGTH },
+        messages: { orderBy: { createdAt: 'desc' }, take: THREAD_LENGTH, include: { author: { select: { name: true } } } },
         customer: {
           include: {
             addresses: { include: { zone: true }, take: 1 },
@@ -163,6 +166,7 @@ export class SupportService {
         body: message.body,
         at: message.createdAt.toISOString(),
         status: message.status,
+        author: message.author?.name ?? null,
       })),
       zone: customer.addresses[0]?.zone.name ?? '',
       plan: plan
@@ -189,7 +193,7 @@ export class SupportService {
     };
   }
 
-  async reply(id: string, input: ReplyInput, now = new Date()): Promise<{ messageId: string }> {
+  async reply(id: string, input: ReplyInput, authorUserId?: string, now = new Date()): Promise<{ messageId: string }> {
     const conversation = await this.prisma.conversation.findUnique({ where: { id }, include: { customer: true } });
     if (!conversation) {
       throw new NotFoundException('Conversation not found');
@@ -214,6 +218,9 @@ export class SupportService {
           now,
         )
       : await this.outbound.send({ kind: 'text', to: conversation.customer.phone, body: input.body ?? '' }, now);
+    if (authorUserId) {
+      await this.prisma.message.update({ where: { id: sent.messageId }, data: { authorUserId } });
+    }
     await this.prisma.conversation.update({
       where: { id },
       data: { handoffState: handoffAfter(asHandoff(conversation.handoffState), 'stay') },

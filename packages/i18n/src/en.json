@@ -160,7 +160,7 @@
   "admin.users.email": "Email",
   "admin.users.role": "Role",
   "admin.users.password": "Password",
-  "admin.users.create": "Create user",
+  "admin.users.create": "Invite user",
   "admin.users.active": "Active",
   "admin.users.inactive": "Inactive",
   "admin.users.empty": "No staff yet",
@@ -568,10 +568,10 @@
   "admin.login.totpNote": "2-step verification is on for admin and billing roles.",
   "admin.login.headline": "Every pouch, every rider, every rupee, in one place.",
   "admin.login.headlineLead": "Dispatch, billing, cash and customers for the dairy team.",
-  "admin.settings.lead": "Delivery zones, slots, products, cut-off times and access.",
+  "admin.settings.lead": "Business rules and setup",
   "admin.settings.tab.zones": "Zones and slots",
   "admin.settings.tab.products": "Products and prices",
-  "admin.settings.tab.templates": "Message templates",
+  "admin.settings.tab.templates": "WhatsApp templates",
   "admin.settings.tab.users": "Users and roles",
   "admin.nav.settings": "Settings",
   "admin.nav.phase2": "Phase 2",
@@ -896,5 +896,6 @@
   "app.track.masked": "Calls go through a masked number, so neither of you sees the other’s real number.",
   "app.track.call": "Call your rider",
   "app.track.chat": "Message us",
-  "app.track.noRider": "A rider has not been assigned yet."
+  "app.track.noRider": "A rider has not been assigned yet.",
+  "admin.roles.unassigned": "Unassigned"
 }

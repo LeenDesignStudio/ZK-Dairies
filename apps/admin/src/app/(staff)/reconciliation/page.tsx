@@ -1,12 +1,12 @@
 'use client';
 
-import { formatPaisa } from '@zk/shared';
 import { Lock } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { panel, screenLead, screenTitle } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { rupeesToPaisa } from '@/lib/money';
+import { useWords } from '@/lib/page';
 import { messageFrom, useSession } from '@/lib/session';
 
 type RiderRow = {
@@ -43,7 +43,7 @@ export default function ReconciliationPage() {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
-  const money = (paisa: number) => formatPaisa(paisa, locale === 'ur' ? 'ur' : 'en');
+  const { money } = useWords();
 
   useEffect(() => {
     void (async () => {

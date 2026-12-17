@@ -9,6 +9,8 @@ import { NotifyService } from '../notify/notify.service.js';
 import { WhatsAppUpdates } from '../whatsapp/updates.service.js';
 import { RewardsService } from '../rewards/rewards.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
+import { paysCash } from '../reconciliation/reconcile.js';
+import { addonLines } from '../run/addons.js';
 import { manifestPdf } from './manifest-pdf.js';
 import { autoAssign, orderStops, pouchTotals, type StopPoint } from './route-order.js';
 
@@ -78,6 +80,32 @@ type Board = {
       reason: string | null;
     }[];
   }[];
+};
+
+export type ManifestStop = {
+  id: string;
+  position: number;
+  customer: string;
+  address: string;
+  instructions: string;
+  qty: number;
+  unit: string;
+  product: string;
+  extras: { name: string; unit: string; qty: number }[];
+  cash: number;
+  status: string;
+  reason: string | null;
+};
+
+export type Manifest = {
+  id: string;
+  rider: string;
+  zones: string[];
+  sent: boolean;
+  load: { name: string; unit: string; qty: number }[];
+  cash: number;
+  cashCustomers: number;
+  stops: ManifestStop[];
 };
 
 @Injectable()
@@ -192,10 +220,11 @@ export class DispatchService {
     return { assigned: updates.length };
   }
 
-  async build(date: string, slot: SlotName): Promise<{ routes: number; stops: number }> {
+  /** Orders each rider's stops and sends the manifest. With `riderId`, only that rider's. */
+  async build(date: string, slot: SlotName, riderId?: string): Promise<{ routes: number; stops: number }> {
     const depot = await this.depot();
     const deliveries = await this.prisma.delivery.findMany({
-      where: { date: asDate(date), slot, status: 'SCHEDULED', riderId: { not: null } },
+      where: { date: asDate(date), slot, status: 'SCHEDULED', riderId: riderId ?? { not: null } },
       include: { rider: true, subscription: { include: { customer: true, address: true, product: true } } },
     });
     const byRider = new Map<string, typeof deliveries>();
@@ -286,6 +315,84 @@ export class DispatchService {
     }
   }
 
+  /** Every rider's printed sheet for one run: load-out, cash to collect, and the stops in route order. */
+  async manifests(date: string, slot: SlotName): Promise<{ date: string; slot: SlotName; routes: Manifest[] }> {
+    const routes = await this.prisma.route.findMany({
+      where: { date: asDate(date), slot },
+      include: {
+        rider: true,
+        manifest: { select: { id: true } },
+        stops: {
+          orderBy: { position: 'asc' },
+          include: {
+            delivery: {
+              include: {
+                zone: { select: { name: true } },
+                subscription: {
+                  include: {
+                    address: true,
+                    product: true,
+                    customer: { select: { name: true, billingMode: true, payments: { where: { status: 'CONFIRMED' }, select: { method: true } } } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      orderBy: { rider: { name: 'asc' } },
+    });
+    const addons = await addonLines(this.prisma, routes.map((route) => route.id));
+    return {
+      date,
+      slot,
+      routes: routes.map((route) => {
+        const stops: ManifestStop[] = route.stops.map((stop) => {
+          const { delivery } = stop;
+          const { customer, address, product } = delivery.subscription;
+          const cashCustomer = customer.billingMode === 'INVOICE' && paysCash(customer.payments.map((payment) => payment.method));
+          return {
+            id: stop.id,
+            position: stop.position,
+            customer: customer.name,
+            address: address.text,
+            instructions: address.instructions ?? '',
+            qty: delivery.qty,
+            unit: product.unit,
+            product: product.name,
+            extras: addons.filter((line) => line.deliveryId === delivery.id).map((line) => ({ name: line.name, unit: line.unit, qty: line.qty })),
+            cash: cashCustomer ? delivery.qty * (delivery.unitPrice ?? product.price) : 0,
+            status: String(delivery.status),
+            reason: delivery.failureReason,
+          };
+        });
+        const load = new Map<string, { name: string; unit: string; qty: number }>();
+        const add = (name: string, unit: string, qty: number) => {
+          const line = load.get(`${name}|${unit}`) ?? { name, unit, qty: 0 };
+          line.qty += qty;
+          load.set(`${name}|${unit}`, line);
+        };
+        for (const stop of stops) {
+          add(stop.product, stop.unit, stop.qty);
+          for (const extra of stop.extras) {
+            add(extra.name, extra.unit, extra.qty);
+          }
+        }
+        const owing = stops.filter((stop) => stop.cash > 0);
+        return {
+          id: route.id,
+          rider: route.rider.name,
+          zones: [...new Set(route.stops.map((stop) => stop.delivery.zone.name))],
+          sent: route.manifest !== null,
+          load: [...load.values()],
+          cash: owing.reduce((sum, stop) => sum + stop.cash, 0),
+          cashCustomers: owing.length,
+          stops,
+        };
+      }),
+    };
+  }
+
   async pdf(routeId: string): Promise<Uint8Array> {
     const route = await this.prisma.route.findUnique({ where: { id: routeId }, include: { manifest: true, rider: true } });
     if (!route?.manifest) {
@@ -360,7 +467,7 @@ export class DispatchService {
     const loadOut = loadOutByProduct(group.map((delivery) => ({ productId: delivery.subscription.product.id, qty: delivery.qty })));
     if (loadOut.length > 0) {
       await this.prisma.stockMovement.createMany({
-        data: loadOut.map((row) => ({ type: 'OUT_TO_ROUTE' as const, productId: row.productId, qty: row.qty, date: asDate(date) })),
+        data: loadOut.map((row) => ({ type: 'OUT_TO_ROUTE' as const, productId: row.productId, qty: row.qty, date: asDate(date), note: rider.name })),
       });
     }
     const full = await this.prisma.routeStop.findMany({

@@ -17,6 +17,10 @@ const tones: Record<BadgeTone, string> = {
 export const control =
   'h-10 w-full rounded-[10px] border border-[#CCD6D0] bg-white px-3 text-sm text-[#0E2218] outline-none placeholder:text-[#94A39B] focus:border-[#00803A] disabled:bg-[#F1F4F2]';
 
+/** A multi-line text box with the same look as `control`. */
+export const area =
+  'min-h-20 w-full rounded-[10px] border border-[#CCD6D0] bg-white px-3 py-2 text-sm text-[#0E2218] outline-none placeholder:text-[#94A39B] focus:border-[#00803A] disabled:bg-[#F1F4F2]';
+
 const button = 'inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-[10px] px-4 text-sm font-semibold whitespace-nowrap disabled:opacity-50';
 
 /** Button looks from the design. Use with a button or a link. */

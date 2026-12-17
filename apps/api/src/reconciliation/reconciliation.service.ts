@@ -66,7 +66,13 @@ export class ReconciliationService {
       stock: { loaded, delivered, returned, damaged, gap: stockGap(loaded, delivered, returned) },
       riders: riders.map((rider) => {
         const expected = deliveries
-          .filter((row) => row.riderId === rider.id && paysCash(row.subscription.customer.payments.map((payment) => payment.method)))
+          // The same rule as the rider app: only invoice customers who pay in cash hand money to the rider. Wallet customers have paid already.
+          .filter(
+            (row) =>
+              row.riderId === rider.id &&
+              row.subscription.customer.billingMode === 'INVOICE' &&
+              paysCash(row.subscription.customer.payments.map((payment) => payment.method)),
+          )
           .reduce((sum, row) => sum + row.qty * (row.unitPrice ?? row.subscription.product.price), 0);
         const collected = collections.find((row) => row.riderId === rider.id)?.amount ?? 0;
         const saved = rows.find((row) => row.riderId === rider.id);

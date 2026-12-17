@@ -1,821 +1,381 @@
 'use client';
 
-import type { MessageKey } from '@zk/i18n';
-import { formatPaisa } from '@zk/shared';
-import { Plus, Search, X } from 'lucide-react';
-import { rupeesToPaisa } from '@/lib/money';
-import { useEffect, useState, type FormEvent } from 'react';
-import { panel, screenLead, screenTitle } from '@/components/screen';
-import { Button } from '@/components/ui/button';
-import { useLocale } from '@/lib/locale';
-import { messageFrom, useSession } from '@/lib/session';
+import { FileText, Plus } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import { CreditDrawer, PaymentDrawer, RunDrawer } from '@/components/billing-drawers';
+import { Dialog } from '@/components/dialog';
+import { Badge, DataTable, Notice, SearchBox, Segmented, TextField, buttons, control } from '@/components/kit';
+import { PageHeader, StatCard, panel } from '@/components/screen';
+import { documentNumber, plainRupees, stateTone, type InvoiceState, type PaymentMethod } from '@/lib/billing';
+import { useAct, useCan, useLoad, useWords } from '@/lib/page';
+import { useSession } from '@/lib/session';
 
-type Invoice = {
-  id: string;
-  customerId?: string;
-  name: string;
-  periodStart: string;
-  periodEnd: string;
-  total: number;
-  kind: string;
-  carryForward: number;
-  status?: string;
-  delivered?: { unit: string; qty: number }[];
-  paid?: number;
-  methods?: string[];
-  pending?: boolean;
-};
-
-type Adjustment = {
-  id: string;
-  name: string;
-  type: string;
-  amount: number;
-  reason: string;
-  approved: boolean;
-};
-
-type Payment = {
-  id: string;
-  name: string;
-  method: string;
-  amount: number;
-  status: string;
-  rider: string;
-  reference?: string;
-  at?: string;
-  proof?: boolean;
-  invoiceId?: string | null;
-};
-
-type Collection = { id: string; rider: string; date: string; amount: number };
-
+type Stats = { period: { start: string; end: string } | null; invoiced: number; invoices: number; collected: number; cash: number; transfer: number; outstanding: number; overdue: number };
+type Proof = { id: string; number: number | null; customerId: string; name: string; invoice: number | null; invoiceId: string | null; amount: number; method: PaymentMethod; reference: string; proof: boolean; at: string };
+type Adjustment = { id: string; customerId: string; name: string; type: 'CREDIT' | 'DEBIT'; amount: number; reason: string; approved: boolean };
 type Board = {
-  invoices: Invoice[];
+  stats: Stats;
+  proofs: Proof[];
+  schedule: { weekday: number; hour: number; reminderDays: number[] };
   adjustments: Adjustment[];
-  customers: { id: string; name: string; phone?: string; billingMode?: 'INVOICE' | 'WALLET' }[];
-  statements?: { id: string; name: string; periodStart: string; periodEnd: string; total: number }[];
-  payments: Payment[];
-  collections: Collection[];
+  collections: { id: string; rider: string; date: string; amount: number }[];
+  statements: { id: string; name: string; periodStart: string; periodEnd: string; total: number }[];
   riders: { id: string; name: string }[];
-  schedule?: { weekday: number; hour: number; reminderDays: number[] };
+  customers: { id: string; name: string; billingMode?: 'INVOICE' | 'WALLET' }[];
 };
+type Filter = 'ALL' | 'UNPAID' | 'OVERDUE' | 'PAID';
+type Row = { id: string; number: number; kind: string; customerId: string; name: string; periodStart: string; periodEnd: string; total: number; paid: number; delivered: { unit: string; qty: number }[]; methods: PaymentMethod[]; state: InvoiceState; overdueDays: number };
+type Page = { rows: Row[]; total: number; page: number; size: number };
 
-type FormName = 'run' | 'payment' | 'credit' | 'remind' | 'mode';
-type FilterName = 'all' | 'unpaid' | 'overdue' | 'paid';
+const addDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+const share = (part: number, whole: number) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 
-const inputClass = 'mt-1 h-10 w-full rounded-xl border border-[#E2E9E5] bg-white px-3 text-sm';
+function BillingScreen() {
+  const { w, money, number, day, when } = useWords();
+  const { call } = useSession();
+  const router = useRouter();
+  const params = useSearchParams();
+  const canWrite = useCan('billing.write');
+  const board = useLoad<Board>('/billing');
+  const { busy, error: failed, setError, act } = useAct();
+  const [filter, setFilter] = useState<Filter>('ALL');
+  const [week, setWeek] = useState<string | null>(null);
+  const [typed, setTyped] = useState('');
+  const [query, setQuery] = useState('');
+  const [pageNo, setPageNo] = useState(1);
+  const [note, setNote] = useState('');
+  const [drawer, setDrawer] = useState<'pay' | 'credit' | 'run' | null>(params.get('pay') ? 'pay' : null);
+  const [rejecting, setRejecting] = useState<Proof | null>(null);
+  const [reason, setReason] = useState('');
 
-export default function BillingPage() {
-  const { call, session } = useSession();
-  const { locale, t } = useLocale();
-  const canWrite = session?.user.permissions.includes('billing.write') ?? false;
-  const [board, setBoard] = useState<Board | null>(null);
-  const [error, setError] = useState('');
-  const [date, setDate] = useState('2026-12-14');
-  const [remindDate, setRemindDate] = useState('2026-12-07');
-  const [method, setMethod] = useState('CASH');
-  const [customerId, setCustomerId] = useState('');
-  const [customerQuery, setCustomerQuery] = useState('');
-  const [applyTo, setApplyTo] = useState('auto');
-  const [reload, setReload] = useState(0);
-  const [open, setOpen] = useState<FormName | null>(null);
-  const [filter, setFilter] = useState<FilterName>('all');
-  const money = (paisa: number) => formatPaisa(paisa, locale === 'ur' ? 'ur' : 'en');
-
+  const stats = board.data?.stats;
+  const lastWeek = stats?.period?.start ?? null;
+  const chosenWeek = week ?? lastWeek ?? '';
   useEffect(() => {
-    void (async () => {
-      const response = await call('/billing');
-      const body: unknown = await response.json().catch(() => null);
-      if (!response.ok || typeof body !== 'object' || body === null) {
-        setError(messageFrom(locale, body));
-        return;
-      }
-      setBoard(body as Board);
-    })();
-  }, [call, locale, reload]);
+    const timer = setTimeout(() => setQuery(typed.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  useEffect(() => setPageNo(1), [filter, chosenWeek, query]);
+  const listPath = board.data ? `/billing/invoices?filter=${filter}&page=${pageNo}${chosenWeek ? `&week=${chosenWeek}` : ''}${query ? `&q=${encodeURIComponent(query)}` : ''}` : null;
+  const list = useLoad<Page>(listPath);
+  const weeks = useMemo(() => (lastWeek ? Array.from({ length: 8 }, (_, index) => addDays(lastWeek, -7 * index)) : []), [lastWeek]);
 
-  async function send(path: string, payload: unknown): Promise<boolean> {
+  const refresh = async () => {
+    await Promise.all([board.reload(), list.reload()]);
+  };
+  const closeDrawer = () => {
+    setDrawer(null);
+    if (params.get('pay')) {
+      router.replace('/billing');
+    }
+  };
+  const finished = async (text: string) => {
+    closeDrawer();
+    setNote(text);
+    await refresh();
+  };
+  const approve = async (proof: Proof) => {
+    setNote('');
+    if (await act('POST', `/billing/payments/${proof.id}/approve`)) {
+      setNote(w('desk.bill.approved'));
+      await refresh();
+    }
+  };
+  const reject = async () => {
+    if (rejecting && (await act('POST', `/billing/payments/${rejecting.id}/reject`, { reason: reason.trim() }))) {
+      setNote(w('desk.bill.rejected'));
+      setRejecting(null);
+      setReason('');
+      await refresh();
+    }
+  };
+  const openSlip = async (proof: Proof) => {
     setError('');
-    const response = await call(path, { method: 'POST', body: JSON.stringify(payload) });
-    const body: unknown = await response.json().catch(() => null);
-    if (!response.ok) {
-      setError(messageFrom(locale, body));
-      return false;
+    const response = await call(`/billing/payments/${proof.id}/proof`).catch(() => null);
+    const body = (await response?.json().catch(() => null)) as { url?: string } | null;
+    if (response?.ok && body?.url) {
+      window.open(body.url, '_blank', 'noopener');
+    } else {
+      setError(w('desk.bill.noSlip'));
     }
-    setOpen(null);
-    setReload((value) => value + 1);
-    return true;
-  }
+  };
+  const approveAdjustment = async (row: Adjustment) => {
+    if (await act('POST', `/billing/adjustments/${row.id}/approve`, {})) {
+      await board.reload();
+    }
+  };
+  const remind = async () => {
+    const sent = await act<{ reminders: number }>('POST', '/billing/reminders', {});
+    if (sent) {
+      setNote(w('desk.more.reminded', { count: number(sent.reminders) }));
+    }
+  };
+  const setMode = async (customerId: string, mode: 'INVOICE' | 'WALLET') => {
+    const name = board.data?.customers.find((row) => row.id === customerId)?.name ?? '';
+    if (await act('POST', '/billing/mode', { customerId, mode })) {
+      setNote(w('desk.more.modeSaved', { name, mode: w(`desk.more.mode${mode}`) }));
+      await board.reload();
+    }
+  };
 
-  async function onPayment(event: FormEvent<HTMLFormElement>): Promise<void> {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const file = data.get('proof');
-    let proofBase64: string | undefined;
-    let contentType: string | undefined;
-    if (file instanceof File && file.size > 0) {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      let binary = '';
-      for (const byte of bytes) {
-        binary += String.fromCharCode(byte);
-      }
-      proofBase64 = btoa(binary);
-      contentType = file.type || 'application/octet-stream';
+  const schedule = board.data?.schedule;
+  const lead = schedule
+    ? w('desk.bill.lead', { day: w(`desk.day.${schedule.weekday as 0 | 1 | 2 | 3 | 4 | 5 | 6}`), time: `${String(schedule.hour).padStart(2, '0')}:00` })
+    : w('admin.billing.lead');
+  const status = (row: Row) => {
+    if (row.state === 'PAID') {
+      return row.methods.length === 1 ? w('desk.bill.paidVia', { method: w(`desk.method.${row.methods[0] as PaymentMethod}`).toLowerCase() }) : w('desk.state.PAID');
     }
-    const payload: {
-      customerId: string;
-      method: string;
-      amount: number;
-      riderId?: string;
-      date?: string;
-      reference?: string;
-      proofBase64?: string;
-      contentType?: string;
-      invoiceId?: string;
-    } = {
-      customerId: String(data.get('customerId')),
-      method: String(data.get('method')),
-      amount: 0,
-    };
-    const paisa = rupeesToPaisa(String(data.get('amount') ?? ''));
-    if (paisa === null || paisa <= 0) {
-      setError(t('admin.billing.amountInvalid'));
-      return;
-    }
-    payload.amount = paisa;
-    const riderId = String(data.get('riderId') ?? '');
-    const paidOn = String(data.get('date') ?? '');
-    const reference = String(data.get('reference') ?? '');
-    const chosen = String(data.get('applyTo') ?? '');
-    if (chosen && chosen !== 'auto') {
-      payload.invoiceId = chosen;
-    }
-    if (riderId) {
-      payload.riderId = riderId;
-    }
-    if (paidOn) {
-      payload.date = paidOn;
-    }
-    if (reference) {
-      payload.reference = reference;
-    }
-    if (proofBase64 && contentType) {
-      payload.proofBase64 = proofBase64;
-      payload.contentType = contentType;
-    }
-    const ok = await send('/billing/payments', payload);
-    if (ok) {
-      form.reset();
-      setMethod('CASH');
-      setApplyTo('auto');
-    }
-  }
-
-  function toggle(name: FormName): void {
-    const next = open === name ? null : name;
-    setOpen(next);
-    if (next === 'payment') {
-      const first = board?.customers[0];
-      setCustomerId(first?.id ?? '');
-      setCustomerQuery(first ? customerLabel(first) : '');
-      setApplyTo('auto');
-      setMethod('CASH');
-    }
-  }
-
-  const today = karachiToday();
-  const schedule = board?.schedule ?? { weekday: 1, hour: 6, reminderDays: [2, 5, 7] };
-  const runOn = nextRun(schedule.weekday, schedule.hour, today, karachiHour(new Date()));
-  const week = previousWeek(today);
-  const invoices = (board?.invoices ?? []).filter((invoice) => invoice.kind === 'INVOICE' && invoice.status !== 'VOID');
-  const lastWeek = invoices.filter((invoice) => invoice.periodStart === week.start && invoice.periodEnd === week.end);
-  const invoiced = lastWeek.reduce((sum, invoice) => sum + invoice.total, 0);
-  const confirmed = (board?.payments ?? []).filter((payment) => payment.status === 'CONFIRMED');
-  const collected = confirmed.reduce((sum, payment) => sum + payment.amount, 0);
-  const cash = confirmed.filter((payment) => payment.method === 'CASH').reduce((sum, payment) => sum + payment.amount, 0);
-  const transfer = confirmed.filter((payment) => payment.method === 'BANK_TRANSFER').reduce((sum, payment) => sum + payment.amount, 0);
-  const openInvoices = invoices.filter((invoice) => owed(invoice) > 0);
-  const outstanding = openInvoices.reduce((sum, invoice) => sum + owed(invoice), 0);
-  const overdueCount = openInvoices.filter((invoice) => daysAfter(invoice.periodEnd, today) >= 7).length;
-  const proofs = (board?.payments ?? []).filter((payment) => payment.status === 'PENDING');
-  const visible = invoices.filter((invoice) => matches(invoice, filter, today));
-  const period = periodOf(visible, locale);
-  const count = new Intl.NumberFormat(locale === 'ur' ? 'ur-PK' : 'en-GB');
-  const matchesCustomer = (board?.customers ?? []).filter((customer) => {
-    const haystack = `${customer.name} ${customer.phone ?? ''}`.toLowerCase();
-    return customerQuery.trim().length === 0 || haystack.includes(customerQuery.trim().toLowerCase());
-  });
-  const customerInvoices = invoices
-    .filter((invoice) => invoice.customerId === customerId && owed(invoice) > 0)
-    .sort((left, right) => left.periodStart.localeCompare(right.periodStart));
+    return row.state === 'OVERDUE' ? w('desk.bill.overdueDays', { count: row.overdueDays }) : w(`desk.state.${row.state}`);
+  };
+  const delivered = (row: Row) => row.delivered.map((item) => w('desk.bill.unit', { qty: item.qty, unit: item.unit })).join(' + ') || '—';
+  const pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.size)) : 1;
+  const proofs = board.data?.proofs ?? [];
+  const waitingAdjustments = (board.data?.adjustments ?? []).filter((row) => !row.approved);
 
   return (
-    <div className="flex min-w-0 flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className={screenTitle}>{t('admin.billing.title')}</h1>
-          <p className={screenLead}>
-            {t('admin.billing.lead')} · {t('admin.billing.nextRun')} {dayLabel(runOn, locale, true)}, {runClock(schedule.hour, locale)}
-          </p>
-        </div>
+    <div className="space-y-5">
+      <PageHeader title={w('admin.billing.title')} lead={lead}>
         {canWrite ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" className="h-10 rounded-xl border-[#E2E9E5] bg-white" onClick={() => toggle('credit')}>
-              {t('admin.billing.creditNote')}
-            </Button>
-            <Button variant="outline" className="h-10 rounded-xl border-[#E2E9E5] bg-white" onClick={() => toggle('payment')}>
-              <Plus aria-hidden="true" />
-              {t('admin.billing.recordPayment')}
-            </Button>
-            <Button className="h-10 rounded-xl" onClick={() => toggle('run')}>
-              {t('admin.billing.run')}
-            </Button>
-          </div>
+          <>
+            <button type="button" className={buttons.secondary} onClick={() => setDrawer('credit')}>{w('desk.bill.credit')}</button>
+            <button type="button" className={buttons.secondary} onClick={() => setDrawer('pay')}>
+              <Plus className="size-4" aria-hidden="true" />
+              {w('desk.bill.record')}
+            </button>
+          </>
         ) : null}
-      </div>
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      {canWrite && open === 'run' ? (
-        <form
-          className={`flex flex-wrap items-end gap-3 ${panel}`}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void send('/billing/run', { date });
-          }}
-        >
-          <label className="text-sm text-[#4A5A52]">
-            {t('admin.billing.date')}
-            <input className={inputClass} type="date" value={date} onChange={(event) => setDate(event.target.value)} required />
-          </label>
-          <Button type="submit">{t('admin.billing.run')}</Button>
-        </form>
+        <button type="button" className={buttons.primary} onClick={() => setDrawer('run')}>
+          <FileText className="size-4" aria-hidden="true" />
+          {w('desk.bill.preview')}
+        </button>
+      </PageHeader>
+      {board.error || failed ? <Notice tone="danger">{board.error || failed}</Notice> : null}
+      {note ? <Notice tone="success">{note}</Notice> : null}
+      {stats ? (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <StatCard label={w('desk.bill.invoiced')} value={money(stats.invoiced)} detail={w('desk.bill.invoicedLine', { count: number(stats.invoices) })} />
+          <StatCard
+            label={w('desk.bill.collected')}
+            value={money(stats.collected)}
+            detail={w('desk.bill.collectedLine', { share: share(stats.collected, stats.invoiced), cash: share(stats.cash, stats.collected), transfer: share(stats.transfer, stats.collected) })}
+          />
+          <StatCard label={w('desk.bill.outstanding')} value={money(stats.outstanding)} detail={w('desk.bill.outstandingLine', { count: number(stats.overdue) })} tone={stats.overdue > 0 ? 'red' : undefined} />
+          <StatCard label={w('desk.bill.reminders')} value={w('desk.bill.remindersValue', { days: (schedule?.reminderDays ?? []).join(' · ') })} detail={w('desk.bill.remindersLine')} />
+        </div>
       ) : null}
-      {canWrite && open === 'remind' ? (
-        <form
-          className={`flex flex-wrap items-end gap-3 ${panel}`}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void send('/billing/reminders', { date: remindDate });
-          }}
-        >
-          <label className="text-sm text-[#4A5A52]">
-            {t('admin.billing.reminderDate')}
-            <input className={inputClass} type="date" value={remindDate} onChange={(event) => setRemindDate(event.target.value)} required />
-          </label>
-          <Button type="submit">{t('admin.billing.reminders')}</Button>
-        </form>
-      ) : null}
-      {canWrite && board && open === 'mode' ? (
-        <form
-          className={`flex flex-wrap items-end gap-3 ${panel}`}
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            void send('/billing/mode', { customerId: String(form.get('customerId')), mode: String(form.get('mode')) });
-          }}
-        >
-          <label className="text-sm text-[#4A5A52]">
-            {t('admin.billing.mode')}
-            <select name="customerId" className={inputClass} defaultValue={board.customers[0]?.id ?? ''}>
-              {board.customers.map((customer) => (
-                <option key={customer.id} value={customer.id}>
-                  {customer.name} · {customer.billingMode === 'WALLET' ? t('admin.billing.walletMode') : t('admin.billing.invoiceMode')}
-                </option>
-              ))}
-            </select>
-          </label>
-          <select name="mode" className={inputClass}>
-            <option value="INVOICE">{t('admin.billing.invoiceMode')}</option>
-            <option value="WALLET">{t('admin.billing.walletMode')}</option>
-          </select>
-          <Button type="submit">{t('admin.ops.save')}</Button>
-        </form>
-      ) : null}
-      {canWrite && board && open === 'payment' ? (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#0E2218]/40 p-4 sm:items-center" onClick={() => setOpen(null)}>
-          <form className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-xl" onClick={(event) => event.stopPropagation()} onSubmit={(event) => void onPayment(event)}>
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-lg font-semibold text-[#0E2218]">{t('admin.billing.recordPayment')}</h2>
-              <button type="button" className="rounded-lg p-1 text-[#4A5A52]" aria-label={t('admin.billing.cancel')} onClick={() => setOpen(null)}>
-                <X className="size-4" aria-hidden="true" />
-              </button>
+      <div className="grid items-start gap-4 xl:grid-cols-[400px_minmax(0,1fr)]">
+        <section className={panel}>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-[#0E2218]">{w('desk.bill.proofs')}</h2>
+            {proofs.length > 0 ? <Badge tone="warning">{w('desk.bill.waiting', { count: proofs.length })}</Badge> : null}
+          </div>
+          {proofs.length === 0 ? <p className="py-6 text-center text-sm text-[#4A5A52]">{w('desk.bill.noProofs')}</p> : null}
+          <ul className="space-y-3">
+            {proofs.map((proof) => (
+              <li key={proof.id} className="flex gap-3 rounded-xl border border-[#E2E9E5] p-3">
+                <button
+                  type="button"
+                  className="flex h-20 w-16 shrink-0 items-center justify-center rounded-lg bg-[#F1F4F2] text-center text-[11px] text-[#4A5A52] hover:bg-[#E2E9E5] disabled:hover:bg-[#F1F4F2]"
+                  disabled={!proof.proof}
+                  onClick={() => void openSlip(proof)}
+                >
+                  {proof.proof ? w('desk.bill.slip') : w('desk.bill.noSlip')}
+                </button>
+                <div className="min-w-0 flex-1 text-sm">
+                  <p className="font-semibold text-[#0E2218]">
+                    {proof.name}
+                    {proof.invoice !== null ? ` · ${documentNumber('INVOICE', proof.invoice)}` : ''}
+                  </p>
+                  <p className="text-xs text-[#4A5A52]">{w('desk.bill.sentAt', { when: when(proof.at) })}</p>
+                  <p className="mt-1 text-[13px] text-[#0E2218]">
+                    {proof.reference ? w('desk.bill.claimsRef', { amount: money(proof.amount), ref: proof.reference }) : w('desk.bill.claims', { amount: money(proof.amount) })}
+                  </p>
+                  {canWrite ? (
+                    <div className="mt-2 flex gap-2">
+                      <button type="button" className={`${buttons.primary} h-8 px-3 text-[13px]`} disabled={busy} onClick={() => void approve(proof)}>{w('desk.bill.approve')}</button>
+                      <button type="button" className={`${buttons.dangerOutline} h-8 px-3 text-[13px]`} disabled={busy} onClick={() => setRejecting(proof)}>{w('desk.bill.reject')}</button>
+                    </div>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className={panel}>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-[#0E2218]">
+              {chosenWeek ? w('desk.bill.invoices', { from: day(chosenWeek), to: day(addDays(chosenWeek, 6)) }) : w('desk.bill.invoicesAll')}
+            </h2>
+            <div className="w-44">
+              <select className={control} aria-label={w('desk.bill.allWeeks')} value={chosenWeek} onChange={(event) => setWeek(event.target.value)}>
+                <option value="">{w('desk.bill.allWeeks')}</option>
+                {weeks.map((start) => <option key={start} value={start}>{`${day(start)} – ${day(addDays(start, 6))}`}</option>)}
+              </select>
             </div>
-            <input type="hidden" name="customerId" value={customerId} />
-            <label className="mt-4 block text-sm font-medium text-[#0E2218]">
-              {t('admin.billing.customer')}
-              <span className="relative mt-1 block">
-                <input
-                  className="h-11 w-full rounded-xl border border-[#E2E9E5] bg-white pe-10 ps-3 text-sm"
-                  value={customerQuery}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setCustomerQuery(value);
-                    const exact = board.customers.find((customer) => customerLabel(customer) === value);
-                    setCustomerId(exact?.id ?? '');
-                    setApplyTo('auto');
-                  }}
-                  required
-                />
-                <Search className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-[#4A5A52]" aria-hidden="true" />
+          </div>
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <div className="w-[340px] max-w-full">
+              <Segmented value={filter} onChange={setFilter} options={(['ALL', 'UNPAID', 'OVERDUE', 'PAID'] as const).map((value) => ({ value, label: w(`desk.bill.filter.${value}`) }))} />
+            </div>
+            <div className="min-w-56 flex-1">
+              <SearchBox label={w('desk.bill.search')} value={typed} onChange={setTyped} />
+            </div>
+          </div>
+          {list.error ? <Notice tone="danger">{list.error}</Notice> : null}
+          <DataTable
+            rows={list.data?.rows ?? []}
+            rowKey={(row) => row.id}
+            empty={w('desk.bill.noInvoices')}
+            onSelect={(row) => router.push(`/billing/${row.id}`)}
+            columns={[
+              { key: 'invoice', label: w('desk.bill.col.invoice'), cell: (row) => <Link href={`/billing/${row.id}`} className="font-semibold text-[#0E2218] hover:underline">{documentNumber(row.kind, row.number)}</Link> },
+              { key: 'customer', label: w('desk.bill.col.customer'), cell: (row) => row.name },
+              { key: 'delivered', label: w('desk.bill.col.delivered'), cell: delivered },
+              { key: 'amount', label: w('desk.bill.col.amount'), end: true, cell: (row) => plainRupees(row.total) },
+              { key: 'paid', label: w('desk.bill.col.paid'), end: true, cell: (row) => plainRupees(row.paid) },
+              { key: 'status', label: w('desk.bill.col.status'), cell: (row) => <Badge tone={stateTone[row.state]}>{status(row)}</Badge> },
+            ]}
+          />
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#4A5A52]">
+            <span>{w('desk.bill.locked')}</span>
+            {pages > 1 ? (
+              <span className="flex items-center gap-3">
+                <button type="button" className={buttons.link} disabled={pageNo <= 1} onClick={() => setPageNo(pageNo - 1)}>{w('desk.bill.prev')}</button>
+                {w('desk.bill.page', { page: pageNo, pages })}
+                <button type="button" className={buttons.link} disabled={pageNo >= pages} onClick={() => setPageNo(pageNo + 1)}>{w('desk.bill.next')}</button>
               </span>
-            </label>
-            {customerQuery.trim().length > 0 && !board.customers.some((customer) => customerLabel(customer) === customerQuery) ? (
-              <ul className="mt-1 max-h-40 overflow-y-auto rounded-xl border border-[#E2E9E5] bg-white">
-                {matchesCustomer.slice(0, 8).map((customer) => (
-                  <li key={customer.id}>
-                    <button
-                      type="button"
-                      className="w-full px-3 py-2 text-start text-sm hover:bg-[#F6F8F7]"
-                      onClick={() => {
-                        setCustomerId(customer.id);
-                        setCustomerQuery(customerLabel(customer));
-                        setApplyTo('auto');
-                      }}
-                    >
-                      {customerLabel(customer)}
-                    </button>
+            ) : null}
+          </div>
+        </section>
+      </div>
+      {board.data ? (
+        <section className={`${panel} space-y-5`}>
+          <h2 className="text-base font-semibold text-[#0E2218]">{w('desk.more.title')}</h2>
+          {waitingAdjustments.length > 0 ? (
+            <div>
+              <h3 className="mb-2 text-sm font-semibold text-[#0E2218]">{w('desk.more.adjustments')}</h3>
+              <ul className="divide-y divide-[#F1F4F2] text-sm">
+                {waitingAdjustments.map((row) => (
+                  <li key={row.id} className="flex items-center justify-between gap-3 py-2">
+                    <span>
+                      <span className="font-semibold">{row.name}</span> · {w(row.type === 'CREDIT' ? 'desk.more.creditAdj' : 'desk.more.debitAdj')} {money(row.amount)} · {row.reason}
+                    </span>
+                    {canWrite ? <button type="button" className={buttons.soft} disabled={busy} onClick={() => void approveAdjustment(row)}>{w('desk.bill.approve')}</button> : null}
                   </li>
                 ))}
-                {matchesCustomer.length === 0 ? <li className="px-3 py-2 text-sm text-[#4A5A52]">{t('admin.billing.noCustomer')}</li> : null}
               </ul>
-            ) : null}
-            <fieldset className="mt-4">
-              <legend className="text-sm font-medium text-[#0E2218]">{t('admin.billing.applyTo')}</legend>
-              <div className="mt-2 flex flex-col gap-2">
-                {customerInvoices.map((invoice) => (
-                  <label key={invoice.id} className={`flex items-center gap-3 rounded-xl border px-3 py-3 text-sm ${applyTo === invoice.id ? 'border-[#00803A] bg-[#F3FBF6]' : 'border-[#E2E9E5]'}`}>
-                    <input className="accent-[#00803A]" type="radio" name="applyTo" value={invoice.id} checked={applyTo === invoice.id} onChange={() => setApplyTo(invoice.id)} />
-                    <span className="font-medium text-[#0E2218]">
-                      {mark(invoice.id)} · {money(owed(invoice))} {t('admin.billing.left')}
-                    </span>
-                  </label>
-                ))}
-                <label className={`flex items-start gap-3 rounded-xl border px-3 py-3 text-sm ${applyTo === 'auto' ? 'border-[#00803A] bg-[#F3FBF6]' : 'border-[#E2E9E5]'}`}>
-                  <input className="mt-1 accent-[#00803A]" type="radio" name="applyTo" value="auto" checked={applyTo === 'auto'} onChange={() => setApplyTo('auto')} />
-                  <span>
-                    <span className="block font-medium text-[#0E2218]">{t('admin.billing.oldestFirst')}</span>
-                    <span className="block text-xs text-[#4A5A52]">{t('admin.billing.automatic')}</span>
-                  </span>
-                </label>
-              </div>
-            </fieldset>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <label className="text-sm font-medium text-[#0E2218]">
-                {t('admin.billing.amountPkr')}
-                <input name="amount" className={inputClass} inputMode="decimal" required />
-              </label>
-              <label className="text-sm font-medium text-[#0E2218]">
-                {t('admin.billing.paidOn')}
-                <input name="date" className={inputClass} type="date" required defaultValue={today} />
-              </label>
             </div>
-            <fieldset className="mt-4">
-              <legend className="text-sm font-medium text-[#0E2218]">{t('admin.billing.method')}</legend>
-              <div className="mt-2 grid grid-cols-3 gap-1 rounded-xl bg-[#F4F7F5] p-1">
-                {([
-                  ['CASH', 'admin.billing.cashToRider'],
-                  ['BANK_TRANSFER', 'admin.billing.bank'],
-                  ['OTHER', 'admin.billing.other'],
-                ] as const).map(([value, key]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className={`rounded-lg px-2 py-2 text-sm ${method === value ? 'bg-white font-medium text-[#0E2218] shadow-sm' : 'text-[#4A5A52]'}`}
-                    onClick={() => setMethod(value)}
-                  >
-                    {t(key)}
-                  </button>
-                ))}
+          ) : null}
+          <div className="grid gap-5 lg:grid-cols-2">
+            {canWrite ? (
+              <div>
+                <h3 className="text-sm font-semibold text-[#0E2218]">{w('desk.more.remind')}</h3>
+                <p className="mt-1 text-xs text-[#4A5A52]">{w('desk.more.remindHint')}</p>
+                <button type="button" className={`${buttons.secondary} mt-3`} disabled={busy} onClick={() => void remind()}>{w('desk.more.remind')}</button>
               </div>
-              <input type="hidden" name="method" value={method} />
-            </fieldset>
-            {method === 'CASH' ? (
-              <label className="mt-4 block text-sm font-medium text-[#0E2218]">
-                {t('admin.billing.collectedBy')}
-                <select name="riderId" className={inputClass} required defaultValue={board.riders[0]?.id ?? ''}>
-                  {board.riders.map((rider) => (
-                    <option key={rider.id} value={rider.id}>{rider.name}</option>
-                  ))}
-                </select>
-              </label>
             ) : null}
-            {method === 'BANK_TRANSFER' ? (
-              <label className="mt-4 block text-sm font-medium text-[#0E2218]">
-                {t('admin.billing.proof')}
-                <input name="proof" className={inputClass} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" />
-              </label>
-            ) : null}
-            <label className="mt-4 block text-sm font-medium text-[#0E2218]">
-              {t('admin.billing.noteOptional')}
-              <input name="reference" className={inputClass} />
-            </label>
-            <div className="mt-5 flex items-center justify-between gap-3">
-              <Button type="button" variant="outline" className="rounded-xl" onClick={() => setOpen(null)}>
-                {t('admin.billing.cancel')}
-              </Button>
-              <Button type="submit" className="rounded-xl" disabled={customerId.length === 0}>{t('admin.billing.savePayment')}</Button>
+            {canWrite ? <ModePicker customers={board.data.customers} busy={busy} onSave={setMode} /> : null}
+          </div>
+          {board.data.collections.length > 0 ? (
+            <div>
+              <h3 className="mb-2 text-sm font-semibold text-[#0E2218]">{w('desk.more.collections')}</h3>
+              <DataTable
+                rows={board.data.collections.slice(0, 10)}
+                rowKey={(row) => row.id}
+                empty=""
+                columns={[
+                  { key: 'date', label: w('desk.pay.date'), cell: (row) => day(row.date, true) },
+                  { key: 'rider', label: w('desk.pay.rider'), cell: (row) => row.rider },
+                  { key: 'amount', label: w('desk.bill.col.amount'), end: true, cell: (row) => plainRupees(row.amount) },
+                ]}
+              />
             </div>
-          </form>
-        </div>
+          ) : null}
+          {board.data.statements.length > 0 ? (
+            <div>
+              <h3 className="mb-2 text-sm font-semibold text-[#0E2218]">{w('desk.more.statements')}</h3>
+              <DataTable
+                rows={board.data.statements.slice(0, 10)}
+                rowKey={(row) => row.id}
+                empty=""
+                columns={[
+                  { key: 'name', label: w('desk.bill.col.customer'), cell: (row) => row.name },
+                  { key: 'week', label: w('desk.pay.date'), cell: (row) => `${day(row.periodStart)} – ${day(row.periodEnd)}` },
+                  { key: 'total', label: w('desk.bill.col.amount'), end: true, cell: (row) => plainRupees(row.total) },
+                ]}
+              />
+            </div>
+          ) : null}
+        </section>
       ) : null}
-      {canWrite && board && open === 'credit' ? (
-        <form
-          className={`grid gap-3 sm:grid-cols-2 ${panel}`}
-          onSubmit={(event) => {
-            event.preventDefault();
-            const data = new FormData(event.currentTarget);
-            void send('/billing/credit-notes', {
-              invoiceId: String(data.get('invoiceId')),
-              amount: Number(data.get('amount')),
-              reason: String(data.get('reason')),
-            });
-          }}
+      <PaymentDrawer
+        open={drawer === 'pay'}
+        presetCustomer={params.get('pay') ?? undefined}
+        presetInvoice={params.get('invoice') ?? undefined}
+        riders={board.data?.riders ?? []}
+        onClose={closeDrawer}
+        onSaved={(text) => void finished(text)}
+      />
+      <CreditDrawer open={drawer === 'credit'} onClose={closeDrawer} />
+      <RunDrawer open={drawer === 'run'} canRun={canWrite} onClose={closeDrawer} onDone={(text) => void finished(text)} />
+      {rejecting ? (
+        <Dialog
+          title={w('desk.bill.rejectTitle')}
+          onClose={() => setRejecting(null)}
+          footer={
+            <>
+              <button type="button" className={buttons.secondary} onClick={() => setRejecting(null)}>{w('desk.pay.cancel')}</button>
+              <button type="button" className={buttons.danger} disabled={busy || !reason.trim()} onClick={() => void reject()}>{w('desk.bill.reject')}</button>
+            </>
+          }
         >
-          <h2 className="font-medium sm:col-span-2">{t('admin.billing.creditNote')}</h2>
-          <label className="text-sm text-[#4A5A52]">
-            {t('admin.billing.customer')}
-            <select name="invoiceId" className={inputClass} required defaultValue={board.invoices.find((row) => row.kind === 'INVOICE')?.id ?? ''}>
-              {board.invoices.filter((row) => row.kind === 'INVOICE').map((invoice) => (
-                <option key={invoice.id} value={invoice.id}>{invoice.name} {invoice.periodStart}</option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm text-[#4A5A52]">
-            {t('admin.billing.amount')}
-            <input name="amount" className={inputClass} type="number" min={1} required />
-          </label>
-          <label className="text-sm text-[#4A5A52] sm:col-span-2">
-            {t('admin.billing.reason')}
-            <input name="reason" className={inputClass} required />
-          </label>
-          <div>
-            <Button type="submit">{t('admin.billing.save')}</Button>
-          </div>
-        </form>
-      ) : null}
-      <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(13rem,1fr))]">
-        <Metric label={t('admin.billing.invoicedWeek')} value={money(invoiced)} detail={`${count.format(lastWeek.length)} ${t('admin.billing.invoiceCount')}`} />
-        <Metric
-          label={t('admin.billing.collected')}
-          value={money(collected)}
-          tone={collected > 0 ? 'green' : undefined}
-          detail={collected > 0 ? `${share(cash, collected)}% ${t('admin.billing.cash').toLowerCase()} · ${share(transfer, collected)}% ${t('admin.billing.bank').toLowerCase()}` : undefined}
-        />
-        <Metric
-          label={t('admin.billing.outstanding')}
-          value={money(outstanding)}
-          tone={outstanding > 0 ? 'warm' : undefined}
-          detail={`${count.format(overdueCount)} ${t('admin.billing.overdueLine')}`}
-        />
-        <article className="rounded-2xl border border-[#E2E9E5] bg-white px-4 py-3">
-          <p className="text-sm text-[#4A5A52]">{t('admin.billing.reminderCard')}</p>
-          <p className="mt-1 text-2xl font-semibold tracking-tight text-[#0E2218]">
-            {t('admin.billing.day')} {schedule.reminderDays.join(' · ')}
-          </p>
-          <p className="mt-1 text-xs text-[#4A5A52]">{t('admin.billing.stopPaid')}</p>
-          {canWrite ? (
-            <button type="button" className="mt-2 text-xs font-medium text-[#00803A]" onClick={() => toggle('remind')}>
-              {t('admin.billing.reminders')}
-            </button>
-          ) : null}
-        </article>
-      </div>
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]">
-        <section className={panel}>
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-[#0E2218]">{t('admin.billing.proofs')}</h2>
-            <span className="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-xs font-medium text-[#B45309]">
-              {count.format(proofs.length)} {t('admin.billing.waiting')}
-            </span>
-          </div>
-          {proofs.length === 0 ? <p className="mt-4 text-sm text-[#4A5A52]">{t('admin.billing.emptyProofs')}</p> : null}
-          <div className="mt-3 flex flex-col gap-3">
-            {proofs.map((payment) => (
-              <article key={payment.id} className="rounded-xl border border-[#E2E9E5] p-3">
-                <div className="flex items-start gap-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-[#EAF5EE] text-center text-[10px] font-medium leading-tight text-[#00803A]">
-                    {payment.proof ? t('admin.billing.bankSlip') : t(methodKey(payment.method))}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-[#0E2218]">
-                      {payment.name}
-                      {payment.invoiceId ? ` · ${mark(payment.invoiceId)}` : ''}
-                    </span>
-                    <span className="block text-xs text-[#4A5A52]">
-                      {payment.at ? clock(payment.at, locale) : t('admin.billing.dash')}
-                    </span>
-                    <span className="mt-1 block text-xs text-[#4A5A52]">
-                      {t('admin.billing.claims')} {money(payment.amount)}
-                      {payment.reference ? ` · ${payment.reference}` : ''}
-                    </span>
-                  </span>
-                </div>
-              </article>
-            ))}
-          </div>
-          {(board?.adjustments ?? []).some((row) => !row.approved) ? (
-            <div className="mt-4 border-t border-[#E2E9E5] pt-3">
-              <h3 className="text-sm font-medium text-[#0E2218]">{t('admin.billing.adjustment')}</h3>
-              {board?.adjustments.filter((row) => !row.approved).map((row) => (
-                <p key={row.id} className="mt-2 text-sm text-[#4A5A52]">
-                  {row.name}: {row.type === 'CREDIT' ? t('admin.billing.credit') : t('admin.billing.debit')} {money(row.amount)} · {row.reason}
-                  {canWrite ? (
-                    <Button className="ms-2" type="button" onClick={() => void send(`/billing/adjustments/${row.id}/approve`, {})}>
-                      {t('admin.billing.approve')}
-                    </Button>
-                  ) : null}
-                </p>
-              ))}
-            </div>
-          ) : null}
-        </section>
-        <section className={panel}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base font-semibold text-[#0E2218]">
-              {t('admin.billing.invoicesHeading')}
-              {period ? ` · ${t('admin.billing.weekOf')} ${period}` : ''}
-            </h2>
-            <div className="flex rounded-xl bg-[#E8EEEA] p-1">
-              {(['all', 'unpaid', 'overdue', 'paid'] as const).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => setFilter(value)}
-                  className={`rounded-lg px-3 py-1 text-sm ${filter === value ? 'bg-white font-medium text-[#0E2218] shadow-sm' : 'text-[#4A5A52]'}`}
-                >
-                  {t(filterKey(value))}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-xs text-[#4A5A52]">
-                  <th className="pb-2 font-medium">{t('admin.billing.invoice')}</th>
-                  <th className="pb-2 font-medium">{t('admin.billing.customer')}</th>
-                  <th className="pb-2 font-medium">{t('admin.billing.delivered')}</th>
-                  <th className="pb-2 font-medium">{t('admin.billing.total')}</th>
-                  <th className="pb-2 font-medium">{t('admin.billing.paidLabel')}</th>
-                  <th className="pb-2 font-medium">{t('admin.billing.status')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visible.length === 0 ? (
-                  <tr>
-                    <td className="py-3 text-[#4A5A52]" colSpan={6}>{t('admin.billing.empty')}</td>
-                  </tr>
-                ) : (
-                  visible.map((invoice) => {
-                    const status = invoiceStatus(invoice, today, t);
-                    return (
-                      <tr key={invoice.id} className="border-t border-[#E2E9E5]">
-                        <td className="py-3 font-medium text-[#0E2218]">{mark(invoice.id)}</td>
-                        <td className="py-3">{invoice.name}</td>
-                        <td className="py-3 text-[#4A5A52]">{deliveredLabel(invoice.delivered ?? [])}</td>
-                        <td className="py-3">{money(invoice.total)}</td>
-                        <td className="py-3">{money(invoice.paid ?? 0)}</td>
-                        <td className="py-3">
-                          <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${status.tone}`}>{status.label}</span>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      </div>
-      {board && board.collections.length > 0 ? (
-        <section className={panel}>
-          <h2 className="mb-2 text-base font-semibold text-[#0E2218]">{t('admin.billing.collection')}</h2>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-xs text-[#4A5A52]">
-                <th className="pb-2 font-medium">{t('admin.billing.rider')}</th>
-                <th className="pb-2 font-medium">{t('admin.billing.date')}</th>
-                <th className="pb-2 font-medium">{t('admin.billing.total')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {board.collections.map((collection) => (
-                <tr key={collection.id} className="border-t border-[#E2E9E5]">
-                  <td className="py-3">{collection.rider}</td>
-                  <td className="py-3">{collection.date}</td>
-                  <td className="py-3">{money(collection.amount)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      ) : null}
-      {board?.statements && board.statements.length > 0 ? (
-        <section className={panel}>
-          <h2 className="text-base font-semibold text-[#0E2218]">{t('admin.billing.statements')}</h2>
-          {board.statements.map((row) => (
-            <p key={row.id} className="mt-2 text-sm text-[#4A5A52]">
-              {row.name} · {row.periodStart} – {row.periodEnd} · {money(row.total)}
-            </p>
-          ))}
-        </section>
-      ) : null}
-      {canWrite && board && board.customers.length > 0 ? (
-        <button type="button" className="self-start text-sm font-medium text-[#00803A]" onClick={() => toggle('mode')}>
-          {t('admin.billing.mode')}
-        </button>
+          <p className="mb-3 text-sm text-[#4A5A52]">{rejecting.name} · {money(rejecting.amount)}</p>
+          <TextField label={w('desk.bill.rejectReason')} placeholder={w('desk.bill.rejectPlaceholder')} maxLength={200} value={reason} onChange={(event) => setReason(event.target.value)} />
+        </Dialog>
       ) : null}
     </div>
   );
 }
 
-function Metric({ label, value, detail, tone }: { label: string; value: string; detail?: string; tone?: 'green' | 'warm' }) {
-  const color = tone === 'green' ? 'text-[#00803A]' : tone === 'warm' ? 'text-[#C56A1A]' : 'text-[#0E2218]';
+function ModePicker({ customers, busy, onSave }: { customers: Board['customers']; busy: boolean; onSave: (id: string, mode: 'INVOICE' | 'WALLET') => Promise<void> }) {
+  const { w } = useWords();
+  const [id, setId] = useState('');
+  const current = customers.find((row) => row.id === id);
   return (
-    <article className="rounded-2xl border border-[#E2E9E5] bg-white px-4 py-3">
-      <p className="text-sm text-[#4A5A52]">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold tracking-tight ${color}`}>{value}</p>
-      {detail ? <p className="mt-1 text-xs text-[#4A5A52]">{detail}</p> : null}
-    </article>
+    <div>
+      <h3 className="text-sm font-semibold text-[#0E2218]">{w('desk.more.mode')}</h3>
+      <p className="mt-1 text-xs text-[#4A5A52]">{w('desk.more.modeHint')}</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <div className="w-56">
+          <select className={control} aria-label={w('desk.pay.customer')} value={id} onChange={(event) => setId(event.target.value)}>
+            <option value="">{w('desk.pay.customer')}</option>
+            {customers.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+          </select>
+        </div>
+        {current ? (
+          <div className="w-60">
+            <Segmented
+              value={current.billingMode ?? 'WALLET'}
+              onChange={(mode) => void (!busy && onSave(current.id, mode))}
+              options={[
+                { value: 'INVOICE', label: w('desk.more.modeINVOICE') },
+                { value: 'WALLET', label: w('desk.more.modeWALLET') },
+              ]}
+            />
+          </div>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
-function customerLabel(customer: { name: string; phone?: string }): string {
-  return customer.phone ? `${customer.name} · ${customer.phone}` : customer.name;
-}
-
-function owed(invoice: Invoice): number {
-  return Math.max(0, invoice.total - (invoice.paid ?? 0));
-}
-
-function matches(invoice: Invoice, filter: FilterName, today: string): boolean {
-  const due = owed(invoice);
-  const late = daysAfter(invoice.periodEnd, today) >= 7 && due > 0;
-  if (filter === 'unpaid') {
-    return due > 0;
-  }
-  if (filter === 'overdue') {
-    return late;
-  }
-  if (filter === 'paid') {
-    return due === 0 && invoice.total > 0;
-  }
-  return true;
-}
-
-function invoiceStatus(invoice: Invoice, today: string, t: (key: MessageKey) => string): { label: string; tone: string } {
-  const due = owed(invoice);
-  const age = daysAfter(invoice.periodEnd, today);
-  if (invoice.pending) {
-    return { label: t('admin.billing.proofPending'), tone: 'bg-[#FEF3C7] text-[#B45309]' };
-  }
-  if (due === 0 && invoice.total > 0) {
-    const methods = invoice.methods ?? [];
-    if (methods.includes('BANK_TRANSFER') && !methods.includes('CASH')) {
-      return { label: t('admin.billing.paidTransfer'), tone: 'bg-[#E7F6EC] text-[#17803D]' };
-    }
-    if (methods.includes('CASH')) {
-      return { label: t('admin.billing.paidCash'), tone: 'bg-[#E7F6EC] text-[#17803D]' };
-    }
-    return { label: t('admin.billing.paidLabel'), tone: 'bg-[#E7F6EC] text-[#17803D]' };
-  }
-  if ((invoice.paid ?? 0) > 0 && due > 0) {
-    return { label: t('admin.billing.partPaid'), tone: 'bg-[#EEF2FF] text-[#4F46E5]' };
-  }
-  if (age >= 7 && due > 0) {
-    return { label: `${t('admin.billing.overdue')} ${age} ${t('admin.billing.days')}`, tone: 'bg-[#FEE2E2] text-[#DC2626]' };
-  }
-  return { label: t('admin.billing.unpaid'), tone: 'bg-[#F4F7F5] text-[#4A5A52]' };
-}
-
-function filterKey(filter: FilterName): MessageKey {
-  if (filter === 'unpaid') {
-    return 'admin.billing.unpaid';
-  }
-  if (filter === 'overdue') {
-    return 'admin.billing.overdue';
-  }
-  if (filter === 'paid') {
-    return 'admin.billing.paidLabel';
-  }
-  return 'admin.billing.all';
-}
-
-function methodKey(method: string): MessageKey {
-  if (method === 'CASH') {
-    return 'admin.billing.cash';
-  }
-  if (method === 'BANK_TRANSFER') {
-    return 'admin.billing.bank';
-  }
-  return 'admin.billing.other';
-}
-
-function deliveredLabel(rows: { unit: string; qty: number }[]): string {
-  if (rows.length === 0) {
-    return '—';
-  }
-  return rows.map((row) => `${row.qty} × ${prettyUnit(row.unit)}`).join(' · ');
-}
-
-function prettyUnit(unit: string): string {
-  const compact = unit.replace(/\s/g, '').toLowerCase();
-  if (compact === '1l') {
-    return '1 L';
-  }
-  if (compact === '0.5l' || compact === '500ml') {
-    return '½ L';
-  }
-  return unit;
-}
-
-function mark(id: string): string {
-  return id.slice(-6).toUpperCase();
-}
-
-function share(part: number, total: number): number {
-  if (total <= 0) {
-    return 0;
-  }
-  return Math.round((part / total) * 100);
-}
-
-function periodOf(rows: Invoice[], locale: 'en' | 'ur'): string {
-  if (rows.length === 0) {
-    return '';
-  }
-  const start = [...rows].sort((left, right) => left.periodStart.localeCompare(right.periodStart))[0]?.periodStart ?? '';
-  const end = [...rows].sort((left, right) => right.periodEnd.localeCompare(left.periodEnd))[0]?.periodEnd ?? '';
-  if (!start || !end) {
-    return '';
-  }
-  return `${dayLabel(start, locale, false)} – ${dayLabel(end, locale, false)}`;
-}
-
-function daysAfter(from: string, to: string): number {
-  const start = Date.parse(`${from}T00:00:00.000Z`);
-  const end = Date.parse(`${to}T00:00:00.000Z`);
-  if (Number.isNaN(start) || Number.isNaN(end)) {
-    return 0;
-  }
-  return Math.round((end - start) / 86_400_000);
-}
-
-function addDays(iso: string, days: number): string {
-  const date = new Date(`${iso}T00:00:00.000Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
-
-function previousWeek(billingDate: string): { start: string; end: string } {
-  const weekday = new Date(`${billingDate}T00:00:00.000Z`).getUTCDay();
-  const daysSinceSunday = weekday === 0 ? 7 : weekday;
-  const end = addDays(billingDate, -daysSinceSunday);
-  return { start: addDays(end, -6), end };
-}
-
-function nextRun(weekday: number, hour: number, today: string, nowHour: number): string {
-  const date = new Date(`${today}T00:00:00.000Z`);
-  let delta = (weekday - date.getUTCDay() + 7) % 7;
-  if (delta === 0 && nowHour >= hour) {
-    delta = 7;
-  }
-  date.setUTCDate(date.getUTCDate() + delta);
-  return date.toISOString().slice(0, 10);
-}
-
-function karachiToday(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-}
-
-function karachiHour(now: Date): number {
-  return Number(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: 'Asia/Karachi' }).format(now));
-}
-
-function dayLabel(iso: string, locale: 'en' | 'ur', withWeekday: boolean): string {
-  return new Intl.DateTimeFormat(locale === 'ur' ? 'ur-PK' : 'en-GB', {
-    weekday: withWeekday ? 'long' : undefined,
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  }).format(new Date(`${iso}T00:00:00.000Z`));
-}
-
-function runClock(hour: number, locale: 'en' | 'ur'): string {
-  return new Intl.DateTimeFormat(locale === 'ur' ? 'ur-PK' : 'en-GB', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hourCycle: 'h12',
-    timeZone: 'UTC',
-  }).format(new Date(Date.UTC(2026, 0, 1, hour, 0, 0)));
-}
-
-function clock(iso: string, locale: 'en' | 'ur'): string {
-  return new Intl.DateTimeFormat(locale === 'ur' ? 'ur-PK' : 'en-GB', {
-    hour: 'numeric',
-    minute: '2-digit',
-    hourCycle: 'h12',
-    timeZone: 'Asia/Karachi',
-  }).format(new Date(iso));
+export default function BillingPage() {
+  return (
+    <Suspense>
+      <BillingScreen />
+    </Suspense>
+  );
 }

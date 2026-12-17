@@ -107,7 +107,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!ready) {
       return;
     }
-    if (!session && pathname !== '/login') {
+    // The reset link from the email opens /login/reset while signed out.
+    if (!session && pathname !== '/login' && !pathname.startsWith('/login/')) {
       router.replace('/login');
     }
     if (session && pathname === '/login') {

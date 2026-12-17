@@ -3,6 +3,7 @@
 import type { MessageKey } from '@zk/i18n';
 import { Calendar, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { DeliveriesTabs } from '@/components/deliveries-tabs';
 import { PageHeader, panel } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
@@ -144,6 +145,7 @@ export default function DeliveriesPage() {
           {t('admin.deliveries.export')}
         </Button>
       </PageHeader>
+      <DeliveriesTabs active="/deliveries" />
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       <div className="flex gap-3 overflow-x-auto">
         {(schedule?.days ?? []).map((day) => {

@@ -165,6 +165,8 @@ model User {
   refreshTokens         RefreshToken[]
   auditLogs             AuditLog[]
   coldChainLogs         ColdChainLog[]
+  stockMovements        StockMovement[]     @relation("StockMovementBy")
+  sentMessages          Message[]           @relation("MessageAuthor")
   closedReconciliations ReconciliationDay[] @relation("ReconciliationClosedBy")
   assignedTickets       Ticket[]            @relation("TicketAssignee")
   ticketMessages        TicketMessage[]
@@ -554,9 +556,13 @@ model StockMovement {
   batchId   String?
   qty       Int
   date      DateTime          @db.Date
+  /// The rider it went out with or came back from, or why it was thrown away.
+  note      String?
+  byUserId  String?
   createdAt DateTime          @default(now())
   product   Product           @relation(fields: [productId], references: [id])
   batch     InventoryBatch?   @relation(fields: [batchId], references: [id])
+  byUser    User?             @relation("StockMovementBy", fields: [byUserId], references: [id], onDelete: SetNull)
 
   @@index([productId, date])
 }
@@ -754,8 +760,11 @@ model Message {
   providerMessageId String?          @unique
   status            MessageStatus    @default(PENDING)
   mediaKey          String?
+  /// Staff who wrote an outbound message. Empty for the bot and automatic notices.
+  authorUserId      String?
   createdAt         DateTime         @default(now())
   conversation      Conversation     @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  author            User?            @relation("MessageAuthor", fields: [authorUserId], references: [id], onDelete: SetNull)
 
   @@index([conversationId])
 }

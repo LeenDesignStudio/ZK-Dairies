@@ -1,9 +1,10 @@
 'use client';
 
 import type { MessageKey } from '@zk/i18n';
-import { MessageCircle, Printer, Route, Send } from 'lucide-react';
+import { MessageCircle, Printer, Send } from 'lucide-react';
 import { useEffect, useState, type DragEvent } from 'react';
 import { screenLead, screenTitle } from '@/components/screen';
+import { DispatchTabs } from '@/components/dispatch-tabs';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
@@ -82,7 +83,6 @@ export default function DispatchPage() {
   const [date, setDate] = useState('');
   const [slot, setSlot] = useState<'MORNING' | 'EVENING'>('MORNING');
   const [reload, setReload] = useState(0);
-  const [reasons, setReasons] = useState<Record<string, string>>({});
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
 
@@ -111,12 +111,12 @@ export default function DispatchPage() {
     })();
   }, [call, canStock, date, locale, slot, reload]);
 
-  async function run(path: '/dispatch/auto' | '/dispatch/routes'): Promise<void> {
+  async function run(path: '/dispatch/auto' | '/dispatch/routes', riderId?: string): Promise<void> {
     if (!board) {
       return;
     }
     setBusy(true);
-    const response = await call(path, { method: 'POST', body: JSON.stringify({ date: board.date, slot: board.slot }) });
+    const response = await call(path, { method: 'POST', body: JSON.stringify({ date: board.date, slot: board.slot, ...(riderId ? { riderId } : {}) }) });
     setBusy(false);
     if (!response.ok) {
       setError(messageFrom(locale, await response.json().catch(() => null)));
@@ -127,18 +127,6 @@ export default function DispatchPage() {
 
   async function assign(id: string, riderId: string | null): Promise<void> {
     const response = await call(`/deliveries/${id}`, { method: 'PATCH', body: JSON.stringify({ riderId }) });
-    if (!response.ok) {
-      setError(messageFrom(locale, await response.json().catch(() => null)));
-      return;
-    }
-    setReload((current) => current + 1);
-  }
-
-  async function mark(stopId: string, status: 'DELIVERED' | 'FAILED'): Promise<void> {
-    const response = await call(`/dispatch/stops/${stopId}`, {
-      method: 'POST',
-      body: JSON.stringify({ status, reason: reasons[stopId] ?? null }),
-    });
     if (!response.ok) {
       setError(messageFrom(locale, await response.json().catch(() => null)));
       return;
@@ -204,10 +192,6 @@ export default function DispatchPage() {
               <Button variant="outline" className="h-10 rounded-xl border-[#E2E9E5] bg-white" disabled={busy || !board} onClick={() => void run('/dispatch/auto')}>
                 {t('admin.dispatch.auto')}
               </Button>
-              <Button variant="outline" className="h-10 rounded-xl border-[#E2E9E5] bg-white" disabled={busy || !board} onClick={() => void run('/dispatch/routes')}>
-                <Route aria-hidden="true" />
-                {t('admin.dispatch.optimise')}
-              </Button>
               <Button className="h-10 rounded-xl" disabled={busy || !board} onClick={() => void run('/dispatch/routes')}>
                 <Send aria-hidden="true" />
                 {t('admin.dispatch.sendAll')}
@@ -216,6 +200,7 @@ export default function DispatchPage() {
           ) : null}
         </div>
       </div>
+      <DispatchTabs active="/dispatch" />
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(11.5rem,1fr))]">
         <Metric label={t('admin.nav.deliveries')} value={count.format(board ? stopCount(board) : 0)} />
@@ -226,10 +211,10 @@ export default function DispatchPage() {
         <Metric label={t('admin.dispatch.unassigned')} value={count.format(loose.length)} tone="warm" />
       </div>
       {board && board.zones.length === 0 ? <p className="text-sm text-muted-foreground">{t('admin.dispatch.empty')}</p> : null}
-      <div className="flex min-w-0 items-start gap-3 overflow-x-auto pb-2">
+      <div className="grid items-start gap-3 [grid-template-columns:repeat(auto-fill,minmax(15.5rem,1fr))]">
         <section
           aria-label={t('admin.dispatch.unassigned')}
-          className="flex w-64 shrink-0 flex-col gap-3 rounded-2xl border border-[#E2E9E5] bg-white p-3"
+          className="flex min-w-0 flex-col gap-3 rounded-2xl border border-[#E2E9E5] bg-white p-4"
           onDragOver={(event) => event.preventDefault()}
           onDrop={(event) => dropOn(event, null)}
         >
@@ -267,7 +252,6 @@ export default function DispatchPage() {
             canWrite={canWrite}
             busy={busy}
             expanded={open[rider.id] ?? false}
-            reasons={reasons}
             t={t}
             onToggle={() => setOpen((current) => ({ ...current, [rider.id]: !current[rider.id] }))}
             onDrop={(event) => dropOn(event, rider.id)}
@@ -276,9 +260,7 @@ export default function DispatchPage() {
                 void openPdf(rider.route.id);
               }
             }}
-            onSend={() => void run('/dispatch/routes')}
-            onMark={(stopId, status) => void mark(stopId, status)}
-            onReason={(stopId, value) => setReasons((current) => ({ ...current, [stopId]: value }))}
+            onSend={() => void run('/dispatch/routes', rider.id)}
           />
         ))}
       </div>
@@ -291,36 +273,32 @@ function RiderColumn({
   canWrite,
   busy,
   expanded,
-  reasons,
   t,
   onToggle,
   onDrop,
   onPrint,
   onSend,
-  onMark,
-  onReason,
 }: {
   rider: RiderCol;
   canWrite: boolean;
   busy: boolean;
   expanded: boolean;
-  reasons: Record<string, string>;
   t: (key: MessageKey) => string;
   onToggle: () => void;
   onDrop: (event: DragEvent<HTMLElement>) => void;
   onPrint: () => void;
   onSend: () => void;
-  onMark: (stopId: string, status: 'DELIVERED' | 'FAILED') => void;
-  onReason: (stopId: string, value: string) => void;
 }) {
   const rows = shownStops(rider);
+  // Assigned stops not yet sent to the rider; the WhatsApp button sends them.
+  const waiting = rows.some((row) => row.card?.status === 'SCHEDULED');
   const visible = expanded ? rows : rows.slice(0, 3);
   const parts = qtyLine(rows);
   const summary = parts ? `${rows.length} ${t('admin.dispatch.stops')} · ${parts}` : `${rows.length} ${t('admin.dispatch.stops')}`;
   return (
     <section
       aria-label={rider.name}
-      className="flex w-72 shrink-0 flex-col gap-3 rounded-2xl border border-[#E2E9E5] bg-white p-3"
+      className="flex min-w-0 flex-col gap-3 rounded-2xl border border-[#E2E9E5] bg-white p-4"
       onDragOver={(event) => event.preventDefault()}
       onDrop={onDrop}
     >
@@ -332,52 +310,36 @@ function RiderColumn({
             <span className="block text-xs text-[#4A5A52]">{rider.zone}</span>
           </span>
         </div>
-        <span className={`text-xs font-medium ${rider.route ? 'text-[#00803A]' : 'text-[#4A5A52]'}`}>
-          {rider.route ? t('admin.dispatch.sent') : t('admin.dispatch.draft')}
+        <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${rider.route && !waiting ? 'bg-[#DCF5E4] text-[#0A6B32]' : 'bg-[#F1F4F2] text-[#4A5A52]'}`}>
+          {rider.route && !waiting ? t('admin.dispatch.sent') : t('admin.dispatch.draft')}
         </span>
       </div>
       <p className="text-xs text-[#4A5A52]">{summary}</p>
       <ol className="flex max-h-[24rem] flex-col gap-2 overflow-y-auto">
         {visible.map((row) => {
-          const stop = row.stop;
           return (
-            <li key={row.key} className="flex items-start gap-2">
-              <span className="w-4 pt-2 text-xs text-[#4A5A52]">{row.position}</span>
-              <div
-                className="min-w-0 flex-1 rounded-xl border border-[#E2E9E5] px-3 py-2"
-                draggable={canWrite && row.card?.status === 'SCHEDULED'}
-                onDragStart={(event) => {
-                  if (!row.card) {
-                    return;
-                  }
-                  event.dataTransfer.setData('text/plain', row.card.id);
-                  event.dataTransfer.effectAllowed = 'move';
-                }}
-              >
-                <p className="truncate text-sm font-medium text-[#0E2218]">
+            <li
+              key={row.key}
+              className="flex items-start gap-3 rounded-xl bg-[#F6F8F7] px-3 py-2.5"
+              draggable={canWrite && row.card?.status === 'SCHEDULED'}
+              onDragStart={(event) => {
+                if (!row.card) {
+                  return;
+                }
+                event.dataTransfer.setData('text/plain', row.card.id);
+                event.dataTransfer.effectAllowed = 'move';
+              }}
+            >
+              <span className="w-4 shrink-0 text-sm font-semibold text-[#0E2218]">{row.position}</span>
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-semibold text-[#0E2218]">
                   {row.customer} · {row.address}
-                </p>
-                <p className="text-xs text-[#4A5A52]">
+                </span>
+                <span className="block text-xs text-[#4A5A52]">
                   {row.qty} × {prettyUnit(row.unit)}
-                  {row.product ? ` · ${row.product}` : ''}
-                </p>
-                {canWrite && stop && stop.status === 'OUT' ? (
-                  <span className="mt-2 flex flex-wrap items-center gap-1">
-                    <Button size="xs" variant="outline" onClick={() => onMark(stop.id, 'DELIVERED')}>
-                      {t('admin.dispatch.delivered')}
-                    </Button>
-                    <input
-                      className="h-6 w-24 rounded-md border border-[#E2E9E5] px-2 text-xs"
-                      placeholder={t('admin.dispatch.reason')}
-                      value={reasons[stop.id] ?? ''}
-                      onChange={(event) => onReason(stop.id, event.target.value)}
-                    />
-                    <Button size="xs" variant="outline" onClick={() => onMark(stop.id, 'FAILED')}>
-                      {t('admin.dispatch.failed')}
-                    </Button>
-                  </span>
-                ) : null}
-              </div>
+                  {row.stop && row.stop.status !== 'OUT' ? ` · ${t(row.stop.status === 'DELIVERED' ? 'admin.dispatch.delivered' : 'admin.dispatch.failed')}` : ''}
+                </span>
+              </span>
             </li>
           );
         })}
@@ -397,7 +359,7 @@ function RiderColumn({
             variant="outline"
             size="sm"
             className="rounded-lg border-[#B7E0C4] bg-white text-[#00803A] hover:bg-[#EAF5EE] hover:text-[#00803A]"
-            disabled={busy}
+            disabled={busy || !waiting}
             onClick={onSend}
           >
             <MessageCircle aria-hidden="true" />

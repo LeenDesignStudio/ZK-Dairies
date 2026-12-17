@@ -74,11 +74,17 @@ export class BillingService {
   ) {}
 
   async list(): Promise<{
+    customers: { id: string; name: string; billingMode: BillingMode }[];
     adjustments: AdjustmentRow[];
     statements: { id: string; customerId: string; name: string; periodStart: string; periodEnd: string; total: number }[];
     schedule: { weekday: number; hour: number; reminderDays: number[] };
   }> {
-    const [adjustments, statements, settings] = await Promise.all([
+    const [customers, adjustments, statements, settings] = await Promise.all([
+      this.prisma.customer.findMany({
+        select: { id: true, name: true, billingMode: true },
+        orderBy: { name: 'asc' },
+        take: 200,
+      }),
       this.prisma.billingAdjustment.findMany({
         where: { invoiceId: null },
         include: { customer: true },
@@ -90,6 +96,7 @@ export class BillingService {
     ]);
     const setting = (key: string) => settings.find((row) => row.key === key)?.value;
     return {
+      customers,
       adjustments: adjustments.map((row) => ({
         id: row.id,
         customerId: row.customerId,

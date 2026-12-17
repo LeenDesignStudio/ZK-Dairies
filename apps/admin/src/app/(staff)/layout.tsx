@@ -108,8 +108,8 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen bg-[#F6F8F7]">
-      <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col overflow-hidden bg-[#0E2218] text-white">
+    <div className="flex min-h-screen bg-[#F6F8F7] print:bg-white">
+      <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col overflow-hidden bg-[#0E2218] text-white print:hidden">
         <div className="flex items-center gap-2 px-5 py-5">
           <span className="flex size-8 items-center justify-center rounded-lg bg-white text-[#00803A]">
             <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true">
@@ -181,7 +181,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </aside>
-      <div className="relative min-w-0 flex-1 p-8">
+      <div className="relative min-w-0 flex-1 p-8 print:p-0">
         {settingsActive ? (
           <div className="mb-6">
             <h1 className="text-3xl font-semibold tracking-tight text-[#0E2218]">{t('admin.nav.settings')}</h1>

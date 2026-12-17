@@ -85,8 +85,8 @@ export class BillingController {
 
   @Get('payers')
   @RequirePermission('billing.read')
-  payers(@Query('q') q: string | undefined) {
-    return this.invoices.payers((q ?? '').slice(0, 100));
+  payers(@Query('q') q: string | undefined, @Query('id') id: string | undefined) {
+    return this.invoices.payers((q ?? '').slice(0, 100), id?.slice(0, 64));
   }
 
   @Get('preview')

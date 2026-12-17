@@ -75,7 +75,7 @@ export class AuditService {
 
   private async where(query: AuditQuery): Promise<Prisma.AuditLogWhereInput> {
     const text = query.q?.trim();
-    const numbered = text ? await this.byNumber(text) : [];
+    const numbered = text ? [...(await this.byNumber(text)), ...(await this.byName(text))] : [];
     return {
       // Signing in again by itself every few minutes is not staff activity.
       NOT: { entity: 'auth', entityId: 'refresh' },
@@ -101,6 +101,27 @@ export class AuditService {
           }
         : {}),
     };
+  }
+
+  /** A customer, product, rider, zone, template or chat found by the name staff know it by. */
+  private async byName(text: string): Promise<string[]> {
+    if (text.length < 2) {
+      return [];
+    }
+    const name = { contains: text, mode: 'insensitive' as const };
+    const take = 50;
+    const select = { id: true };
+    const [customers, products, riders, zones, templates] = await Promise.all([
+      this.prisma.customer.findMany({ where: { name }, select, take }),
+      this.prisma.product.findMany({ where: { name }, select, take }),
+      this.prisma.rider.findMany({ where: { name }, select, take }),
+      this.prisma.zone.findMany({ where: { name }, select, take }),
+      this.prisma.messageTemplate.findMany({ where: { name }, select, take }),
+    ]);
+    const chats = customers.length
+      ? await this.prisma.conversation.findMany({ where: { customerId: { in: customers.map((row) => row.id) } }, select, take })
+      : [];
+    return [...customers, ...products, ...riders, ...zones, ...templates, ...chats].map((row) => row.id);
   }
 
   /** T-12, INV-12 and PM-12 find the record behind the number. */
@@ -134,7 +155,7 @@ export class AuditService {
         action: row.action,
         entity: row.entity,
         entityId: row.entityId,
-        label: labels.get(row.entityId) ?? null,
+        label: labels.get(row.entityId) ?? createdName(after),
         changes: auditChanges(row.before, after),
         failed,
         before: row.before,
@@ -150,7 +171,7 @@ export class AuditService {
     const where = { id: { in: ids } };
     const numbered = { where, select: { id: true, number: true } };
     const named = { where, select: { id: true, name: true } };
-    const [tickets, invoices, payments, customers, products, users, riders, zones, templates] = await Promise.all([
+    const [tickets, invoices, payments, customers, products, users, riders, zones, templates, chats] = await Promise.all([
       this.prisma.ticket.findMany(numbered),
       this.prisma.invoice.findMany({ where, select: { id: true, number: true, kind: true } }),
       this.prisma.payment.findMany(numbered),
@@ -160,6 +181,7 @@ export class AuditService {
       this.prisma.rider.findMany(named),
       this.prisma.zone.findMany(named),
       this.prisma.messageTemplate.findMany(named),
+      this.prisma.conversation.findMany({ where, select: { id: true, customer: { select: { name: true } } } }),
     ]);
     return new Map<string, string>([
       ...tickets.map((row) => [row.id, `#T-${pad(row.number)}`] as const),
@@ -167,8 +189,18 @@ export class AuditService {
       ...payments.map((row) => [row.id, `PM-${pad(row.number)}`] as const),
       ...products.map((row) => [row.id, `${row.name} ${row.unit}`] as const),
       ...[...customers, ...users, ...riders, ...zones, ...templates].map((row) => [row.id, row.name] as const),
+      ...chats.map((row) => [row.id, row.customer.name] as const),
     ]);
   }
+}
+
+/** A record made by a POST has no id in the path; the name it was given still says which one it was. */
+function createdName(after: unknown): string | null {
+  if (typeof after !== 'object' || after === null || 'error' in after) {
+    return null;
+  }
+  const name = (after as { name?: unknown }).name;
+  return typeof name === 'string' && name.length > 0 ? name.slice(0, 80) : null;
 }
 
 function pad(value: number): string {

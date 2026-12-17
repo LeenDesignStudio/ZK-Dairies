@@ -281,7 +281,7 @@ export default function HomePage() {
                       </td>
                       <td className="py-3.5">
                         <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${clear ? 'bg-[#E7F6EC] text-[#17803D]' : 'bg-[#FEF4D8] text-[#B45309]'}`}>
-                          {clear ? t('admin.home.onTime') : `${zone.late} ${t('admin.home.minLate')}`}
+                          {clear ? t('admin.home.onTime') : zone.late >= 60 ? t('desk.home.hoursLate').replace('{hours}', String(Math.floor(zone.late / 60))) : `${zone.late} ${t('admin.home.minLate')}`}
                         </span>
                       </td>
                     </tr>
@@ -302,7 +302,7 @@ export default function HomePage() {
           {chiller ? (
             <p className="mt-4 flex items-center gap-2 rounded-xl border border-[#F6C7C7] bg-[#FFF5F5] px-3 py-2.5 text-sm text-[#DC2626]">
               <Bell className="size-4 shrink-0" aria-hidden="true" />
-              <span>{t('admin.home.chiller')} {chiller.location} {t('admin.home.atWord')} {chiller.temperature} °C ({t('admin.home.limit')} {chiller.limit} °C)</span>
+              <span>{/^chiller/i.test(chiller.location) ? '' : `${t('admin.home.chiller')} `}{chiller.location} {t('admin.home.atWord')} {chiller.temperature} °C ({t('admin.home.limit')} {chiller.limit} °C)</span>
             </p>
           ) : null}
         </section>

@@ -70,7 +70,7 @@ type InventoryBoard = {
   }[];
   readings: { id: string; temperature: string; location: string; recordedAt: string; by: string; alert: boolean }[];
   alerts: { id: string; temperature: string; location: string; recordedAt: string }[];
-  movements: { id: string; type: string; qty: number; at: string; batchId: string | null; product: string; unit: string }[];
+  movements: { id: string; type: string; qty: number; at: string; batchId: string | null; product: string; unit: string; note: string | null; by: string | null }[];
 };
 
 @Injectable()
@@ -90,7 +90,7 @@ export class InventoryService {
       this.prisma.product.findMany({ where: { active: true }, orderBy: [{ name: 'asc' }, { unit: 'asc' }] }),
       this.prisma.stockMovement.findMany({
         where: { date: { lte: asDate(date) } },
-        include: { product: true },
+        include: { product: true, byUser: { select: { name: true } } },
       }),
       this.prisma.inventoryBatch.findMany({
         where: { date: { lte: asDate(date) } },
@@ -187,11 +187,13 @@ export class InventoryService {
           batchId: movement.batchId,
           product: movement.product.name,
           unit: movement.product.unit,
+          note: movement.note,
+          by: movement.byUser?.name ?? null,
         })),
     };
   }
 
-  async receive(input: { date: string; productId: string; qty: number; expiry: string; source: string }): Promise<{ id: string }> {
+  async receive(input: { date: string; productId: string; qty: number; expiry: string; source: string }, userId?: string): Promise<{ id: string }> {
     if (input.expiry < input.date) {
       throw new BadRequestException('expiry: before the receive date');
     }
@@ -206,17 +208,34 @@ export class InventoryService {
       },
     });
     await this.prisma.stockMovement.create({
-      data: { type: 'IN', productId: input.productId, batchId: batch.id, qty: input.qty, date: asDate(input.date) },
+      data: { type: 'IN', productId: input.productId, batchId: batch.id, qty: input.qty, date: asDate(input.date), note: input.source, byUserId: userId ?? null },
     });
     return { id: batch.id };
   }
 
-  async move(input: { type: 'RETURN' | 'WASTE'; productId: string; qty: number; date: string; batchId?: string }): Promise<{ id: string }> {
+  async move(
+    input: { type: 'RETURN' | 'WASTE'; productId: string; qty: number; date: string; batchId?: string; note?: string },
+    userId?: string,
+  ): Promise<{ id: string }> {
     await this.product(input.productId);
     if (input.batchId) {
       const batch = await this.prisma.inventoryBatch.findUnique({ where: { id: input.batchId } });
       if (!batch || batch.productId !== input.productId) {
         throw new BadRequestException('batchId: unknown');
+      }
+    }
+    if (input.type === 'WASTE') {
+      const rows = await this.prisma.stockMovement.findMany({
+        where: { productId: input.productId, date: { lte: asDate(input.date) } },
+        select: { type: true, qty: true, date: true },
+      });
+      const onHand =
+        stockOnHand(
+          rows.map((row) => ({ productId: input.productId, name: '', unit: '', type: row.type, qty: row.qty, date: isoDate(row.date) })),
+          input.date,
+        )[0]?.onHand ?? 0;
+      if (input.qty > onHand) {
+        throw new BadRequestException(`Only ${Math.max(0, onHand)} on hand to write off`);
       }
     }
     const movement = await this.prisma.stockMovement.create({
@@ -226,6 +245,8 @@ export class InventoryService {
         batchId: input.batchId,
         qty: input.qty,
         date: asDate(input.date),
+        note: input.note || null,
+        byUserId: userId ?? null,
       },
     });
     return { id: movement.id };

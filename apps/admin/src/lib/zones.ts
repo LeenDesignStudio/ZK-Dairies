@@ -40,3 +40,21 @@ export function spanText({ from, to }: Span): string {
   const end = part(to);
   return start.half === end.half ? `${start.text}–${end.text} ${end.half}` : `${start.text} ${start.half}–${end.text} ${end.half}`;
 }
+
+/** The zone a pin falls in, if any. The API checks again when the account is saved. */
+export function zoneAt(zones: readonly Zone[], point: MapPoint): Zone | null {
+  return (
+    zones.find((zone) => {
+      const ring = cornersOf(zone.polygon);
+      let inside = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const a = ring[i];
+        const b = ring[j];
+        if (a && b && a.lng > point.lng !== b.lng > point.lng && point.lat < ((b.lat - a.lat) * (point.lng - a.lng)) / (b.lng - a.lng) + a.lat) {
+          inside = !inside;
+        }
+      }
+      return zone.active && inside;
+    }) ?? null
+  );
+}
