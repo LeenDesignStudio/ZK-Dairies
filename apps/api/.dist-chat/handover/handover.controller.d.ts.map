@@ -1,1 +1,0 @@
-{"version":3,"file":"handover.controller.d.ts","sourceRoot":"","sources":["../../src/handover/handover.controller.ts"],"names":[],"mappings":"AAEA,OAAO,KAAK,EAAE,YAAY,EAAE,MAAM,aAAa,CAAC;AAChD,OAAO,EAAE,eAAe,EAAE,MAAM,uBAAuB,CAAC;AAExD,qBACa,kBAAkB;IACQ,OAAO,CAAC,QAAQ,CAAC,QAAQ;gBAAR,QAAQ,EAAE,eAAe;IAI/E,WAAW,IAAI,OAAO,CAAC,YAAY,CAAC;CAGrC"}
