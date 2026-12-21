@@ -27,3 +27,5 @@ blob-report/
 # Copied from maplibre-gl at dev/build time
 apps/admin/public/maplibre-gl-worker.mjs
 apps/customer/public/maplibre-gl-worker.mjs
+
+.dist-*/

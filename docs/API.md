@@ -67,6 +67,7 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | PATCH | /deliveries/:id | Staff sign-in, deliveries.write |
 | GET | /dispatch | Staff sign-in, deliveries.read |
 | POST | /dispatch/auto | Staff sign-in, deliveries.write |
+| GET | /dispatch/manifests | Staff sign-in, deliveries.read |
 | GET | /dispatch/manifests/:id/pdf | Staff sign-in, deliveries.read |
 | POST | /dispatch/routes | Staff sign-in, deliveries.write |
 | POST | /dispatch/stops/:id | Staff sign-in, deliveries.write |

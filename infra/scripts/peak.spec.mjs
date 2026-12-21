@@ -39,8 +39,8 @@ describe('maestro flows', () => {
     const offline = await readFile(path.join(root, 'apps/rider/.maestro/offline.yaml'), 'utf8');
     expect(login).toContain('pk.zkpremier.customer.dev');
     expect(login).toContain('Send code');
-    expect(deliver).toContain('^Delivered$');
+    expect(deliver).toContain('Mark delivered');
     expect(offline).toContain('setAirplaneMode');
-    expect(offline).toContain('Saved on this phone');
+    expect(offline).toContain('Offline · 1 to sync');
   });
 });

@@ -17,6 +17,7 @@
     "build": "node scripts/prisma.mjs generate && tsc -p tsconfig.json",
     "migrate": "node scripts/prisma.mjs migrate deploy",
     "seed": "tsx prisma/seed.ts",
+    "demo": "tsx prisma/demo.ts",
     "lint": "eslint -c ../../eslint.config.mjs src prisma/seed.ts prisma7.config.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },

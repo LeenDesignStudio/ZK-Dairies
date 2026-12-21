@@ -9,7 +9,6 @@ const rewriteUrl = process.env.API_INTERNAL_URL ?? apiUrl;
 
 const nextConfig: NextConfig = {
   output: 'standalone',
-  ...(process.env.NEXT_DIST_DIR ? { distDir: process.env.NEXT_DIST_DIR } : {}),
   transpilePackages: ['@zk/ui', '@zk/i18n', '@zk/shared'],
   agentRules: false,
   async rewrites() {

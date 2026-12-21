@@ -595,6 +595,17 @@
         ]
       }
     },
+    "/dispatch/manifests": {
+      "get": {
+        "summary": "GET /dispatch/manifests",
+        "description": "Staff sign-in, deliveries.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/dispatch/manifests/{id}/pdf": {
       "get": {
         "summary": "GET /dispatch/manifests/:id/pdf",
