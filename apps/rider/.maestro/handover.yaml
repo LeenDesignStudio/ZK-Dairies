@@ -1,8 +1,0 @@
-appId: pk.zkpremier.rider.dev
----
-- runFlow: login.yaml
-- tapOn: "End shift"
-- tapOn: "Received by.*|Choose"
-- tapOn: "Dispatcher.*"
-- tapOn: "Confirm handover and end shift"
-- assertVisible: "Start shift"

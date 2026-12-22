@@ -336,6 +336,43 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - Campaigns no longer stop at 500 customers. Matching customers are queued in batches of 100, and each send run delivers one batch.
 - `docs/DESIGN_QA.md` lists the screens. There is no Figma file in this repo, so a pixel-by-pixel check against a design file could not be done.
 
+## Rider app
+
+Checklist of every step in `docs/RIDER_APP_BUILD_PLAN.md`.
+
+- [x] Step R0: upgrade and clean
+- [ ] Step R1: theme and UI kit
+- [ ] Step R2: sign in, device approval, location notice
+- [ ] Step R3: start shift and load-out
+- [ ] Step R4: route and stop
+- [ ] Step R5: proof and outcomes
+- [ ] Step R6: cash
+- [ ] Step R7: shift summary, end shift, issue, profile
+- [ ] Step R8: offline and sync
+- [ ] Step R9: Urdu and right to left
+- [ ] Step R10: development build features
+- [ ] Step R11: QA and release
+
+### Step R0
+- Checked https://expo.dev/changelog on 21 Dec 2026. Latest stable SDK is 58 (`expo@58.1.4`, React Native 0.88). SDK 59 is in beta (16 Dec 2026); store Expo Go stays on SDK 58 until early January 2027. https://expo.dev/go lists SDK 58 as latest. The rider app uses SDK 58.
+- Upgraded `apps/rider` with `npx expo install expo@58.1.4 --pnpm`, then `npx expo install --fix --pnpm`. Added `expo-splash-screen` because SDK 58 no longer accepts a top-level `splash` key. TypeScript in the rider app is `~6.0.3` so it matches the SDK.
+- Expo Router shell: `app/_layout.tsx` and a blank green `app/index.tsx`. `app.config.ts` sets name ZK Rider, package `pk.zkpremier.rider`, scheme `zkrider`, green icon and splash, and Android permissions for location, camera, and the location foreground service. `eas.json` has `development` (dev client, APK), `preview` (APK), and `production` (AAB).
+- Previous rider screens were removed so Expo Go opens the blank green shell. Existing `src/` helpers and unit tests were left in place for later steps.
+- No rider package was removed for the New Architecture. SDK 58 and React Native 0.88 run the New Architecture only. Expo Go started the app with Fabric on.
+- The unused root `package-lock.json` was removed so `expo-doctor` sees only the pnpm lockfile. `packages/mobile-ui` now peers on React Native 0.88.2 so the rider tree does not install two copies.
+- `npx expo-doctor` reported `20/20 checks passed. No issues detected!`. `npx expo install --check` reported dependencies up to date.
+- `pnpm lint` and `pnpm typecheck` passed. Rider tests: 4 files, 12 tests passed. Full `pnpm test` still fails in `@zk/api` `openapi.spec.ts` because `docs/API.md` and `docs/openapi.json` are checked out with CRLF on this Windows machine, while the generated documents use LF. That snapshot mismatch is older than this step.
+- `npx expo start` opened ZK Rider in Expo Go 58.0.7 on the Android emulator. The screen is the blank brand green, with no in-app warning. Metro printed Node `NO_COLOR` / `FORCE_COLOR` warnings from this environment; those are not app warnings.
+
+### Design match
+- The nine rider frames in `docs/design/frames` (sign-in, start shift, load-out, route, at the door, customer OTP, couldn't deliver, cash, end shift) are the visual source. `docs/design/DESIGN_SPEC.md` and the Figma file were not available.
+- Sign-in, shift, load, route, stop, cash, and end now follow those frames: brand green, dark route and cash headers, next-stop card, grouped coming-up list, load checklist, proof tabs, fail sheet, cash totals, and handover summary. Live API data is unchanged. Extra controls that the frames omit stay where the run needs them: language, morning/evening, start-shift prompt, and record cash.
+- Checked in Expo Go on the Android emulator against today's Ali Raza route. `pnpm lint` and `pnpm typecheck` passed. Rider tests: 4 files, 13 tests passed. Full `pnpm test` still fails only on the older OpenAPI CRLF snapshot.
+- R1–R11 stay open. This pass matches the frames; it does not finish those steps' done-when checks.
+- The login screen was restyled after review: dark brand header, language pill, form card, SMS helper text, and 6-digit code boxes. Phone, code, and device-approval behaviour is unchanged. Checked in Expo Go on the emulator in English, including Send code, and in Urdu with right-to-left layout.
+- The rider app now lives in `D:\Leen Studio\ZK-Rider` as its own project. This repo keeps the API, dashboard, and customer app. Rider API routes were not changed.
+- The rider app now calls the staging API at `https://zk.leenterminal.com/backend`. The public site is the dashboard; nginx sends `/health` to the API and other paths to the dashboard, and the dashboard forwards `/backend/...` to the API. Staging `/health` reported database and Redis ok. On the emulator, Send code for `03009990001` reached the code step against that API.
+
 ## Questions
 
 - Docker is not installed on this machine, so `docker compose up` was not run. `/health` was checked against a local Postgres-compatible server and a Redis listener instead.
@@ -485,3 +522,11 @@ Checklist of every step in `docs/BUILD_PLAN.md`. A step is done only when its "D
 - On Node 22.11, argon2 crashes, so `pnpm test` fails in the auth and customer-app test workers. Node 22.23 runs the full suite.
 - Google route order, road ETA, and Google map tiles need `MAPS_API_KEY` and `MAPS_PROVIDER=google`. Without that key the local adapter uses a straight-line ETA and OpenStreetMap tiles. There is no Figma file in the repo, so `docs/DESIGN_QA.md` could not be checked against one.
 - The staff dashboard now follows the Figma dashboard frames: sign-in (2-step, locked, reset), home, deliveries (schedule, run results, holidays), dispatch and manifests, inventory, billing with drawers and invoice detail, reconciliation, reports, customers (leads, import), inbox and tickets, and settings (users and roles, templates, business, audit). The browser tests in `apps/admin/e2e/phase1.spec.ts` were updated to match and pass. They were run against a scratch database, with Chrome in place of the bundled Playwright browser. The Urdu copy for the new staff pages was not reviewed by a native reader.
+- Rider step R0 asked to read `docs/design/DESIGN_SPEC.md` and `.cursor/rules/design-fidelity.mdc`. Neither file is in the repo. The brand green `#00803A` comes from `packages/mobile-ui`. Full DESIGN_SPEC tokens wait for R1.
+- Expo SDK 58 requires Node.js 22.13 or newer. The default Node on this machine is 22.11.0. R0 was run with Node 22.23.2.
+- On this Windows checkout, `docs/API.md` and `docs/openapi.json` use CRLF, so `pnpm test` fails the OpenAPI snapshot in `@zk/api`. Rider tests still pass.
+- R0 set the rider package to `pk.zkpremier.rider`. Maestro flows still use `pk.zkpremier.rider.dev`, and `packages/mobile-ui` still maps rider development and staging to `.dev` and `.staging` bundle ids. Those ids were left unchanged because R0 did not rebuild the flows.
+- The previous rider `src/` modules are still in the tree so the existing unit tests keep running. They are not imported by the R0 screens.
+- The rider frames show sample names and totals (Imran, 78 stops, PKR 38,200). The emulator run uses today's seeded route for Ali Raza, so the layout matches the frames while the numbers follow the API.
+- Starting a shift on this emulator failed after location permission: the phone reported that location was off, even though the emulator location setting was on. The stop, OTP, and fail screens were checked with the shift still closed. Load-out was confirmed so the door screen could open.
+- Figma file `syjFVE2yh75qVeBZpaxCUD` was not readable from this session, so the PNG frames were used.

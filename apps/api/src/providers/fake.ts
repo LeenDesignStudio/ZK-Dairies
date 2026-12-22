@@ -56,7 +56,7 @@ export class FakeSmsProvider implements SmsProvider {
   async send(input: { to: string; body: string }): Promise<{ id: string }> {
     const id = `sms_${this.sent.length + 1}`;
     this.sent.push({ id, ...input });
-    console.info(`[sms] to ${input.to}`);
+    console.info(`[sms] to ${input.to}: ${input.body}`);
     return { id };
   }
 }

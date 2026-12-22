@@ -93,6 +93,7 @@ export function Scaffold({
   tabs,
   active,
   surface = page,
+  flushHeader,
   children,
 }: {
   locale: Locale;
@@ -101,6 +102,7 @@ export function Scaffold({
   tabs?: readonly TabItem[];
   active?: string;
   surface?: string;
+  flushHeader?: boolean;
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
@@ -110,7 +112,7 @@ export function Scaffold({
       <View style={{ flex: 1, backgroundColor: surface, direction: flow, alignItems: 'center' }}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, width: '100%' }}>
           {header ? (
-            <View style={{ width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', paddingTop: insets.top + 16, paddingHorizontal: 20 }}>{header}</View>
+            <View style={{ width: '100%', maxWidth: flushHeader ? undefined : MAX_WIDTH, alignSelf: 'center', paddingTop: flushHeader ? 0 : insets.top + 16, paddingHorizontal: flushHeader ? 0 : 20 }}>{header}</View>
           ) : null}
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, alignItems: 'center' }} keyboardShouldPersistTaps="handled">
             <View style={{ width: '100%', maxWidth: MAX_WIDTH, flexGrow: 1, gap: 14, paddingHorizontal: 20, paddingTop: header ? 16 : insets.top + 16, paddingBottom: 24 }}>{children}</View>
@@ -616,7 +618,7 @@ export function Sheet({ open, onClose, title, locale, closeLabel, children }: { 
           <Pressable accessibilityRole="button" accessibilityLabel={closeLabel} onPress={onClose} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }} />
           <View style={{ width: '100%', maxWidth: MAX_WIDTH, maxHeight: '90%', borderTopLeftRadius: 22, borderTopRightRadius: 22, backgroundColor: white }}>
             <ScrollView contentContainerStyle={{ gap: 12, padding: 20, paddingBottom: insets.bottom + 24 }} keyboardShouldPersistTaps="handled">
-              <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: edge }} />
+              <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: edge, alignSelf: 'center' }} />
               <Txt v="h2">{title}</Txt>
               {children}
             </ScrollView>

@@ -1,0 +1,11 @@
+---
+description: Rules for the ZK Rider app (React Native + Expo)
+alwaysApply: false
+---
+
+# ZK Rider app rules
+
+The rider app is a separate project at `D:\Leen Studio\ZK-Rider`. Do rider app work there. This repo keeps the API, dashboard, and customer app.
+
+- Follow `docs/RIDER_APP_BUILD_PLAN.md` in the ZK-Rider project.
+- Use the API's existing rider routes. List any missing endpoint under Questions instead of inventing one.

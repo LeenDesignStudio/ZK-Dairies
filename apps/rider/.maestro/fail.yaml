@@ -1,9 +1,0 @@
-appId: pk.zkpremier.rider.dev
----
-- runFlow: login.yaml
-- tapOn: "Route"
-- tapOn: "At the door"
-- tapOn: "Couldn’t deliver"
-- tapOn: "Nobody home.*"
-- tapOn: "Mark failed"
-- assertVisible: "Today’s route"

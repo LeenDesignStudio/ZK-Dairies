@@ -1,7 +1,0 @@
-appId: pk.zkpremier.rider.dev
----
-- runFlow: login.yaml
-- tapOn: "Load"
-- tapOn: "Full cream milk.*"
-- tapOn: "Confirm load and start route"
-- assertVisible: "Today’s route"

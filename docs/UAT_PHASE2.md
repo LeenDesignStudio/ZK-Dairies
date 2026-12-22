@@ -2,12 +2,13 @@
 
 Walk each row on a device from the matrix below, then on the staff dashboard. Record the result and any issue. Written sign-off is at the end.
 
-Customer flows live in `apps/customer/.maestro`. Rider flows live in `apps/rider/.maestro`. The morning load script is `infra/load/morning.js`.
+Customer flows live in `apps/customer/.maestro`. Rider flows live in the separate ZK-Rider project under `.maestro`. The morning load script is `infra/load/morning.js`.
 
 The code in each sign-in flow is the 6-digit SMS the API prints. It is not a fixed code. `PHONE` for a seeded customer is `+923001110001`. A seeded rider is `+923009990001`. `LAT` and `LNG` must sit inside DHA, Gulberg, or Model Town. `PIN` is the 4 to 6 digit PIN saved on that customer. `STOP` is the route button for one stop that is still out. `STOP_CODE` is the customer code for that stop. Use a second stop for the failed-delivery flow.
 
 ```sh
-maestro test apps/customer/.maestro apps/rider/.maestro -e PHONE=+923001110001 -e CODE=000000 -e NAME="New Customer" -e NEW_PHONE=+923009990099 -e LAT=31.47 -e LNG=74.40 -e PIN=1234 -e STOP="1. Customer" -e STOP_CODE=000000
+maestro test apps/customer/.maestro -e PHONE=+923001110001 -e CODE=000000 -e NAME="New Customer" -e NEW_PHONE=+923009990099 -e LAT=31.47 -e LNG=74.40 -e PIN=1234
+# Rider flows: from the ZK-Rider folder, maestro test .maestro -e PHONE=+923009990001 -e CODE=000000 -e LAT=31.47 -e LNG=74.40 -e STOP="1. Customer" -e STOP_CODE=000000
 ```
 
 The full morning run needs a customer token and a rider token from a signed-in session. It opens 5,000 customer home screens and keeps 100 riders syncing for 30 minutes. A 10-second check of the product list does not replace that run:

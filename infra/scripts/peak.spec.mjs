@@ -29,18 +29,11 @@ describe('morning load', () => {
 });
 
 describe('maestro flows', () => {
-  it('covers the customer and rider journeys named in the plan', async () => {
+  it('covers the customer journeys named in the plan', async () => {
     const customer = await readdir(path.join(root, 'apps/customer/.maestro'));
-    const rider = await readdir(path.join(root, 'apps/rider/.maestro'));
     expect(customer.sort()).toEqual(['addon.yaml', 'login.yaml', 'pin.yaml', 'rate.yaml', 'subscribe.yaml', 'top-up.yaml', 'track.yaml']);
-    expect(rider.sort()).toEqual(['deliver.yaml', 'fail.yaml', 'handover.yaml', 'load-out.yaml', 'login.yaml', 'offline.yaml', 'shift.yaml']);
     const login = await readFile(path.join(root, 'apps/customer/.maestro/login.yaml'), 'utf8');
-    const deliver = await readFile(path.join(root, 'apps/rider/.maestro/deliver.yaml'), 'utf8');
-    const offline = await readFile(path.join(root, 'apps/rider/.maestro/offline.yaml'), 'utf8');
     expect(login).toContain('pk.zkpremier.customer.dev');
     expect(login).toContain('Send code');
-    expect(deliver).toContain('Mark delivered');
-    expect(offline).toContain('setAirplaneMode');
-    expect(offline).toContain('Offline · 1 to sync');
   });
 });
