@@ -372,6 +372,7 @@ Checklist of every step in `docs/RIDER_APP_BUILD_PLAN.md`.
 - The login screen was restyled after review: dark brand header, language pill, form card, SMS helper text, and 6-digit code boxes. Phone, code, and device-approval behaviour is unchanged. Checked in Expo Go on the emulator in English, including Send code, and in Urdu with right-to-left layout.
 - The rider app now lives in `D:\Leen Studio\ZK-Rider` as its own project. This repo keeps the API, dashboard, and customer app. Rider API routes were not changed.
 - The rider app now calls the staging API at `https://zk.leenterminal.com/backend`. The public site is the dashboard; nginx sends `/health` to the API and other paths to the dashboard, and the dashboard forwards `/backend/...` to the API. Staging `/health` reported database and Redis ok. On the emulator, Send code for `03009990001` reached the code step against that API.
+- An Android preview APK was built with EAS (`preview` profile, internal distribution) so the rider app can be installed on a phone without Expo Go. The first build failed because `@zk/i18n` and `@zk/shared` were not compiled on the builder; `eas-build-post-install` now runs `pnpm build` in ZK-Rider. The finished APK is at https://expo.dev/accounts/sheruzmalick/projects/zk-rider/builds/3b4a0746-4116-4022-8805-4bb4c2aa3b69 and talks to the staging API.
 
 ## Questions
 
