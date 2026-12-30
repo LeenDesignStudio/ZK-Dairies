@@ -125,14 +125,27 @@ export default function LoginPage() {
 
   return (
     <main className="grid min-h-screen bg-white lg:grid-cols-2">
-      <section className="hidden flex-col justify-between bg-[#0A4026] px-12 py-16 text-white lg:flex">
-        <div className="flex items-center gap-3">
+      <section className="relative hidden flex-col justify-between overflow-hidden bg-[#0A4026] bg-[url('/login/cows.jpg')] bg-cover bg-center px-12 py-16 text-white lg:flex">
+        {/* Muted, looping backdrop; people who ask for less motion see the still poster instead. */}
+        <video
+          className="absolute inset-0 size-full object-cover motion-reduce:hidden"
+          src="/login/cows.mp4"
+          poster="/login/cows.jpg"
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="auto"
+          aria-hidden="true"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#0A4026]/85 via-[#0A4026]/35 to-[#0A4026]/90" aria-hidden="true" />
+        <div className="relative flex items-center gap-3">
           <span className="flex size-12 items-center justify-center rounded-xl bg-white">
             <Image src={mark} alt="" className="size-9 object-contain" priority />
           </span>
           <span className="text-xl font-semibold">{t('admin.eyebrow')}</span>
         </div>
-        <div>
+        <div className="relative">
           <p className="max-w-md text-4xl font-semibold leading-tight tracking-tight">{t('admin.login.headline')}</p>
           <p className="mt-4 max-w-sm text-sm text-white/70">{t('admin.login.headlineLead')}</p>
         </div>
