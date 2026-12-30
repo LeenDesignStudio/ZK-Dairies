@@ -1,5 +1,6 @@
 import { PERMISSIONS, ROLE_PERMISSIONS, isPermission, isStaffRole } from '@zk/shared';
 import { config as loadDotenv } from 'dotenv';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createPrismaClient } from '../src/index.js';
 import { Language, Slot, StaffRole } from '../generated/prisma/client.js';
@@ -66,6 +67,40 @@ const roles: { id: string; code: StaffRole; name: string; email: string; userNam
 // Real neighbourhood outlines from OpenStreetMap (© OpenStreetMap contributors, ODbL):
 // DHA is DHA Phase 5 (way 1267594352), Gulberg is way 626975669, Model Town is way 627246938.
 // Each lat/lng is a demo address point inside its zone.
+type AreaFile = { id: string; name: string; source: string; polygon: { type: 'Polygon'; coordinates: number[][][] } };
+
+/**
+ * The rest of Lahore: main neighbourhoods with outlines from OpenStreetMap (© OpenStreetMap
+ * contributors, ODbL; each entry keeps its way or relation id in `source`), and "Lahore (other)",
+ * the Lahore District boundary, so an address anywhere in the district has a zone. The smallest
+ * zone containing a point wins, so the named areas take precedence over the fallback.
+ * Only missing zones are created; a zone already in the database is left as staff set it.
+ */
+function lahoreAreas(): AreaFile[] {
+  const raw: unknown = JSON.parse(readFileSync(resolve(import.meta.dirname, 'lahore-areas.json'), 'utf8'));
+  if (!Array.isArray(raw)) {
+    throw new Error('lahore-areas.json must be a list');
+  }
+  return raw.map((item: unknown) => {
+    const area = item as Partial<AreaFile>;
+    const ring = area.polygon?.coordinates?.[0];
+    if (typeof area.id !== 'string' || typeof area.name !== 'string' || area.polygon?.type !== 'Polygon' || !Array.isArray(ring) || ring.length < 4) {
+      throw new Error(`Bad area in lahore-areas.json: ${JSON.stringify(area.name ?? area.id)}`);
+    }
+    return area as AreaFile;
+  });
+}
+
+async function seedLahoreAreas(): Promise<void> {
+  for (const area of lahoreAreas()) {
+    await prisma.zone.upsert({
+      where: { name: area.name },
+      create: { id: area.id, name: area.name, polygon: area.polygon, active: true, slots: [Slot.MORNING, Slot.EVENING] },
+      update: {},
+    });
+  }
+}
+
 const zones = [
   {
     id: 'zone_dha',
@@ -476,6 +511,8 @@ export async function main(): Promise<void> {
       },
     });
   }
+
+  await seedLahoreAreas();
 
   for (const product of products) {
     await prisma.product.upsert({

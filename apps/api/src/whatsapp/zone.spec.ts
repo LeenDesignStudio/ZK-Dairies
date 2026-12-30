@@ -63,9 +63,37 @@ describe('zone check', () => {
     expect(zoneForPoint([dha, gulberg], 30, 70)).toBeNull();
   });
 
-  it('skips an inactive zone and picks the first matching name when polygons overlap', () => {
+  it('skips an inactive zone and picks the smallest zone when polygons overlap', () => {
     const closed = { ...dha, name: 'AAA', active: false };
     expect(zoneForPoint([closed], 31.48, 74.44)).toBeNull();
-    expect(zoneForPoint([modelTown, gulberg], 31.505, 74.34)?.name).toBe('Gulberg');
+    // Model Town (0.05 x 0.04) is smaller than Gulberg (0.05 x 0.05), whatever the name order.
+    expect(zoneForPoint([gulberg, modelTown], 31.505, 74.34)?.name).toBe('Model Town');
+  });
+
+  it('lets a named area win over the city-wide fallback that contains it', () => {
+    const city: ZoneShape = {
+      ...dha,
+      id: 'zone_lahore_other',
+      name: 'A Lahore (other)',
+      polygon: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [74.0, 31.2],
+            [74.7, 31.2],
+            [74.7, 31.8],
+            [74.0, 31.8],
+            [74.0, 31.2],
+          ],
+        ],
+      },
+    };
+    expect(zoneForPoint([city, dha], 31.48, 74.44)?.name).toBe('DHA');
+    expect(zoneForPoint([city, dha], 31.3, 74.1)?.name).toBe('A Lahore (other)');
+  });
+
+  it('breaks a tie between equal polygons by name', () => {
+    const twin = { ...gulberg, id: 'zone_twin', name: 'Abid Market' };
+    expect(zoneForPoint([gulberg, twin], 31.52, 74.35)?.name).toBe('Abid Market');
   });
 });

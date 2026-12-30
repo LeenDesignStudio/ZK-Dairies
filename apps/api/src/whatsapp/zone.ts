@@ -79,9 +79,35 @@ export function polygonContains(polygon: unknown, lat: number, lng: number): boo
   return true;
 }
 
-/** First active zone whose polygon contains the point, ordered by name. */
+function ringArea(points: number[][]): number {
+  let sum = 0;
+  for (let index = 0, previous = points.length - 1; index < points.length; previous = index, index += 1) {
+    const current = points[index];
+    const prior = points[previous];
+    if (current && prior && current.length >= 2 && prior.length >= 2) {
+      sum += (prior[0] ?? 0) * (current[1] ?? 0) - (current[0] ?? 0) * (prior[1] ?? 0);
+    }
+  }
+  return Math.abs(sum) / 2;
+}
+
+/** Plane area in square degrees, holes removed. Only used to rank zones against each other. */
+export function polygonArea(polygon: unknown): number {
+  const rings = ringsOf(polygon);
+  if (!rings?.[0]) {
+    return Number.POSITIVE_INFINITY;
+  }
+  return rings.slice(1).reduce((area, hole) => area - ringArea(hole), ringArea(rings[0]));
+}
+
+/**
+ * The most specific active zone containing the point: the smallest polygon wins, so an area
+ * inside a wider one (or inside the city-wide fallback) takes the address. Ties go by name.
+ */
 export function zoneForPoint(zones: readonly ZoneShape[], lat: number, lng: number): ZoneShape | null {
-  const matches = zones.filter((zone) => zone.active && polygonContains(zone.polygon, lat, lng));
-  matches.sort((left, right) => left.name.localeCompare(right.name));
-  return matches[0] ?? null;
+  const matches = zones
+    .filter((zone) => zone.active && polygonContains(zone.polygon, lat, lng))
+    .map((zone) => ({ zone, area: polygonArea(zone.polygon) }));
+  matches.sort((left, right) => left.area - right.area || left.zone.name.localeCompare(right.zone.name));
+  return matches[0]?.zone ?? null;
 }
