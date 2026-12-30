@@ -1,6 +1,6 @@
 import type { Language } from './client';
 
-export type Draft = { signUpToken: string; phone: string; name: string; email: string; language: Language };
+export type Draft = { signUpToken: string; phone: string; name: string; email: string; language: Language; referralCode?: string };
 
 /** What a new customer typed so far. It lives only while the app is open and is never written to the phone. */
 let draft: Draft | null = null;

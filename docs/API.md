@@ -22,6 +22,7 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | POST | /auth/otp/verify | Open gate |
 | POST | /auth/password/forgot | Open gate |
 | POST | /auth/password/reset | Open gate |
+| POST | /auth/referral-check | Open gate |
 | POST | /auth/refresh | Open gate |
 | POST | /auth/rider/device | Open gate |
 | POST | /auth/rider/otp | Open gate |
@@ -115,6 +116,7 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | GET | /me/profile | Open gate |
 | POST | /me/promo | Open gate |
 | GET | /me/referral | Open gate |
+| GET | /me/signup-referral | Open gate |
 | GET | /me/statements | Open gate |
 | GET | /me/subscriptions | Open gate |
 | POST | /me/subscriptions | Open gate |
@@ -239,6 +241,11 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | POST | /run/topup | Open gate |
 | GET | /settings/business | Staff sign-in, users.read |
 | PUT | /settings/business | Staff sign-in, users.write |
+| GET | /signup-referrals | Staff sign-in, billing.read |
+| GET | /signup-referrals/rates | Staff sign-in, billing.read |
+| PUT | /signup-referrals/rates/:productId | Staff sign-in, billing.write |
+| GET | /signup-referrals/settings | Staff sign-in, billing.read |
+| PATCH | /signup-referrals/settings | Staff sign-in, billing.write |
 | GET | /support | Staff sign-in, support.read |
 | GET | /support/conversations/:id | Staff sign-in, support.read |
 | POST | /support/conversations/:id/reply | Staff sign-in, support.write |

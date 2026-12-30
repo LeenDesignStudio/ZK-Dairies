@@ -496,5 +496,21 @@
   "cust.order.none": "No orders yet",
   "cust.common.showMore": "Show more",
   "cust.error.noDelivery": "No delivery is planned there on that day",
-  "cust.plans.planned": "Planned"
+  "cust.plans.planned": "Planned",
+  "cust.join.referral": "Friend’s referral code (optional)",
+  "cust.join.referralHint": "e.g. AB12CD34",
+  "cust.order.referralDiscount": "Referral discount",
+  "cust.order.referralOff": "Referral discount: {amount} off",
+  "cust.signupRefer.message": "Join ZK Premier with my code {code} and save on your first order.",
+  "cust.signupRefer.title": "Share your code, save {amount}",
+  "cust.signupRefer.lead": "Friends who join with your code save on their first order. Once they order, you save on your next order.",
+  "cust.signupRefer.leadFriend": "Friends who join with your code save on their first order.",
+  "cust.signupRefer.friendSaves": "What your friend saves on the first order",
+  "cust.signupRefer.each": "{amount} off each",
+  "cust.signupRefer.upTo": "Up to {amount} in all",
+  "cust.signupRefer.ordered": "Friends ordered",
+  "cust.signupRefer.saved": "You saved",
+  "cust.signupRefer.waiting": "Discounts waiting for your next orders: {count}",
+  "cust.signupRefer.welcome": "You joined with a friend’s code. Your discount comes off your first order.",
+  "cust.signupRefer.welcomeUsed": "You saved {amount} on your first order with a friend’s code."
 }

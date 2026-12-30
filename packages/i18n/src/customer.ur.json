@@ -496,5 +496,21 @@
   "cust.order.none": "ابھی کوئی آرڈر نہیں",
   "cust.common.showMore": "مزید دکھائیں",
   "cust.error.noDelivery": "اس دن وہاں کوئی ڈیلیوری طے نہیں ہے",
-  "cust.plans.planned": "طے"
+  "cust.plans.planned": "طے",
+  "cust.join.referral": "دوست کا ریفرل کوڈ (اختیاری)",
+  "cust.join.referralHint": "مثلاً AB12CD34",
+  "cust.order.referralDiscount": "ریفرل رعایت",
+  "cust.order.referralOff": "ریفرل رعایت: {amount} کم",
+  "cust.signupRefer.message": "میرے کوڈ {code} کے ساتھ ZK Premier میں شامل ہوں اور اپنے پہلے آرڈر پر بچت کریں۔",
+  "cust.signupRefer.title": "اپنا کوڈ شیئر کریں، {amount} بچائیں",
+  "cust.signupRefer.lead": "جو دوست آپ کے کوڈ سے شامل ہوں، وہ اپنے پہلے آرڈر پر بچت کرتے ہیں۔ ان کے آرڈر کے بعد آپ اپنے اگلے آرڈر پر بچت کرتے ہیں۔",
+  "cust.signupRefer.leadFriend": "جو دوست آپ کے کوڈ سے شامل ہوں، وہ اپنے پہلے آرڈر پر بچت کرتے ہیں۔",
+  "cust.signupRefer.friendSaves": "پہلے آرڈر پر آپ کے دوست کی بچت",
+  "cust.signupRefer.each": "ہر ایک پر {amount} کم",
+  "cust.signupRefer.upTo": "کل زیادہ سے زیادہ {amount}",
+  "cust.signupRefer.ordered": "دوستوں کے آرڈر",
+  "cust.signupRefer.saved": "آپ کی بچت",
+  "cust.signupRefer.waiting": "اگلے آرڈرز کے لیے منتظر رعایتیں: {count}",
+  "cust.signupRefer.welcome": "آپ دوست کے کوڈ سے شامل ہوئے ہیں۔ آپ کی رعایت پہلے آرڈر پر لگے گی۔",
+  "cust.signupRefer.welcomeUsed": "دوست کے کوڈ سے آپ نے پہلے آرڈر پر {amount} بچائے۔"
 }

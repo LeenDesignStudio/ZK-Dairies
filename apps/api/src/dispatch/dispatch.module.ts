@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ReferralsModule } from '../referrals/referrals.module.js';
 import { AuthModule } from '../auth/auth.module.js';
 import { DatabaseModule } from '../database.module.js';
 import { ProvidersModule } from '../providers/providers.module.js';
@@ -10,7 +11,7 @@ import { DispatchController } from './dispatch.controller.js';
 import { DispatchService } from './dispatch.service.js';
 
 @Module({
-  imports: [DatabaseModule, AuthModule, ProvidersModule, WalletModule, RewardsModule, NotifyModule, WhatsAppModule],
+  imports: [DatabaseModule, AuthModule, ProvidersModule, WalletModule, RewardsModule, ReferralsModule, NotifyModule, WhatsAppModule],
   controllers: [DispatchController],
   providers: [DispatchService],
   exports: [DispatchService],

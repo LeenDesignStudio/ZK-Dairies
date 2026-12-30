@@ -21,6 +21,7 @@ import { ReportsModule } from './reports/reports.module.js';
 import { RiderAuthModule } from './rider-auth/rider-auth.module.js';
 import { RunModule } from './run/run.module.js';
 import { RewardsModule } from './rewards/rewards.module.js';
+import { ReferralsModule } from './referrals/referrals.module.js';
 import { RolesModule } from './roles/roles.module.js';
 import { HolidaysModule } from './schedule/holidays.module.js';
 import { ScheduleModule } from './schedule/schedule.module.js';
@@ -46,6 +47,7 @@ loadEnv();
     WalletModule,
     TopUpModule,
     RewardsModule,
+    ReferralsModule,
     NotifyModule,
     MeModule,
     RiderAuthModule,

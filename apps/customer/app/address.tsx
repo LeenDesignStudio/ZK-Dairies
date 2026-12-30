@@ -74,7 +74,7 @@ function AddressForm({ saved }: { saved: Address | null }) {
         return;
       }
       if (draft) {
-        const session = await join({ ...input, signUpToken: draft.signUpToken, name: draft.name, email: draft.email, language: draft.language });
+        const session = await join({ ...input, signUpToken: draft.signUpToken, name: draft.name, email: draft.email, language: draft.language, referralCode: draft.referralCode || undefined });
         await saveSession(deviceStore(), session);
         router.dismissAll();
         router.replace({ pathname: '/pin', params: { joining: '1' } });

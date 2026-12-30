@@ -530,6 +530,12 @@ export async function main(): Promise<void> {
     });
   }
 
+  // Signup referral starting point: a friend saves Rs 10 on each kg or litre in the first order.
+  // Only created when missing, so a rate staff changed is kept.
+  for (const productId of ['product_1l', 'product_yogurt', 'product_ghee']) {
+    await prisma.referralRate.upsert({ where: { productId }, create: { productId, perUnit: 1_000 }, update: {} });
+  }
+
   for (const rider of riders) {
     await prisma.rider.upsert({
       where: { phone: rider.phone },

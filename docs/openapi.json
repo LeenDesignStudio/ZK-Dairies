@@ -134,6 +134,13 @@
         "security": []
       }
     },
+    "/auth/referral-check": {
+      "post": {
+        "summary": "POST /auth/referral-check",
+        "description": "Open gate",
+        "security": []
+      }
+    },
     "/auth/refresh": {
       "post": {
         "summary": "POST /auth/refresh",
@@ -971,6 +978,13 @@
     "/me/referral": {
       "get": {
         "summary": "GET /me/referral",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/me/signup-referral": {
+      "get": {
+        "summary": "GET /me/signup-referral",
         "description": "Open gate",
         "security": []
       }
@@ -2138,6 +2152,59 @@
       "put": {
         "summary": "PUT /settings/business",
         "description": "Staff sign-in, users.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/signup-referrals": {
+      "get": {
+        "summary": "GET /signup-referrals",
+        "description": "Staff sign-in, billing.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/signup-referrals/rates": {
+      "get": {
+        "summary": "GET /signup-referrals/rates",
+        "description": "Staff sign-in, billing.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/signup-referrals/rates/{productId}": {
+      "put": {
+        "summary": "PUT /signup-referrals/rates/:productId",
+        "description": "Staff sign-in, billing.write",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/signup-referrals/settings": {
+      "get": {
+        "summary": "GET /signup-referrals/settings",
+        "description": "Staff sign-in, billing.read",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "patch": {
+        "summary": "PATCH /signup-referrals/settings",
+        "description": "Staff sign-in, billing.write",
         "security": [
           {
             "bearer": []

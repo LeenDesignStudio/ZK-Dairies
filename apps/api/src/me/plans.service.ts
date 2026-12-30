@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { PrismaClient, type Prisma } from '@zk/db';
 import { businessDateIso } from '@zk/shared';
 import { z } from 'zod';
@@ -7,6 +7,7 @@ import { parseBody } from '../parse.js';
 import { addIsoDays } from '../schedule/plan.js';
 import { ScheduleService } from '../schedule/schedule.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
+import { SignupReferralService } from '../referrals/signup-referral.service.js';
 import { earliestChangeDate, parseCutoff } from '../whatsapp/cutoff.js';
 import { asDay, dayIso, isoDate, resumeFrom, spanDays } from './rules.js';
 
@@ -63,6 +64,7 @@ export class PlansService {
     @Inject(CustomerAuthService) private readonly customers: CustomerAuthService,
     @Inject(ScheduleService) private readonly schedules: ScheduleService,
     @Inject(WalletService) private readonly wallets: WalletService,
+    @Optional() @Inject(SignupReferralService) private readonly referrals?: SignupReferralService,
   ) {}
 
   /** The time customers must change tomorrow's delivery by, and the first date still open. */
@@ -168,6 +170,7 @@ export class PlansService {
       number: number;
       date: string;
       total: number;
+      discount: number;
       status: string;
       canCancel: boolean;
       cutoff: string;
@@ -188,6 +191,7 @@ export class PlansService {
       number: row.number,
       date: dayIso(row.date),
       total: row.total,
+      discount: row.discount,
       status: row.status,
       canCancel: row.status === 'CONFIRMED' && dayIso(row.date) >= cutoff.from,
       cutoff: cutoff.time,
@@ -220,6 +224,7 @@ export class PlansService {
       await this.wallets.reverse(charge.id, `order-cancel:${id}`);
     }
     await this.prisma.order.update({ where: { id }, data: { status: 'CANCELLED' } });
+    await this.referrals?.release('Order', id);
     return { status: 'CANCELLED' };
   }
 

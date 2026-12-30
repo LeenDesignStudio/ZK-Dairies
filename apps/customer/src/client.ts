@@ -63,6 +63,8 @@ export type Order = {
   number: number;
   date: string;
   total: number;
+  /** Taken off the items, for example a referral discount. total is what was charged. */
+  discount: number;
   status: string;
   canCancel: boolean;
   cutoff: string;
@@ -217,6 +219,22 @@ export const loadBills = () => call<Bill[]>('GET', '/me/invoices');
 export const fileLink = (kind: 'invoice' | 'statement' | 'receipt', id: string) => call<{ path: string }>('POST', '/me/links', { kind, id });
 export const loadReferral = () => call<Referral>('GET', '/me/referral');
 export const claimReferral = (code: string) => call<unknown>('POST', '/wallet/referral/claim', { code });
+export type ReferralScope = 'ANY' | 'ORDER' | 'DELIVERY';
+export type SignupReferral = {
+  active: boolean;
+  code: string;
+  referrerAmount: number;
+  friendMax: number;
+  friendScope: ReferralScope;
+  referrerScope: ReferralScope;
+  rates: { productId: string; product: string; unit: string; perUnit: number }[];
+  joined: number;
+  ordered: number;
+  saved: number;
+  waiting: number;
+  welcome: { status: 'WAITING' | 'USED'; amount: number | null } | null;
+};
+export const loadSignupReferral = () => call<SignupReferral>('GET', '/me/signup-referral');
 export const checkPromo = (code: string, amount: number) => call<Promo>('POST', '/me/promo', { code, amount });
 
 // Support
@@ -226,8 +244,9 @@ export const openTicket = (input: { body: string; category: string; deliveryId?:
 export const replyTicket = (id: string, text: string) => call<unknown>('POST', `/me/support/${id}`, { body: text });
 
 // Joining
-export type JoinInput = AddressInput & { signUpToken: string; name: string; email?: string; language: Language };
+export type JoinInput = AddressInput & { signUpToken: string; name: string; email?: string; language: Language; referralCode?: string };
 export const join = (input: JoinInput) => open<SessionTokens>('POST', '/auth/onboard', input);
+export const checkReferralCode = (signUpToken: string, code: string) => open<{ valid: true }>('POST', '/auth/referral-check', { signUpToken, code });
 export const saveNewLead = (input: LeadInput & { signUpToken: string; name: string }) => open<unknown>('POST', '/auth/lead', input);
 
 /** Whole rupees, optional two decimals, as integer paisa. */

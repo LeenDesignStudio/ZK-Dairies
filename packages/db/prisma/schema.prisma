@@ -260,6 +260,10 @@ model Customer {
   notifyPref       NotifyPref?
   contactEmail     String?
   photoKey         String?
+  /// The customer's own code to share. A friend who signs up with it gets a discount.
+  referralCode     String?             @unique
+  signupReferrals  SignupReferral[]    @relation("SignupReferrer")
+  signupReferredBy SignupReferral?     @relation("SignupReferee")
 }
 
 model FamilyContact {
@@ -366,6 +370,7 @@ model Product {
   inApp          Boolean          @default(true)
   imageKey       String?
   prices         ProductPrice[]
+  referralRate   ReferralRate?
 }
 
 model Subscription {
@@ -1068,6 +1073,40 @@ model Referral {
   referee    Customer? @relation("ReferralReceived", fields: [refereeId], references: [id])
 }
 
+/// What a friend who signed up with a referral code saves on each unit of a product in the first order.
+model ReferralRate {
+  id         String  @id @default(cuid())
+  productId  String  @unique
+  /// Paisa off each unit, for example 1000 for Rs 10 off every 1 kg pack.
+  perUnit    Int
+  active     Boolean @default(true)
+  product    Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+/// A customer who signed up with another customer's referral code.
+/// The friend's discount comes off their first order. Once it is used, the referrer's discount comes off their next order.
+model SignupReferral {
+  id                String    @id @default(cuid())
+  code              String
+  referrerId        String
+  refereeId         String    @unique
+  friendAmount      Int?
+  friendAppliedAt   DateTime?
+  friendRefType     String?
+  friendRefId       String?
+  referrerAmount    Int?
+  referrerAppliedAt DateTime?
+  referrerRefType   String?
+  referrerRefId     String?
+  createdAt         DateTime  @default(now())
+  referrer          Customer  @relation("SignupReferrer", fields: [referrerId], references: [id])
+  referee           Customer  @relation("SignupReferee", fields: [refereeId], references: [id])
+
+  @@index([referrerId, friendAppliedAt, referrerAppliedAt])
+  @@index([friendRefType, friendRefId])
+  @@index([referrerRefType, referrerRefId])
+}
+
 model LoyaltyRule {
   id           String  @id @default(cuid())
   name         String
@@ -1127,6 +1166,8 @@ model Order {
   lines      OrderLine[]
 
   number Int @unique @default(autoincrement())
+  /// Taken off the line amounts, for example a signup referral discount. total is what was charged.
+  discount Int @default(0)
 
   @@index([customerId, date])
 }

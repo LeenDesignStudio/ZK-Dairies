@@ -7,6 +7,7 @@ import { MAPS, STORAGE, WHATSAPP } from '../providers/tokens.js';
 import { loadOutByProduct } from '../inventory/balance.js';
 import { NotifyService } from '../notify/notify.service.js';
 import { WhatsAppUpdates } from '../whatsapp/updates.service.js';
+import { SignupReferralService } from '../referrals/signup-referral.service.js';
 import { RewardsService } from '../rewards/rewards.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
 import { paysCash } from '../reconciliation/reconcile.js';
@@ -119,6 +120,7 @@ export class DispatchService {
     @Inject(RewardsService) private readonly rewards: RewardsService,
     @Optional() @Inject(NotifyService) private readonly notify?: NotifyService,
     @Optional() @Inject(WhatsAppUpdates) private readonly updates?: WhatsAppUpdates,
+    @Optional() @Inject(SignupReferralService) private readonly referrals?: SignupReferralService,
   ) {}
 
   async board(date: string, slot: SlotName): Promise<Board> {
@@ -312,6 +314,12 @@ export class DispatchService {
     } catch (error) {
       const message = error instanceof Error ? error.message : 'failed';
       console.error(`Delivery reward: ${message}`);
+    }
+    try {
+      await this.referrals?.onDelivery(deliveryId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'failed';
+      console.error(`Referral discount: ${message}`);
     }
   }
 

@@ -15,9 +15,10 @@ import { PlansService } from './plans.service.js';
 import { ReminderJob } from './reminder.job.js';
 import { BillingModule } from '../billing/billing.module.js';
 import { RewardsModule } from '../rewards/rewards.module.js';
+import { ReferralsModule } from '../referrals/referrals.module.js';
 
 @Module({
-  imports: [DatabaseModule, AuthModule, CustomerAuthModule, ProvidersModule, ScheduleModule, TopUpModule, WalletModule, NotifyModule, BillingModule, RewardsModule],
+  imports: [DatabaseModule, AuthModule, CustomerAuthModule, ProvidersModule, ScheduleModule, TopUpModule, WalletModule, NotifyModule, BillingModule, RewardsModule, ReferralsModule],
   controllers: [CatalogController, OnboardController, MeController],
   providers: [MeService, PlansService, MoneyService, AccountService, ReminderJob],
 })

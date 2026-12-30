@@ -15,6 +15,7 @@ import { zoneForPoint, type ZoneShape } from '../whatsapp/zone.js';
 import { NotifyService } from '../notify/notify.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
 import { PlansService } from './plans.service.js';
+import { SignupReferralService } from '../referrals/signup-referral.service.js';
 import { asDay, dayIso, isoDate, orderAmount, spanDays, statementCsv, validPin, validStars } from './rules.js';
 
 const FAMILY_LIMIT = 5;
@@ -104,6 +105,8 @@ const onboardSchema = addressSchema.extend({
   name: z.string().trim().min(2).max(80),
   email: z.union([z.literal(''), z.string().trim().email().max(120)]).optional(),
   language: z.enum(['EN', 'UR']).default('EN'),
+  /** A friend's code. The friend's discount comes off this customer's first order. */
+  referralCode: z.string().trim().max(20).optional(),
 });
 
 type SlotName = 'MORNING' | 'EVENING';
@@ -128,6 +131,7 @@ export class MeService {
     @Optional() @Inject(NotifyService) private readonly notify?: NotifyService,
     @Optional() @Inject(MAPS) private readonly maps?: MapsProvider,
     @Optional() @Inject(MASK) private readonly mask?: MaskProvider,
+    @Optional() @Inject(SignupReferralService) private readonly referrals?: SignupReferralService,
   ) {}
 
   async home(header: string | undefined): Promise<{
@@ -543,7 +547,7 @@ export class MeService {
   async placeOrder(
     header: string | undefined,
     body: unknown,
-  ): Promise<{ id: string; number: number; total: number; status: string }> {
+  ): Promise<{ id: string; number: number; total: number; discount: number; status: string }> {
     const customerId = await this.customers.customerId(header);
     const input = parseBody(orderSchema, body);
     await this.requirePin(customerId, input.pin);
@@ -561,7 +565,7 @@ export class MeService {
     if (!wallet) {
       throw new NotFoundException('Wallet not found');
     }
-    const priced = [];
+    const priced: { productId: string; qty: number; unitPrice: number; amount: number }[] = [];
     for (const line of input.lines) {
       const product = await this.product(line.productId);
       priced.push({ productId: product.id, qty: line.qty, unitPrice: product.price, amount: line.qty * product.price });
@@ -570,25 +574,34 @@ export class MeService {
     if (total === null || total < 1) {
       throw new BadRequestException('That order is empty');
     }
-    const order = await this.prisma.order.create({
-      data: {
-        customerId,
-        walletId: wallet.id,
-        addressId: address.id,
-        date: asDay(date),
-        status: 'PENDING',
-        total,
-        lines: { create: priced },
-      },
+    // The order and any referral discount it claims are saved together.
+    const order = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.order.create({
+        data: {
+          customerId,
+          walletId: wallet.id,
+          addressId: address.id,
+          date: asDay(date),
+          status: 'PENDING',
+          total,
+          lines: { create: priced },
+        },
+      });
+      const discount = this.referrals ? await this.referrals.claimForOrder(tx, customerId, created.id, priced) : 0;
+      if (discount < 1) {
+        return created;
+      }
+      return tx.order.update({ where: { id: created.id }, data: { discount, total: total - discount } });
     });
     try {
       await this.wallets.confirmOrder(order.id);
     } catch (error) {
       await this.prisma.order.update({ where: { id: order.id }, data: { status: 'CANCELLED' } });
+      await this.referrals?.release('Order', order.id);
       throw error;
     }
     await this.tell(customerId, 'ORDER');
-    return { id: order.id, number: order.number, total, status: 'CONFIRMED' };
+    return { id: order.id, number: order.number, total: order.total, discount: order.discount, status: 'CONFIRMED' };
   }
 
   async startTopUp(header: string | undefined, body: unknown): Promise<{ id: string; url: string; status: 'PENDING' }> {
@@ -726,12 +739,14 @@ export class MeService {
     const input = parseBody(onboardSchema, body);
     const phone = await this.customers.signUpPhone(input.signUpToken);
     const zone = await this.zoneAt(input.lat, input.lng);
+    const referrer = input.referralCode && this.referrals ? await this.referrals.referrerFor(input.referralCode, phone) : null;
     try {
       const id = await this.prisma.$transaction(async (tx) => {
         const customer = await tx.customer.create({
           data: { name: input.name, phone, contactEmail: input.email ? input.email : null, language: input.language, status: 'ACTIVE', billingMode: 'WALLET' },
         });
         await tx.wallet.create({ data: { id: `wal_${customer.id}`, customerId: customer.id, balance: 0 } });
+        await this.referrals?.onSignUp(tx, customer.id, referrer);
         await tx.address.create({
           data: {
             customerId: customer.id,

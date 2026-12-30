@@ -72,6 +72,7 @@ export default function OrderScreen() {
         {order.lines.map((line) => (
           <KeyValue key={line.productId} label={`${line.qty} × ${line.product} ${line.unit}`} value={formatRupees(line.amount)} />
         ))}
+        {order.discount > 0 ? <KeyValue label={w('cust.order.referralDiscount')} value={`− ${formatRupees(order.discount)}`} /> : null}
         <Rule />
         <KeyValue label={w('cust.order.total')} value={formatRupees(order.total)} />
       </Card>
