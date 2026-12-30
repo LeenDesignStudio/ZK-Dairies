@@ -79,8 +79,13 @@ export function deliveryDrafts(input: {
   deliveredQty: number;
   unitPrice: number;
   netCharged: number;
+  /** Invoice customers pay for delivered stops on the weekly invoice, not from the wallet. */
+  onInvoice?: boolean;
 }): LedgerDraft[] {
   if (input.status === 'DELIVERED') {
+    if (input.onInvoice) {
+      return [];
+    }
     const billedQty = Math.max(input.plannedQty, input.deliveredQty);
     const charge = billedQty * input.unitPrice;
     const short = Math.max(0, input.plannedQty - input.deliveredQty) * input.unitPrice;

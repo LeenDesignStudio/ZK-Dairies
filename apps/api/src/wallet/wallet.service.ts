@@ -228,6 +228,7 @@ export class WalletService {
   }): Promise<void> {
     const wallet = await this.requireWallet(input.customerId);
     const zoneMin = await this.zoneMinimum(input.zoneId, input.customerId);
+    const customer = await this.prisma.customer.findUnique({ where: { id: input.customerId }, select: { billingMode: true } });
     const now = input.now ?? new Date();
     const outcome = await this.prisma.$transaction(async (tx) => {
       const locked = await this.lock(tx, wallet.id);
@@ -239,6 +240,7 @@ export class WalletService {
         deliveredQty: input.deliveredQty,
         unitPrice: input.unitPrice,
         netCharged: netCharged(prior),
+        onInvoice: customer?.billingMode === 'INVOICE',
       });
       const posted = await this.postDrafts(tx, locked, zoneMin, drafts, 'Delivery', input.deliveryId);
       await tx.delivery.update({

@@ -1,7 +1,7 @@
 import { direction, type Locale } from '@zk/i18n';
 import { Check, ChevronLeft, Delete, ImageIcon, Minus, Plus, type LucideIcon } from 'lucide-react-native';
-import { createContext, useContext, useRef, useState, type ComponentRef, type ReactNode } from 'react';
-import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
+import { createContext, useContext, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Image, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { textAlignFor } from './align';
 import {
@@ -85,6 +85,27 @@ export function Txt({
 
 export type TabItem = { key: string; label: string; icon: Icon; onPress: () => void };
 
+/**
+ * Keyboard height on Android. The app draws edge to edge, so adjustResize no longer lifts the
+ * pinned footer, and a screen opened while the keyboard is already up gets no show event.
+ */
+function useAndroidKeyboard(): number {
+  const [height, setHeight] = useState(() => (Platform.OS === 'android' ? (Keyboard.metrics()?.height ?? 0) : 0));
+  useEffect(() => {
+    if (Platform.OS !== 'android') {
+      return undefined;
+    }
+    setHeight(Keyboard.metrics()?.height ?? 0);
+    const shown = Keyboard.addListener('keyboardDidShow', (event) => setHeight(event.endCoordinates.height));
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setHeight(0));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
+  return height;
+}
+
 /** The frame every screen uses: a header, a scrolling middle, then a pinned footer and tab bar. */
 export function Scaffold({
   locale,
@@ -107,10 +128,11 @@ export function Scaffold({
 }) {
   const insets = useSafeAreaInsets();
   const flow = direction(locale);
+  const keyboard = useAndroidKeyboard();
   return (
     <LocaleContext.Provider value={locale}>
       <View style={{ flex: 1, backgroundColor: surface, direction: flow, alignItems: 'center' }}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, width: '100%' }}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, width: '100%', paddingBottom: keyboard }}>
           {header ? (
             <View style={{ width: '100%', maxWidth: flushHeader ? undefined : MAX_WIDTH, alignSelf: 'center', paddingTop: flushHeader ? 0 : insets.top + 16, paddingHorizontal: flushHeader ? 0 : 20 }}>{header}</View>
           ) : null}

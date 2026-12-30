@@ -6,6 +6,9 @@ appId: pk.zkpremier.customer.dev
 - tapOn: "JazzCash"
 - tapOn: "Pay PKR.*"
 - runFlow: pin.yaml
+# The checkout opens in the phone's browser; come back to the app to see the result.
+- launchApp:
+    stopApp: false
 - extendedWaitUntil:
     visible: "Approve the payment|PKR.*1,000 added"
     timeout: 15000

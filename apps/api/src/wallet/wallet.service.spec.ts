@@ -47,7 +47,7 @@ type Data = {
     autoTopUp: boolean;
   };
   entries: Entry[];
-  customer: { id: string; phone: string; language: 'EN' | 'UR'; whatsappOptIn: boolean };
+  customer: { id: string; phone: string; language: 'EN' | 'UR'; whatsappOptIn: boolean; billingMode: 'WALLET' | 'INVOICE' };
   tokens: { customerId: string; token: string }[];
   notifications: { customerId: string; title: string; body: string; status: string }[];
   subscriptions: Subscription[];
@@ -71,7 +71,7 @@ function harness(): {
   const data: Data = {
     wallet: { id: 'wal_1', customerId: 'cus_1', balance: 100, minBalance: 0, creditLimit: 0, autoTopUp: false },
     entries: [],
-    customer: { id: 'cus_1', phone: '+923001110001', language: 'EN', whatsappOptIn: true },
+    customer: { id: 'cus_1', phone: '+923001110001', language: 'EN', whatsappOptIn: true, billingMode: 'WALLET' },
     tokens: [{ customerId: 'cus_1', token: 'device-1' }],
     notifications: [],
     subscriptions: [{ id: 'sub_1', customerId: 'cus_1', qtyPerDay: 1, slot: 'MORNING', status: 'ACTIVE' }],
@@ -463,6 +463,26 @@ describe('wallet service', () => {
     expect(data.wallet.balance).toBe(150);
     expect(data.entries).toHaveLength(0);
     expect(data.deliveries[0]?.status).toBe('OUT');
+  });
+
+  it('delivers to an invoice customer without charging the wallet', async () => {
+    const { service, data } = harness();
+    data.customer.billingMode = 'INVOICE';
+    data.wallet.balance = 0;
+    data.deliveries.push({ id: 'del_1', status: 'OUT', qty: 2, unitPrice: null, failureReason: null });
+    await service.applyDelivery({
+      deliveryId: 'del_1',
+      customerId: 'cus_1',
+      zoneId: 'z1',
+      status: 'DELIVERED',
+      reason: null,
+      plannedQty: 2,
+      deliveredQty: 1,
+      unitPrice: 100,
+    });
+    expect(data.wallet.balance).toBe(0);
+    expect(data.entries).toHaveLength(0);
+    expect(data.deliveries[0]).toMatchObject({ status: 'DELIVERED', qty: 1, unitPrice: 100 });
   });
 
   it('credits a missed delivery only when it was already charged', async () => {

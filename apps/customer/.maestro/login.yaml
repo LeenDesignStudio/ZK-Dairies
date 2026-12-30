@@ -10,6 +10,7 @@ appId: pk.zkpremier.customer.dev
 - tapOn:
     id: "Code"
 - inputText: ${CODE}
+- tapOn: "Verify and continue"
 - extendedWaitUntil:
     visible: "Wallet balance"
     timeout: 10000

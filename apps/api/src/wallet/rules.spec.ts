@@ -100,6 +100,31 @@ describe('delivery drafts', () => {
     expect(netCharged([{ amount: -200 }, { amount: 100 }])).toBe(100);
   });
 
+  it('leaves a delivered stop to the invoice for invoice customers', () => {
+    expect(
+      deliveryDrafts({
+        deliveryId: 'del_1',
+        status: 'DELIVERED',
+        plannedQty: 2,
+        deliveredQty: 1,
+        unitPrice: 100,
+        netCharged: 0,
+        onInvoice: true,
+      }),
+    ).toEqual([]);
+    expect(
+      deliveryDrafts({
+        deliveryId: 'del_1',
+        status: 'FAILED',
+        plannedQty: 2,
+        deliveredQty: 0,
+        unitPrice: 100,
+        netCharged: 200,
+        onInvoice: true,
+      }),
+    ).toEqual([{ amount: 200, type: 'CREDIT', key: 'delivery-credit:del_1' }]);
+  });
+
   it('charges a full delivery once and credits a miss only after a charge', () => {
     expect(
       deliveryDrafts({
