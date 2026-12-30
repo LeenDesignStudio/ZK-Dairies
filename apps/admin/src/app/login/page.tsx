@@ -1,6 +1,6 @@
 'use client';
 
-import { Lock } from 'lucide-react';
+import { ChevronDown, Globe, Lock } from 'lucide-react';
 import Image from 'next/image';
 import { useRef, useState, type FormEvent } from 'react';
 import mark from '@/assets/mark.png';
@@ -150,14 +150,18 @@ export default function LoginPage() {
           <p className="mt-4 max-w-sm text-sm text-white/70">{t('admin.login.headlineLead')}</p>
         </div>
       </section>
-      <div className="flex flex-col justify-center bg-white px-8 py-12 sm:px-16">
-        <div className="mx-auto w-full max-w-md">
-          <div className="mb-8 flex justify-end">
-            <select className="h-8 rounded-md border border-[#E2E9E5] px-2 text-xs" value={locale} aria-label={t('admin.language')} onChange={(event) => setLocale(event.target.value === 'ur' ? 'ur' : 'en')}>
+      <div className="relative flex flex-col justify-center bg-white px-8 py-12 sm:px-16">
+        <div className="absolute end-6 top-6 sm:end-8 sm:top-8">
+          <div className="relative text-[#4A5A52] transition-colors hover:text-[#0E2218]">
+            <Globe aria-hidden className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2" />
+            <select className="h-9 cursor-pointer appearance-none rounded-full border border-[#E2E9E5] bg-white py-0 ps-9 pe-8 text-sm font-medium text-inherit transition-colors hover:border-[#C9D6CF] hover:bg-[#F6F8F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E7D46]/30" value={locale} aria-label={t('admin.language')} onChange={(event) => setLocale(event.target.value === 'ur' ? 'ur' : 'en')}>
               <option value="en">{t('admin.language.en')}</option>
               <option value="ur">{t('admin.language.ur')}</option>
             </select>
+            <ChevronDown aria-hidden className="pointer-events-none absolute end-3 top-1/2 size-3.5 -translate-y-1/2" />
           </div>
+        </div>
+        <div className="mx-auto w-full max-w-md">
           {step === 'code' ? (
             <form onSubmit={onCode}>
               <h1 className="text-4xl font-semibold tracking-tight text-[#0E2218]">{w('desk.login.codeTitle')}</h1>
@@ -218,7 +222,7 @@ export default function LoginPage() {
               ) : null}
               <label className="mt-8 flex flex-col gap-2 text-sm font-medium">
                 {t('admin.login.email')}
-                <input className={fieldClass} type="email" autoComplete="username" placeholder="sana@zkpremier.pk" value={email} onChange={(event) => { setEmail(event.target.value); setLockedUntil(null); setResetSent(''); }} required />
+                <input className={fieldClass} type="email" autoComplete="username" placeholder="name@zkpremier.pk" value={email} onChange={(event) => { setEmail(event.target.value); setLockedUntil(null); setResetSent(''); }} required />
               </label>
               <label className="mt-4 flex flex-col gap-2 text-sm font-medium">
                 {t('admin.login.password')}
@@ -254,7 +258,7 @@ export default function LoginPage() {
                   )}
                 </div>
               ) : (
-                <p className="mt-4 rounded-xl bg-[#EAF5EE] p-4 text-sm text-[#4A5A52]">{t('admin.login.totpNote')}</p>
+                <p className="mt-4 rounded-xl bg-[#EAF5EE] p-4 text-sm text-[#4A5A52]">{t('admin.login.noAccount')}</p>
               )}
             </form>
           )}

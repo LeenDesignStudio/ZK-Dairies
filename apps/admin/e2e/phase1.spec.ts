@@ -35,7 +35,7 @@ test('rejects a wrong password', async ({ page }) => {
   await page.getByLabel('Email').fill('viewer@zk.test');
   await page.getByLabel('Password').fill('wrong-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByText('Email or password is incorrect')).toBeVisible();
+  await expect(page.getByText('Incorrect email or password.')).toBeVisible();
 });
 
 for (const role of roles) {
