@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Drawer, Notice, Segmented, SelectField, TextField, Toggle, buttons, control, area } from '@/components/kit';
 import { StreetMap, type MapPoint } from '@/components/street-map';
 import { useAct, useLoad, useWords } from '@/lib/page';
-import { LAHORE, cornersOf, zoneAt, type Zone } from '@/lib/zones';
+import { LAHORE, cornersOf, holesOf, zoneAt, type Zone } from '@/lib/zones';
 
 type Slot = 'MORNING' | 'EVENING';
 type Options = { products: { id: string; label: string }[]; earliest: Record<Slot, string> };
@@ -94,7 +94,8 @@ export function CustomerForm({ open, lead, onClose, onDone }: { open: boolean; l
           <StreetMap
             className="h-[220px] rounded-xl"
             center={start ?? LAHORE}
-            zones={shapes.filter((row) => row.active).map((row) => ({ id: row.id, name: row.name, points: cornersOf(row.polygon) }))}
+            zones={shapes.filter((row) => row.active).map((row) => ({ id: row.id, name: row.name, points: cornersOf(row.polygon), holes: holesOf(row.polygon) }))}
+            selectedZoneId={zone?.id ?? null}
             riders={pin ? [{ id: 'pin', lat: pin.lat, lng: pin.lng, initials: '•', tone: outside ? 'late' : 'onTime', title: address }] : []}
             onPick={setPin}
           />

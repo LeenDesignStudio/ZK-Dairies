@@ -8,7 +8,7 @@ import { DataTable, Notice, TextField, Toggle, buttons } from '@/components/kit'
 import { Panel, panel } from '@/components/screen';
 import { StreetMap } from '@/components/street-map';
 import { useAct, useCan, useLoad, useWords } from '@/lib/page';
-import { LAHORE, cornersOf, type SlotSettings, type Zone } from '@/lib/zones';
+import { LAHORE, cornersOf, holesOf, type SlotSettings, type Zone } from '@/lib/zones';
 
 export default function ZonesPage() {
   const { w, number } = useWords();
@@ -25,7 +25,7 @@ export default function ZonesPage() {
   const zones = data ?? [];
   const current = zones.find((zone) => zone.id === picked) ?? zones.find((zone) => zone.active) ?? zones[0];
   const shapes = useMemo(
-    () => (data ?? []).map((zone) => ({ id: zone.id, name: zone.name, points: cornersOf(zone.polygon), tone: zone.active ? ('zone' as const) : ('late' as const) })),
+    () => (data ?? []).map((zone) => ({ id: zone.id, name: zone.name, points: cornersOf(zone.polygon), holes: holesOf(zone.polygon), tone: zone.active ? ('zone' as const) : ('late' as const) })),
     [data],
   );
   const toggle = async (zone: Zone, active: boolean) => {
@@ -50,7 +50,7 @@ export default function ZonesPage() {
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <section className={panel}>
           <h2 className="mb-3 text-base font-semibold text-[#0E2218]">{w('ops.zone.zones')}</h2>
-          <StreetMap className="h-[400px]" center={LAHORE} zones={shapes}>
+          <StreetMap className="h-[400px]" center={LAHORE} zones={shapes} selectedZoneId={picked} onSelectZone={setPicked}>
             {canWrite ? (
               <div className="absolute start-4 top-4 z-10 flex gap-2">
                 <Link href="/zones/new" className="flex h-9 items-center gap-2 rounded-lg bg-[#0E2218] px-3.5 text-[13px] font-bold text-white">

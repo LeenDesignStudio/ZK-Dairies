@@ -18,12 +18,7 @@ export type SlotSettings = { morning: Span; evening: Span; sundays: boolean; hol
 
 export const LAHORE: MapPoint = { lat: 31.5204, lng: 74.3587 };
 
-/** The corners of a saved shape, without the last one that only closes it. */
-export function cornersOf(polygon: unknown): MapPoint[] {
-  if (typeof polygon !== 'object' || polygon === null || !('coordinates' in polygon) || !Array.isArray(polygon.coordinates)) {
-    return [];
-  }
-  const ring: unknown = polygon.coordinates[0];
+function ringPoints(ring: unknown): MapPoint[] {
   if (!Array.isArray(ring)) {
     return [];
   }
@@ -31,6 +26,52 @@ export function cornersOf(polygon: unknown): MapPoint[] {
   const first = points[0];
   const last = points.at(-1);
   return first && last && points.length > 1 && first.lat === last.lat && first.lng === last.lng ? points.slice(0, -1) : points;
+}
+
+function ringsOf(polygon: unknown): unknown[] {
+  return typeof polygon === 'object' && polygon !== null && 'coordinates' in polygon && Array.isArray(polygon.coordinates) ? polygon.coordinates : [];
+}
+
+/** The corners of a saved shape, without the last one that only closes it. */
+export function cornersOf(polygon: unknown): MapPoint[] {
+  return ringPoints(ringsOf(polygon)[0]);
+}
+
+/** Areas cut out of a shape, such as a neighbourhood inside a wider area. */
+export function holesOf(polygon: unknown): MapPoint[][] {
+  return ringsOf(polygon)
+    .slice(1)
+    .map(ringPoints)
+    .filter((ring) => ring.length >= 3);
+}
+
+function ringContains(ring: MapPoint[], point: MapPoint): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i];
+    const b = ring[j];
+    if (a && b && a.lng > point.lng !== b.lng > point.lng && point.lat < ((b.lat - a.lat) * (point.lng - a.lng)) / (b.lng - a.lng) + a.lat) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function ringArea(ring: MapPoint[]): number {
+  let sum = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i];
+    const b = ring[j];
+    if (a && b) {
+      sum += b.lng * a.lat - a.lng * b.lat;
+    }
+  }
+  return Math.abs(sum) / 2;
+}
+
+/** Plane area of a shape with its holes removed, only to rank zones against each other. */
+export function areaOf(polygon: unknown): number {
+  return holesOf(polygon).reduce((area, hole) => area - ringArea(hole), ringArea(cornersOf(polygon)));
 }
 
 /** "6–9 am" */
@@ -41,20 +82,11 @@ export function spanText({ from, to }: Span): string {
   return start.half === end.half ? `${start.text}–${end.text} ${end.half}` : `${start.text} ${start.half}–${end.text} ${end.half}`;
 }
 
-/** The zone a pin falls in, if any. The API checks again when the account is saved. */
+/** The zone a pin falls in, if any: the smallest active zone containing it, as the API decides. The API checks again when the account is saved. */
 export function zoneAt(zones: readonly Zone[], point: MapPoint): Zone | null {
-  return (
-    zones.find((zone) => {
-      const ring = cornersOf(zone.polygon);
-      let inside = false;
-      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-        const a = ring[i];
-        const b = ring[j];
-        if (a && b && a.lng > point.lng !== b.lng > point.lng && point.lat < ((b.lat - a.lat) * (point.lng - a.lng)) / (b.lng - a.lng) + a.lat) {
-          inside = !inside;
-        }
-      }
-      return zone.active && inside;
-    }) ?? null
+  const matches = zones.filter(
+    (zone) => zone.active && ringContains(cornersOf(zone.polygon), point) && !holesOf(zone.polygon).some((hole) => ringContains(hole, point)),
   );
+  matches.sort((left, right) => areaOf(left.polygon) - areaOf(right.polygon) || left.name.localeCompare(right.name));
+  return matches[0] ?? null;
 }

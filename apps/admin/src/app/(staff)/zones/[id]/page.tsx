@@ -8,7 +8,7 @@ import { Panel } from '@/components/screen';
 import { StreetMap, type MapPoint } from '@/components/street-map';
 import { rupeesToPaisa } from '@/lib/money';
 import { useAct, useCan, useLoad, useWords } from '@/lib/page';
-import { LAHORE, cornersOf, spanText, type SlotName, type SlotSettings, type Zone } from '@/lib/zones';
+import { LAHORE, cornersOf, holesOf, spanText, type SlotName, type SlotSettings, type Zone } from '@/lib/zones';
 
 type Rider = { id: string; name: string; active: boolean };
 const textOf = (points: readonly MapPoint[]) => points.map((point) => `${point.lat},${point.lng}`).join(';');
@@ -41,7 +41,7 @@ function Editor({ zone, others }: { zone: Zone | null; others: Zone[] }) {
   const corners = textOf(points);
   const [began] = useState(corners);
   const inside = useLoad<{ customers: number; leads: number }>(points.length >= 3 ? `/ops/zones/inside?corners=${encodeURIComponent(corners)}` : null);
-  const shapes = useMemo(() => others.filter((row) => row.active).map((row) => ({ id: row.id, name: row.name, points: cornersOf(row.polygon) })), [others]);
+  const shapes = useMemo(() => others.filter((row) => row.active).map((row) => ({ id: row.id, name: row.name, points: cornersOf(row.polygon), holes: holesOf(row.polygon) })), [others]);
   const draft = useMemo(() => ({ label: name.trim() ? w('ops.zone.drawing', { name: name.trim() }) : '', points }), [name, points, w]);
 
   const save = async () => {

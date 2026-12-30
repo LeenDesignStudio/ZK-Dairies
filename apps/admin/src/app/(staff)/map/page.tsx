@@ -7,6 +7,7 @@ import { Notice, buttons } from '@/components/kit';
 import { StreetMap, TONE, type MapRider, type MapZone, type RiderTone } from '@/components/street-map';
 import { useLocale } from '@/lib/locale';
 import { useAct, useCan, useWords } from '@/lib/page';
+import { cornersOf, holesOf } from '@/lib/zones';
 import { messageFrom, useSession } from '@/lib/session';
 
 type Rider = {
@@ -31,19 +32,6 @@ const OFFLINE_AFTER_MS = 5 * 60_000;
 const CLOCK_MS = 15_000;
 
 const STATUS_TEXT: Record<RiderTone, string> = { onTime: 'text-[#14532D]', late: 'text-[#9A3412]', offline: 'text-[#4A5A52]' };
-
-function corners(polygon: unknown): { lat: number; lng: number }[] {
-  if (typeof polygon !== 'object' || polygon === null || !('coordinates' in polygon) || !Array.isArray(polygon.coordinates)) {
-    return [];
-  }
-  const outer: unknown = polygon.coordinates[0];
-  if (!Array.isArray(outer)) {
-    return [];
-  }
-  return outer.flatMap((pair: unknown) =>
-    Array.isArray(pair) && typeof pair[0] === 'number' && typeof pair[1] === 'number' ? [{ lng: pair[0], lat: pair[1] }] : [],
-  );
-}
 
 function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -118,10 +106,15 @@ export default function LiveMapPage() {
 
   const mapZones = useMemo<MapZone[]>(() => {
     const lateZones = new Set(shownRiders.filter((rider) => toneOf(rider, now) === 'late').flatMap((rider) => rider.zones.map((zone) => zone.id)));
-    return zones
-      .filter((zone) => filter === null || zone.id === filter)
-      .map((zone) => ({ id: zone.id, name: zone.name, points: corners(zone.polygon), tone: lateZones.has(zone.id) ? ('late' as const) : ('zone' as const) }));
-  }, [zones, filter, shownRiders, now]);
+    // Every zone stays on the map; the selected one is highlighted and named.
+    return zones.map((zone) => ({
+      id: zone.id,
+      name: zone.name,
+      points: cornersOf(zone.polygon),
+      holes: holesOf(zone.polygon),
+      tone: lateZones.has(zone.id) ? ('late' as const) : ('zone' as const),
+    }));
+  }, [zones, shownRiders, now]);
 
   const pins = useMemo<MapRider[]>(
     () =>
@@ -152,7 +145,7 @@ export default function LiveMapPage() {
   };
 
   const statusLabel: Record<RiderTone, string> = { onTime: t('admin.ops.onTime'), late: t('admin.ops.late'), offline: t('admin.ops.noSignal') };
-  const tabs = [{ id: null, name: t('admin.ops.allZones') }, ...zones.map((zone) => ({ id: zone.id, name: zone.name }))];
+  const sortedZones = useMemo(() => [...zones].sort((left, right) => left.name.localeCompare(right.name)), [zones]);
 
   return (
     <div className="flex h-[calc(100vh-4rem)] min-h-[640px] flex-col gap-5">
@@ -161,29 +154,24 @@ export default function LiveMapPage() {
           <h1 className="text-[28px] font-bold text-[#0E2218]">{t('admin.ops.liveTitle')}</h1>
           <p className="text-sm text-[#4A5A52]">{t('admin.ops.liveSummary').replace('{count}', String(riders.length))}</p>
         </div>
-        <div className="flex h-10 min-w-0 flex-1 rounded-[10px] bg-[#F1F5F3] p-[3px]" role="tablist" aria-label={t('admin.ops.zones')}>
-          {tabs.map((tab) => {
-            const selected = tab.id === filter;
-            return (
-              <button
-                key={tab.id ?? 'all'}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                className={`flex min-w-0 flex-1 items-center justify-center truncate rounded-lg px-2 text-[13px] ${selected ? 'bg-white font-semibold text-[#0E2218]' : 'text-[#4A5A52]'}`}
-                onClick={() => setFilter(tab.id)}
-              >
-                {tab.name}
-              </button>
-            );
-          })}
-        </div>
+        {/* With a city's worth of zones a row of tabs cannot fit, so the zone is chosen from a list (type to jump) or by clicking it on the map. */}
+        <select
+          aria-label={t('admin.ops.zones')}
+          className="h-10 w-[260px] shrink-0 rounded-[10px] border border-[#E2E9E5] bg-[#F1F5F3] px-3 text-[13px] font-semibold text-[#0E2218]"
+          value={filter ?? ''}
+          onChange={(event) => setFilter(event.target.value === '' ? null : event.target.value)}
+        >
+          <option value="">{t('admin.ops.allZones')}</option>
+          {sortedZones.map((zone) => (
+            <option key={zone.id} value={zone.id}>{zone.name}</option>
+          ))}
+        </select>
       </header>
       <FleetTabs active="/map" />
       {error || failed ? <Notice tone="danger">{error || failed}</Notice> : null}
       {note ? <Notice tone="success">{note}</Notice> : null}
       <div className="flex min-h-0 flex-1 gap-4">
-        <StreetMap className="min-w-0 flex-1 border border-[#E2E9E5]" center={LAHORE} zones={mapZones} riders={pins} fitKey={filter ?? 'all'}>
+        <StreetMap className="min-w-0 flex-1 border border-[#E2E9E5]" center={LAHORE} zones={mapZones} riders={pins} fitKey={filter ?? 'all'} selectedZoneId={filter} onSelectZone={setFilter}>
           <div className="pointer-events-none absolute bottom-[15px] start-[15px] z-10 flex items-center gap-3.5 rounded-[10px] bg-white px-3 py-2.5">
             {(['onTime', 'late', 'offline'] as const).map((tone) => (
               <span key={tone} className="flex items-center gap-1.5 text-xs text-[#0E2218]">
