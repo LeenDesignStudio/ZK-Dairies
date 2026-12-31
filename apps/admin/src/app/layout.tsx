@@ -10,6 +10,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: t('en', 'admin.title'),
   description: t('en', 'admin.subtitle'),
+  icons: { icon: '/icon.png', apple: '/apple-icon.png' },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

@@ -20,9 +20,11 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
+import mark from '@/assets/mark.png';
 import { useLocale } from '@/lib/locale';
 import { useSession } from '@/lib/session';
 
@@ -111,10 +113,8 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen bg-[#F6F8F7] print:bg-white">
       <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col overflow-hidden bg-[#0E2218] text-white print:hidden">
         <div className="flex items-center gap-2 px-5 py-5">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-white text-[#00803A]">
-            <svg viewBox="0 0 24 24" className="size-5" aria-hidden="true">
-              <path fill="currentColor" d="M12 2.5c1.8 3.6 6.5 5.6 6.5 10.2a6.5 6.5 0 1 1-13 0C5.5 8.1 10.2 6.1 12 2.5z" />
-            </svg>
+          <span className="flex size-9 items-center justify-center rounded-lg bg-white">
+            <Image src={mark} alt="" className="size-7 object-contain" priority />
           </span>
           <span className="text-sm font-semibold tracking-tight">ZK Premier</span>
         </div>
