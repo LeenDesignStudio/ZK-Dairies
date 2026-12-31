@@ -1,4 +1,4 @@
-import { HttpException, Inject, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, HttpException, Inject, Injectable, NotFoundException, Optional, UnauthorizedException } from '@nestjs/common';
 import { PrismaClient } from '@zk/db';
 import { t } from '@zk/i18n';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
@@ -17,12 +17,19 @@ import {
   otpMatches,
   withinWindow,
 } from '../customer-auth/otp.js';
-import { SMS } from '../providers/tokens.js';
-import type { SmsProvider } from '../providers/types.js';
+import { PASSWORDS, type Passwords } from '../auth/passwords.js';
+import { sendCode } from '../customer-auth/send-code.js';
+import { SMS, WHATSAPP } from '../providers/tokens.js';
+import type { SmsProvider, WhatsAppProvider } from '../providers/types.js';
 
 export const RIDER_CODE = Symbol('RIDER_CODE');
 
-export type RiderView = { id: string; name: string; phone: string };
+export type RiderView = { id: string; name: string; phone: string; hasPin: boolean };
+type RiderRow = { id: string; name: string; phone: string; pinHash?: string | null };
+
+/** Wrong PINs in a row before the PIN locks, and for how long. */
+export const PIN_TRIES = 5;
+export const PIN_LOCK_MS = 15 * 60 * 1000;
 
 export type RiderSessionResult = {
   status: 'ACTIVE';
@@ -46,17 +53,21 @@ export class RiderAuthService {
   private readonly refreshSecret: string;
   private readonly reviewer: ReviewerLogin | null;
   private readonly probes = new Map<string, number[]>();
+  private readonly otpTemplate: string;
 
   constructor(
     @Inject(PrismaClient) private readonly prisma: PrismaClient,
     @Inject(SMS) private readonly sms: SmsProvider,
     @Inject(NOW) private readonly now: () => Date,
     @Inject(RIDER_CODE) private readonly code: () => string,
+    @Optional() @Inject(PASSWORDS) private readonly passwords?: Passwords,
+    @Optional() @Inject(WHATSAPP) private readonly whatsapp?: WhatsAppProvider,
   ) {
     const env = loadEnv();
     this.accessKey = new TextEncoder().encode(env.JWT_ACCESS_SECRET);
     this.refreshSecret = env.JWT_REFRESH_SECRET;
     this.reviewer = reviewerLogin(env.REVIEWER_RIDER_PHONE, env.REVIEWER_RIDER_CODE, 'REVIEWER_RIDER');
+    this.otpTemplate = env.WHATSAPP_OTP_TEMPLATE;
   }
 
   async requestCode(rawPhone: string, ip: string): Promise<{ sent: true }> {
@@ -87,8 +98,65 @@ export class RiderAuthService {
         ip,
       },
     });
-    await this.sms.send({ to: phone, body: `${t('en', 'sms.otp')} ${code}. ${t('en', 'sms.otpExpiry')}` });
+    await sendCode(
+      { sms: this.sms, whatsapp: this.whatsapp, template: this.otpTemplate },
+      { to: phone, code, smsBody: `${t('en', 'sms.otp')} ${code}. ${t('en', 'sms.otpExpiry')}`, language: 'en' },
+    );
     return { sent: true };
+  }
+
+  /**
+   * Sign in with the PIN on a phone staff have approved. A phone that is new, revoked, or a rider with no PIN yet must
+   * sign in with a code first. Five wrong PINs lock it for 15 minutes.
+   */
+  async pinSignIn(rawPhone: string, pin: string, deviceId: string): Promise<RiderSessionResult> {
+    const phone = customerPhone(rawPhone);
+    if (phone === null || !/^\d{4}$/.test(pin) || !validDevice(deviceId) || !this.passwords) {
+      throw new UnauthorizedException('The PIN is not valid');
+    }
+    const rider = await this.prisma.rider.findUnique({ where: { phone } });
+    if (!rider || !rider.active) {
+      throw new UnauthorizedException('The PIN is not valid');
+    }
+    if (!rider.pinHash) {
+      throw new HttpException({ statusCode: 409, message: 'Sign in with a code first to set your PIN', reason: 'NO_PIN' }, 409);
+    }
+    const now = this.now();
+    if (rider.pinLockedUntil && rider.pinLockedUntil.getTime() > now.getTime()) {
+      throw new HttpException({ statusCode: 429, message: 'Too many wrong PINs. Sign in with a code, or try again in 15 minutes.', reason: 'LOCKED' }, 429);
+    }
+    const device = await this.prisma.riderDevice.findUnique({ where: { riderId_deviceId: { riderId: rider.id, deviceId } } });
+    if (!device?.approved || device.revokedAt) {
+      throw new HttpException({ statusCode: 409, message: 'Sign in with a code on this phone first', reason: 'NEW_DEVICE' }, 409);
+    }
+    if (!(await this.passwords.verify(rider.pinHash, pin))) {
+      const attempts = (rider.pinAttempts ?? 0) + 1;
+      const locked = attempts >= PIN_TRIES;
+      await this.prisma.rider.update({
+        where: { id: rider.id },
+        data: locked ? { pinAttempts: 0, pinLockedUntil: new Date(now.getTime() + PIN_LOCK_MS) } : { pinAttempts: attempts },
+      });
+      if (locked) {
+        throw new HttpException({ statusCode: 429, message: 'Too many wrong PINs. Sign in with a code, or try again in 15 minutes.', reason: 'LOCKED' }, 429);
+      }
+      throw new HttpException({ statusCode: 401, message: 'Wrong PIN', reason: 'WRONG_PIN', triesLeft: PIN_TRIES - attempts }, 401);
+    }
+    await this.prisma.rider.update({ where: { id: rider.id }, data: { pinAttempts: 0, pinLockedUntil: null } });
+    await this.prisma.riderDevice.update({ where: { id: device.id }, data: { lastSeenAt: now } });
+    return this.issue(rider);
+  }
+
+  /** A signed-in rider sets or changes their 4-digit PIN. */
+  async setPin(header: string | undefined, pin: string): Promise<{ hasPin: true }> {
+    const riderId = await this.riderId(header);
+    if (!/^\d{4}$/.test(pin) || !this.passwords) {
+      throw new BadRequestException('pin: use 4 digits');
+    }
+    if (/^(\d)\1{3}$/.test(pin) || pin === '1234' || pin === '4321') {
+      throw new BadRequestException('pin: pick a PIN that is harder to guess');
+    }
+    await this.prisma.rider.update({ where: { id: riderId }, data: { pinHash: await this.passwords.hash(pin), pinAttempts: 0, pinLockedUntil: null } });
+    return { hasPin: true };
   }
 
   async verify(rawPhone: string, code: string, deviceId: string, details: DeviceDetails = {}): Promise<RiderVerifyResult> {
@@ -136,6 +204,10 @@ export class RiderAuthService {
     const rider = await this.prisma.rider.findUnique({ where: { phone } });
     if (!rider || !rider.active) {
       throw new NotFoundException('This phone is not registered');
+    }
+    if (rider.pinLockedUntil || rider.pinAttempts) {
+      // Proving the phone with a code unlocks the PIN.
+      await this.prisma.rider.update({ where: { id: rider.id }, data: { pinAttempts: 0, pinLockedUntil: null } });
     }
     const device = await this.prisma.riderDevice.upsert({
       where: { riderId_deviceId: { riderId: rider.id, deviceId } },
@@ -263,7 +335,7 @@ export class RiderAuthService {
     return { riderId, deviceId };
   }
 
-  private async issue(rider: RiderView): Promise<RiderSessionResult> {
+  private async issue(rider: RiderRow): Promise<RiderSessionResult> {
     return {
       status: 'ACTIVE',
       accessToken: await this.signAccess(rider.id),
@@ -340,8 +412,8 @@ export class RiderAuthService {
   }
 }
 
-function view(rider: RiderView): RiderView {
-  return { id: rider.id, name: rider.name, phone: rider.phone };
+function view(rider: RiderRow): RiderView {
+  return { id: rider.id, name: rider.name, phone: rider.phone, hasPin: Boolean(rider.pinHash) };
 }
 
 function validDevice(value: string): boolean {

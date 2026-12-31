@@ -169,6 +169,20 @@
         "security": []
       }
     },
+    "/auth/rider/pin": {
+      "post": {
+        "summary": "POST /auth/rider/pin",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/auth/rider/pin/set": {
+      "post": {
+        "summary": "POST /auth/rider/pin/set",
+        "description": "Open gate",
+        "security": []
+      }
+    },
     "/auth/rider/refresh": {
       "post": {
         "summary": "POST /auth/rider/refresh",

@@ -1,4 +1,4 @@
-import { Body, Controller, Inject, Param, Post, Req } from '@nestjs/common';
+import { Body, Controller, Headers, Inject, Param, Post, Req } from '@nestjs/common';
 import { z } from 'zod';
 import type { AuthUser } from '../auth/auth-user.js';
 import { RequirePermission, Public } from '../auth/metadata.js';
@@ -13,6 +13,8 @@ const verifySchema = phoneSchema.extend({
   platform: z.string().trim().min(1).max(40).optional(),
 });
 const checkSchema = z.object({ pendingToken: z.string().min(20).max(2000) });
+const pinSchema = phoneSchema.extend({ pin: z.string().trim().regex(/^\d{4}$/), deviceId: z.string().trim().min(8).max(64) });
+const setPinSchema = z.object({ pin: z.string().trim().regex(/^\d{4}$/) });
 const refreshSchema = z.object({ refreshToken: z.string().min(20), deviceId: z.string().trim().min(8).max(64).optional() });
 
 type StaffRequest = { user: AuthUser };
@@ -37,6 +39,20 @@ export class RiderAuthController {
       ...(input.model ? { model: input.model } : {}),
       ...(input.platform ? { platform: input.platform } : {}),
     });
+  }
+
+  @Public()
+  @Post('auth/rider/pin')
+  pinSignIn(@Body() body: unknown) {
+    const input = parseBody(pinSchema, body);
+    return this.auth.pinSignIn(input.phone, input.pin, input.deviceId);
+  }
+
+  /** Signed in by the rider's own token, not a staff session. */
+  @Public()
+  @Post('auth/rider/pin/set')
+  setPin(@Headers('authorization') authorization: string | undefined, @Body() body: unknown) {
+    return this.auth.setPin(authorization, parseBody(setPinSchema, body).pin);
   }
 
   @Public()

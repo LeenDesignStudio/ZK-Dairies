@@ -13,6 +13,7 @@ startup error names each problem. Settings go in `infra/env/production.env`; cop
 | What | Where to get it | Settings |
 | --- | --- | --- |
 | WhatsApp messages and sign-up flow | Meta Business Manager → WhatsApp Cloud API: a verified business, a phone number, a permanent system-user token, approved message templates | `WHATSAPP_PROVIDER=meta`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_FLOW_PRIVATE_KEY` |
+| WhatsApp sign-in codes | In WhatsApp Manager, create an **Authentication** template with a "Copy code" button, in English and Urdu, and wait for approval. Codes go by SMS and WhatsApp together, so sign-in keeps working while it is pending | `WHATSAPP_OTP_TEMPLATE` (default `zk_sign_in_code`) |
 | SMS sign-in codes | Any Pakistani SMS gateway with an HTTP API and a registered sender ID | `SMS_PROVIDER=gateway`, `SMS_GATEWAY_URL` (use `{to}`, `{to_plus}` and `{message}`), `SMS_GATEWAY_METHOD`, `SMS_GATEWAY_BODY`, `SMS_GATEWAY_SUCCESS` |
 | Email (staff invites, receipts) | Any SMTP service, with SPF and DKIM set up on your domain | `EMAIL_PROVIDER=gateway`, `SMTP_URL`, `EMAIL_FROM` |
 | Maps and address lookup | Google Cloud: Geocoding and Distance Matrix. Use one server key restricted to the server's IP, plus one app key per app | `MAPS_PROVIDER=google`, `MAPS_API_KEY` |

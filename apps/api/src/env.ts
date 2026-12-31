@@ -61,6 +61,8 @@ const envSchema = z.object({
   WHATSAPP_GRAPH_VERSION: z.preprocess(emptyAsUndefined, z.string().min(1).default('v22.0')),
   WHATSAPP_REGISTER_FLOW_ID: z.preprocess(emptyAsUndefined, z.string().min(1).default('register')),
   WHATSAPP_FLOW_PRIVATE_KEY: optionalText,
+  /** An approved WhatsApp authentication template with the code as its only variable and a Copy code button. */
+  WHATSAPP_OTP_TEMPLATE: z.preprocess(emptyAsUndefined, z.string().min(1).default('zk_sign_in_code')),
   SMS_PROVIDER: z.enum(['fake', 'gateway']).default('fake'),
   SMS_GATEWAY_URL: optionalText,
   SMS_GATEWAY_METHOD: z.preprocess(emptyAsUndefined, z.enum(['GET', 'POST']).default('GET')),

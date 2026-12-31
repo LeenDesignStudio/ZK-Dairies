@@ -455,6 +455,10 @@ model Rider {
   name               String
   phone              String              @unique
   active             Boolean             @default(true)
+  /// Argon2 hash of the 4-digit sign-in PIN, set after the first sign-in by code.
+  pinHash            String?
+  pinAttempts        Int                 @default(0)
+  pinLockedUntil     DateTime?
   zones              Zone[]
   routes             Route[]
   deliveries         Delivery[]

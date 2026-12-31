@@ -4,6 +4,8 @@ export type WhatsAppTemplate = {
   name: string;
   language: string;
   variables: string[];
+  /** For an authentication template: the code its "Copy code" button copies. */
+  copyCode?: string;
 };
 export type WhatsAppButton = { id: string; title: string };
 export type WhatsAppButtons = { to: string; body: string; buttons: WhatsAppButton[] };

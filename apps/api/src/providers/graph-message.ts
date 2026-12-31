@@ -16,13 +16,11 @@ export function toGraphMessage(input: WhatsAppOutbound): Record<string, unknown>
         template: {
           name: input.name,
           language: { code: input.language },
-          ...(input.variables.length > 0
+          ...(input.variables.length > 0 || input.copyCode
             ? {
                 components: [
-                  {
-                    type: 'body',
-                    parameters: input.variables.map((text) => ({ type: 'text', text })),
-                  },
+                  ...(input.variables.length > 0 ? [{ type: 'body', parameters: input.variables.map((text) => ({ type: 'text', text })) }] : []),
+                  ...(input.copyCode ? [{ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: input.copyCode }] }] : []),
                 ],
               }
             : {}),

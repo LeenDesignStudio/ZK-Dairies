@@ -27,6 +27,8 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | POST | /auth/rider/device | Open gate |
 | POST | /auth/rider/otp | Open gate |
 | POST | /auth/rider/otp/verify | Open gate |
+| POST | /auth/rider/pin | Open gate |
+| POST | /auth/rider/pin/set | Open gate |
 | POST | /auth/rider/refresh | Open gate |
 | GET | /auth/security | Staff sign-in, dashboard.read |
 | POST | /auth/totp/confirm | Staff sign-in, dashboard.read |

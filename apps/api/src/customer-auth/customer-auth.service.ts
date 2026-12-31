@@ -1,4 +1,4 @@
-import { HttpException, Inject, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { HttpException, Inject, Injectable, NotFoundException, Optional, UnauthorizedException } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@zk/db';
 import { t, type Locale } from '@zk/i18n';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
@@ -6,8 +6,9 @@ import { SignJWT, jwtVerify } from 'jose';
 import { loadEnv } from '../env.js';
 import { NOW } from '../auth/now.js';
 import { ACCESS_TTL_SECONDS, REFRESH_TTL_MS } from '../auth/policy.js';
-import { SMS } from '../providers/tokens.js';
-import type { SmsProvider } from '../providers/types.js';
+import { SMS, WHATSAPP } from '../providers/tokens.js';
+import type { SmsProvider, WhatsAppProvider } from '../providers/types.js';
+import { sendCode } from './send-code.js';
 import { reviewerLogin, reviewerMatches, type ReviewerLogin } from '../handover/reviewer.js';
 import {
   OTP_SEND_WINDOW_MS,
@@ -61,17 +62,20 @@ export class CustomerAuthService {
   private readonly refreshSecret: string;
   private readonly reviewer: ReviewerLogin | null;
   private readonly probes = new Map<string, number[]>();
+  private readonly otpTemplate: string;
 
   constructor(
     @Inject(PrismaClient) private readonly prisma: PrismaClient,
     @Inject(SMS) private readonly sms: SmsProvider,
     @Inject(NOW) private readonly now: () => Date,
     @Inject(OTP_CODE) private readonly code: () => string,
+    @Optional() @Inject(WHATSAPP) private readonly whatsapp?: WhatsAppProvider,
   ) {
     const env = loadEnv();
     this.accessKey = new TextEncoder().encode(env.JWT_ACCESS_SECRET);
     this.refreshSecret = env.JWT_REFRESH_SECRET;
     this.reviewer = reviewerLogin(env.REVIEWER_CUSTOMER_PHONE, env.REVIEWER_CUSTOMER_CODE, 'REVIEWER_CUSTOMER');
+    this.otpTemplate = env.WHATSAPP_OTP_TEMPLATE;
   }
 
   async requestCode(rawPhone: string, ip: string, signUp = false): Promise<{ sent: true }> {
@@ -106,7 +110,7 @@ export class CustomerAuthService {
       },
     });
     const locale = customer?.language === 'UR' ? 'ur' : 'en';
-    await this.sms.send({ to: phone, body: smsBody(locale, code) });
+    await sendCode({ sms: this.sms, whatsapp: this.whatsapp, template: this.otpTemplate }, { to: phone, code, smsBody: smsBody(locale, code), language: locale });
     return { sent: true };
   }
 
