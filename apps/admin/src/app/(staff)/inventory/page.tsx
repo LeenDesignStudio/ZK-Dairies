@@ -7,6 +7,7 @@ import { field, panel, screenLead, screenTitle } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
+import { usePaged } from '@/components/kit';
 
 type Product = {
   id: string;
@@ -120,6 +121,7 @@ export default function InventoryPage() {
   const loaded = products.reduce((sum, product) => sum + product.loadOutToday, 0);
   const latest = board?.readings[0] ?? null;
 
+  const page = usePaged(board?.movements ?? []);
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -317,7 +319,7 @@ export default function InventoryPage() {
                   </td>
                 </tr>
               ) : (
-                board?.movements.map((movement) => (
+                page.shown.map((movement) => (
                   <tr key={movement.id} className="border-t border-[#E2E9E5]">
                     <td className="py-3 text-[#0E2218]">{clock(movement.at, locale)}</td>
                     <td className="py-3">{t(movementKey(movement.type))}{movement.note ? ` · ${movement.note}` : ''}</td>
@@ -329,6 +331,7 @@ export default function InventoryPage() {
               )}
             </tbody>
           </table>
+          {page.pager}
         </div>
       </section>
     </div>

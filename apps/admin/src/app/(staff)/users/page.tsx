@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
+import { usePaged } from '@/components/kit';
 
 const box = 'h-10 w-full rounded-xl border border-[#E2E9E5] bg-white px-3 text-sm text-[#0E2218]';
 const panel = 'rounded-2xl border border-[#E2E9E5] bg-white p-5';
@@ -109,6 +110,7 @@ export default function UsersPage() {
 
   const chosen = users.find((user) => user.id === selected) ?? null;
 
+  const page = usePaged(users);
   return (
     <div>
       {canWrite ? (
@@ -146,7 +148,7 @@ export default function UsersPage() {
               </tr>
             </thead>
             <tbody>
-              {users.map((user) => (
+              {page.shown.map((user) => (
                 <tr key={user.id} className={`border-b border-[#E2E9E5] ${selected === user.id ? 'bg-[#EAF5EE]' : ''}`}>
                   <td className="py-3 pe-3">
                     <button type="button" className="flex items-center gap-3 text-start" onClick={() => setSelected((current) => current === user.id ? '' : user.id)}>
@@ -174,6 +176,7 @@ export default function UsersPage() {
               ))}
             </tbody>
           </table>
+          {page.pager}
         </div>
         {chosen && canWrite ? <Place user={chosen} onSave={(team, branch) => void savePlace(chosen, team, branch)} teamLabel={t('admin.ops.team')} branchLabel={t('admin.ops.branch')} saveLabel={t('admin.ops.save')} /> : null}
       </section>

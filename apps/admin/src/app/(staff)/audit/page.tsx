@@ -3,7 +3,7 @@
 import { messages, type MessageKey } from '@zk/i18n';
 import { Download } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Badge, DataTable, Notice, SearchBox, buttons, control } from '@/components/kit';
+import { Badge, DataTable, Notice, Pager, SearchBox, buttons, control } from '@/components/kit';
 import { panel } from '@/components/screen';
 import { isoDaysAgo, saveFile, useAct, useLoad, useWords, type Words } from '@/lib/page';
 import { useSession } from '@/lib/session';
@@ -92,8 +92,6 @@ export default function AuditPage() {
   const { data, error } = useLoad<Page>(`/audit?${query.toString()}&page=${page}`);
   const total = data?.total ?? 0;
   const size = data?.size ?? 50;
-  const first = total === 0 ? 0 : (page - 1) * size + 1;
-  const last = Math.min(page * size, total);
 
   const exportCsv = async () => {
     setExporting(true);
@@ -154,6 +152,7 @@ export default function AuditPage() {
       <section className={panel}>
         <h2 className="mb-3 text-base font-semibold text-[#0E2218]">{w('desk.au.panel')}</h2>
         <DataTable
+          paged={false}
           rows={data?.rows ?? []}
           rowKey={(row) => row.id}
           empty={data ? w('desk.au.empty') : '…'}
@@ -206,13 +205,7 @@ export default function AuditPage() {
             },
           ]}
         />
-        <div className="mt-3 flex items-center justify-between gap-3 text-sm text-[#4A5A52]">
-          <span>{w('desk.au.count', { from: number(first), to: number(last), total: number(total) })}</span>
-          <span className="flex gap-2">
-            <button type="button" className={buttons.secondary} disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>{w('desk.au.prev')}</button>
-            <button type="button" className={buttons.secondary} disabled={last >= total} onClick={() => setPage((value) => value + 1)}>{w('desk.au.next')}</button>
-          </span>
-        </div>
+        <Pager page={page} size={size} total={total} onPage={setPage} />
       </section>
     </div>
   );

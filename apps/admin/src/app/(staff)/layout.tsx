@@ -25,6 +25,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
 import mark from '@/assets/mark.png';
+import { InboxButton, ProfileMenu } from '@/components/top-bar';
 import { useLocale } from '@/lib/locale';
 import { useSession } from '@/lib/session';
 
@@ -97,11 +98,11 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
     return item ? [item] : [];
   });
   const settingsActive = settingsOrder.some((href) => selected(pathname, href));
-  const initials = session.user.name
-    .split(' ')
-    .slice(0, 2)
-    .map((part) => part.charAt(0).toUpperCase())
-    .join('');
+  const current = [...main, ...phase].find((item) => selected(pathname, item.href));
+  const CurrentIcon = settingsActive ? Settings : current ? (icons[current.href] ?? House) : null;
+  const currentLabel = settingsActive ? t('admin.nav.settings') : current ? (current.key in messages.en ? t(current.key as MessageKey) : current.key) : '';
+  const canInbox = allowed.has('/support');
+  const today = new Intl.DateTimeFormat(locale === 'ur' ? 'ur-PK' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
 
   async function logout(): Promise<void> {
     await fetch('/backend/auth/logout', { method: 'POST', credentials: 'include' });
@@ -162,26 +163,41 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-        <div className="relative z-10 shrink-0 border-t border-white/10 bg-[#0E2218] p-4">
-          <div className="flex items-center gap-3">
-            <span className="flex size-9 items-center justify-center rounded-full bg-white/15 text-xs font-semibold">{initials}</span>
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-medium">{session.user.name}</span>
-              <span className="block truncate text-xs text-white/50">{roleLabel(session.user.roles[0] ?? '')}</span>
+      </aside>
+      <div className="relative min-w-0 flex-1">
+        <header className="sticky top-0 z-20 flex h-19 items-center gap-6 border-b border-[#E2E9E5] bg-white/85 px-8 backdrop-blur-md print:hidden">
+          <div className="hidden min-w-0 shrink-0 items-center gap-3 lg:flex">
+            {CurrentIcon ? (
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#E6F2EA] text-[#00803A]">
+                <CurrentIcon className="size-[18px]" />
+              </span>
+            ) : null}
+            <span className="min-w-0 leading-tight">
+              <span className="block truncate text-[15px] font-semibold text-[#0E2218]">{currentLabel}</span>
+              <span className="block truncate text-xs text-[#6B7A72]">{today}</span>
             </span>
           </div>
-          <div className="mt-3 flex items-center justify-between gap-2">
-            <div className="flex gap-2 text-xs" aria-label={t('admin.language')}>
-              <button type="button" className={locale === 'en' ? 'font-semibold text-white' : 'text-white/50'} onClick={() => setLocale('en')}>EN</button>
-              <button type="button" className={locale === 'ur' ? 'font-semibold text-white' : 'text-white/50'} onClick={() => setLocale('ur')}>UR</button>
+          <div className="flex-1" />
+          <div className="flex shrink-0 items-center gap-3">
+            {canInbox ? <InboxButton /> : null}
+            <div role="group" aria-label={t('admin.language')} className="flex rounded-full bg-[#EEF3F0] p-1 text-xs">
+              {(['en', 'ur'] as const).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  aria-pressed={locale === code}
+                  onClick={() => setLocale(code)}
+                  className={`rounded-full px-3 py-1 transition-colors ${locale === code ? 'bg-white font-semibold text-[#0E2218] shadow-sm' : 'text-[#6B7A72] hover:text-[#0E2218]'}`}
+                >
+                  {code === 'en' ? 'EN' : 'اردو'}
+                </button>
+              ))}
             </div>
-            <button type="button" className="text-xs text-white/70 hover:text-white" onClick={() => void logout()}>
-              {t('admin.logout')}
-            </button>
+            <span className="h-8 w-px bg-[#E2E9E5]" />
+            <ProfileMenu name={session.user.name} email={session.user.email} role={roleLabel(session.user.roles[0] ?? '')} signOutLabel={t('admin.logout')} onSignOut={() => void logout()} />
           </div>
-        </div>
-      </aside>
-      <div className="relative min-w-0 flex-1 p-8 print:p-0">
+        </header>
+        <div className="p-8 print:p-0">
         {settingsActive ? (
           <div className="mb-6">
             <h1 className="text-3xl font-semibold tracking-tight text-[#0E2218]">{t('admin.nav.settings')}</h1>
@@ -204,6 +220,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
           </div>
         ) : null}
         {children}
+        </div>
       </div>
     </div>
   );

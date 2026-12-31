@@ -8,6 +8,7 @@ import { panel, screenLead, screenTitle } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
+import { usePaged } from '@/components/kit';
 
 type Column = { key: string; kind: 'text' | 'money' | 'number' };
 type Table = { columns: Column[]; rows: Record<string, string | number | null>[]; days?: { date: string; amount: number }[] };
@@ -220,6 +221,7 @@ export default function ReportsPage() {
   const days = table?.days ?? [];
   const widest = Math.max(1, ...days.map((day) => day.amount));
 
+  const page = usePaged(table?.rows ?? []);
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -344,7 +346,7 @@ export default function ReportsPage() {
               </tr>
             </thead>
             <tbody>
-              {table.rows.map((row, index) => (
+              {page.shown.map((row, index) => (
                 <tr key={index} className="border-b border-[#E2E9E5] last:border-0">
                   {table.columns.map((column) => (
                     <td key={column.key} className="px-2 py-2">{text(column, row[column.key] ?? null)}</td>
@@ -353,6 +355,7 @@ export default function ReportsPage() {
               ))}
             </tbody>
           </table>
+          {page.pager}
         </div>
       ) : null}
     </div>

@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { CustomerForm } from '@/components/customer-form';
 import { CustomersTabs } from '@/components/customers-tabs';
-import { Badge, DataTable, Notice, SearchBox, buttons, control, type BadgeTone } from '@/components/kit';
+import { Badge, DataTable, Notice, Pager, SearchBox, buttons, control, type BadgeTone } from '@/components/kit';
 import { PageHeader, panel } from '@/components/screen';
 import type { MessageKey } from '@zk/i18n';
 import { maskPhone, useCan, useLoad, useWords } from '@/lib/page';
@@ -65,8 +65,6 @@ export default function CustomersPage() {
     setPage(1);
   };
   const total = data?.total ?? 0;
-  const from = total === 0 ? 0 : (page - 1) * SIZE + 1;
-  const to = Math.min(page * SIZE, total);
 
   return (
     <div className="space-y-5">
@@ -106,6 +104,7 @@ export default function CustomersPage() {
       <section className={panel}>
         <h2 className="mb-3 text-base font-semibold text-[#0E2218]">{w('desk.cust.panel')}</h2>
         <DataTable
+          paged={false}
           rows={data?.rows ?? []}
           rowKey={(row) => row.id}
           empty={w('desk.cust.empty')}
@@ -124,13 +123,7 @@ export default function CustomersPage() {
             { key: 'status', label: w('desk.cust.col.status'), cell: (row) => <Badge tone={tones[row.status]}>{w(`desk.cust.st.${row.status}` as MessageKey)}</Badge> },
           ]}
         />
-        <div className="mt-4 flex items-center justify-between text-sm text-[#4A5A52]">
-          <span>{w('desk.cust.showing', { from: number(from), to: number(to), total: number(total) })}</span>
-          <div className="flex gap-2">
-            <button type="button" className={buttons.secondary} disabled={page <= 1} onClick={() => setPage(page - 1)}>{w('desk.cust.prev')}</button>
-            <button type="button" className={buttons.secondary} disabled={to >= total} onClick={() => setPage(page + 1)}>{w('desk.cust.next')}</button>
-          </div>
-        </div>
+        <Pager page={page} size={SIZE} total={total} onPage={setPage} />
       </section>
       {adding ? (
         <CustomerForm

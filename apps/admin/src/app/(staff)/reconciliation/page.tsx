@@ -8,6 +8,7 @@ import { useLocale } from '@/lib/locale';
 import { rupeesToPaisa } from '@/lib/money';
 import { useWords } from '@/lib/page';
 import { messageFrom, useSession } from '@/lib/session';
+import { usePaged } from '@/components/kit';
 
 type RiderRow = {
   id: string | null;
@@ -151,6 +152,7 @@ export default function ReconciliationPage() {
   const closedRiders = day?.riders.filter((row) => row.closed) ?? [];
   const damaged = day?.stock.damaged ?? 0;
 
+  const page = usePaged(rows);
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -198,7 +200,7 @@ export default function ReconciliationPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => {
+              {page.shown.map((row) => {
                 const explain = !row.closed && needsExplanation(row);
                 const state = row.closed && needsExplanation(day?.riders.find((item) => item.riderId === row.riderId) ?? row) ? 'closed' : explain ? 'needs' : 'matched';
                 return (
@@ -250,6 +252,7 @@ export default function ReconciliationPage() {
               })}
             </tbody>
           </table>
+          {page.pager}
         </div>
       </section>
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.7fr)_minmax(16rem,22rem)]">

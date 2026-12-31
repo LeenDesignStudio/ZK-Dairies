@@ -8,6 +8,7 @@ import { PageHeader, panel } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
+import { usePaged } from '@/components/kit';
 
 type Day = { date: string; pouches: number };
 type Zone = { id: string; name: string };
@@ -132,6 +133,7 @@ export default function DeliveriesPage() {
     URL.revokeObjectURL(url);
   }
 
+  const page = usePaged(rows);
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title={t('admin.deliveries.title')} lead={t('admin.deliveries.subtitle')}>
@@ -226,7 +228,7 @@ export default function DeliveriesPage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {page.shown.map((row) => (
                 <tr key={row.id} className="border-t border-[#EEF2F0]">
                   <td className="py-3.5 pe-3 font-medium text-[#0E2218]">{row.customer}</td>
                   <td className="py-3.5 pe-3 text-[#4A5A52]">{row.address}</td>
@@ -258,6 +260,7 @@ export default function DeliveriesPage() {
               ))}
             </tbody>
           </table>
+          {page.pager}
         </div>
       </section>
     </div>

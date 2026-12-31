@@ -244,7 +244,7 @@ export default function DispatchPage() {
       <div className="grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
         <section
           aria-label={t('admin.dispatch.unassigned')}
-          className={`flex min-w-0 flex-col rounded-2xl border bg-white lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] ${over === null ? 'border-[#00803A] ring-2 ring-[#D3ECDC]' : 'border-[#E2E9E5]'}`}
+          className={`flex min-w-0 flex-col rounded-2xl border bg-white lg:sticky lg:top-23 lg:max-h-[calc(100vh-6.75rem)] ${over === null ? 'border-[#00803A] ring-2 ring-[#D3ECDC]' : 'border-[#E2E9E5]'}`}
           {...dragProps(null)}
         >
           <header className="border-b border-[#E2E9E5] px-4 py-3">

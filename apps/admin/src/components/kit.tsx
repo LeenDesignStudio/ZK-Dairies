@@ -1,8 +1,9 @@
 'use client';
 
-import { Search, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
+import { useWords } from '@/lib/page';
+import { useEffect, useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 
 export type BadgeTone = 'neutral' | 'brand' | 'success' | 'warning' | 'danger';
 
@@ -78,14 +79,94 @@ export function SearchBox({ value, onChange, label }: { value: string; onChange:
 
 export type Column<Row> = { key: string; label: string; cell: (row: Row) => ReactNode; end?: boolean };
 
-export function DataTable<Row>({ columns, rows, rowKey, empty, selectedKey, onSelect }: {
+/** Page numbers to show: the first, the last, and two either side of the current page, with gaps. */
+function pageList(page: number, pages: number): (number | 'gap')[] {
+  const wanted = new Set([1, pages, page - 1, page, page + 1].filter((value) => value >= 1 && value <= pages));
+  if (page <= 3) [2, 3, 4].forEach((value) => value <= pages && wanted.add(value));
+  if (page >= pages - 2) [pages - 1, pages - 2, pages - 3].forEach((value) => value >= 1 && wanted.add(value));
+  const sorted = [...wanted].sort((a, b) => a - b);
+  return sorted.flatMap((value, index) => (index > 0 && value - (sorted[index - 1] ?? value) > 1 ? ['gap' as const, value] : [value]));
+}
+
+/** "Showing 21–40 of 134" with previous, numbered and next buttons. Hidden when everything fits on one page. */
+export function Pager({ page, size, total, onPage }: { page: number; size: number; total: number; onPage: (page: number) => void }) {
+  const { w, number } = useWords();
+  const pages = Math.max(1, Math.ceil(total / size));
+  if (total <= size) {
+    return null;
+  }
+  const from = (page - 1) * size + 1;
+  const to = Math.min(page * size, total);
+  const step = 'flex size-8 items-center justify-center rounded-lg text-sm transition-colors disabled:pointer-events-none disabled:opacity-40';
+  return (
+    <nav aria-label={w('admin.pager.label')} className="flex flex-wrap items-center justify-between gap-3 border-t border-[#F1F4F2] px-2 pt-3 text-sm text-[#4A5A52]">
+      <span>{w('admin.pager.showing', { from: number(from), to: number(to), total: number(total) })}</span>
+      <span className="flex items-center gap-1">
+        <button type="button" aria-label={w('admin.pager.prev')} disabled={page <= 1} onClick={() => onPage(page - 1)} className={`${step} text-[#4A5A52] hover:bg-[#F2F6F4]`}>
+          <ChevronLeft className="size-4 rtl:rotate-180" />
+        </button>
+        {pageList(page, pages).map((value, index) =>
+          value === 'gap' ? (
+            <span key={`gap-${index}`} className="px-1 text-[#8A978F]">…</span>
+          ) : (
+            <button
+              key={value}
+              type="button"
+              aria-label={w('admin.pager.page', { page: number(value) })}
+              aria-current={value === page ? 'page' : undefined}
+              onClick={() => onPage(value)}
+              className={`${step} min-w-8 px-2 tabular-nums ${value === page ? 'bg-[#0E2218] font-semibold text-white' : 'text-[#0E2218] hover:bg-[#F2F6F4]'}`}
+            >
+              {number(value)}
+            </button>
+          ),
+        )}
+        <button type="button" aria-label={w('admin.pager.next')} disabled={page >= pages} onClick={() => onPage(page + 1)} className={`${step} text-[#4A5A52] hover:bg-[#F2F6F4]`}>
+          <ChevronRight className="size-4 rtl:rotate-180" />
+        </button>
+      </span>
+    </nav>
+  );
+}
+
+/** Page any list by hand: render `shown`, then `pager` under it. New rows go back to the first page. */
+export function usePaged<Row>(rows: readonly Row[], size = 20): { shown: readonly Row[]; pager: ReactNode } {
+  const [page, setPage] = useState(1);
+  const [count, setCount] = useState(rows.length);
+  if (count !== rows.length) {
+    setCount(rows.length);
+    setPage(1);
+  }
+  const current = Math.min(page, Math.max(1, Math.ceil(rows.length / size)));
+  return { shown: rows.slice((current - 1) * size, current * size), pager: <Pager page={current} size={size} total={rows.length} onPage={setPage} /> };
+}
+
+/**
+ * A table that pages itself: 20 rows at a time by default. Pass paged={false} when the server already sends one page
+ * (and show a Pager for the server's pages instead).
+ */
+export function DataTable<Row>({ columns, rows, rowKey, empty, selectedKey, onSelect, pageSize = 20, paged = true }: {
   columns: readonly Column<Row>[];
   rows: readonly Row[];
   rowKey: (row: Row) => string;
   empty: string;
   selectedKey?: string;
   onSelect?: (row: Row) => void;
+  pageSize?: number;
+  paged?: boolean;
 }) {
+  const [page, setPage] = useState(1);
+  const [seen, setSeen] = useState(rows);
+  // New rows (a filter, a search, a reload) start again from the first page.
+  if (seen !== rows) {
+    setSeen(rows);
+    if (seen.length !== rows.length) {
+      setPage(1);
+    }
+  }
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const current = Math.min(page, pages);
+  const shown = paged ? rows.slice((current - 1) * pageSize, current * pageSize) : rows;
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
@@ -97,7 +178,7 @@ export function DataTable<Row>({ columns, rows, rowKey, empty, selectedKey, onSe
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => {
+          {shown.map((row) => {
             const key = rowKey(row);
             return (
               <tr key={key} className={`border-b border-[#F1F4F2] last:border-0 ${key === selectedKey ? 'bg-[#EAF5EE]' : ''} ${onSelect ? 'cursor-pointer hover:bg-[#F6F8F7]' : ''}`} onClick={onSelect ? () => onSelect(row) : undefined}>
@@ -110,6 +191,7 @@ export function DataTable<Row>({ columns, rows, rowKey, empty, selectedKey, onSe
         </tbody>
       </table>
       {rows.length === 0 ? <p className="py-8 text-center text-sm text-[#4A5A52]">{empty}</p> : null}
+      {paged ? <Pager page={current} size={pageSize} total={rows.length} onPage={setPage} /> : null}
     </div>
   );
 }

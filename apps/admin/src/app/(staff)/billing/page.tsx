@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { CreditDrawer, PaymentDrawer, RunDrawer } from '@/components/billing-drawers';
 import { Dialog } from '@/components/dialog';
-import { Badge, DataTable, Notice, SearchBox, Segmented, TextField, buttons, control } from '@/components/kit';
+import { Badge, DataTable, Notice, Pager, SearchBox, Segmented, TextField, buttons, control } from '@/components/kit';
 import { PageHeader, StatCard, panel } from '@/components/screen';
 import { documentNumber, plainRupees, stateTone, type InvoiceState, type PaymentMethod } from '@/lib/billing';
 import { useAct, useCan, useLoad, useWords } from '@/lib/page';
@@ -131,7 +131,6 @@ function BillingScreen() {
     return row.state === 'OVERDUE' ? w('desk.bill.overdueDays', { count: row.overdueDays }) : w(`desk.state.${row.state}`);
   };
   const delivered = (row: Row) => row.delivered.map((item) => w('desk.bill.unit', { qty: item.qty, unit: item.unit })).join(' + ') || '—';
-  const pages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.size)) : 1;
   const proofs = board.data?.proofs ?? [];
   const waitingAdjustments = (board.data?.adjustments ?? []).filter((row) => !row.approved);
 
@@ -226,6 +225,7 @@ function BillingScreen() {
           </div>
           {list.error ? <Notice tone="danger">{list.error}</Notice> : null}
           <DataTable
+            paged={false}
             rows={list.data?.rows ?? []}
             rowKey={(row) => row.id}
             empty={w('desk.bill.noInvoices')}
@@ -239,16 +239,8 @@ function BillingScreen() {
               { key: 'status', label: w('desk.bill.col.status'), cell: (row) => <Badge tone={stateTone[row.state]}>{status(row)}</Badge> },
             ]}
           />
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[#4A5A52]">
-            <span>{w('desk.bill.locked')}</span>
-            {pages > 1 ? (
-              <span className="flex items-center gap-3">
-                <button type="button" className={buttons.link} disabled={pageNo <= 1} onClick={() => setPageNo(pageNo - 1)}>{w('desk.bill.prev')}</button>
-                {w('desk.bill.page', { page: pageNo, pages })}
-                <button type="button" className={buttons.link} disabled={pageNo >= pages} onClick={() => setPageNo(pageNo + 1)}>{w('desk.bill.next')}</button>
-              </span>
-            ) : null}
-          </div>
+          {list.data ? <Pager page={pageNo} size={list.data.size} total={list.data.total} onPage={setPageNo} /> : null}
+          <p className="mt-3 text-xs text-[#4A5A52]">{w('desk.bill.locked')}</p>
         </section>
       </div>
       {board.data ? (

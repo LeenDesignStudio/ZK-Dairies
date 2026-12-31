@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Dialog } from '@/components/dialog';
 import { InboxTabs } from '@/components/inbox-tabs';
-import { Notice, buttons, control } from '@/components/kit';
+import { Notice, buttons, control, usePaged } from '@/components/kit';
 import { PageHeader } from '@/components/screen';
 import { initialsOf, isoDaysAgo, useAct, useCan, useLoad, useWords } from '@/lib/page';
 import { useSession } from '@/lib/session';
@@ -63,6 +63,7 @@ export default function InboxPage() {
   const waiting = inbox.data?.waiting ?? [];
   const shown = filter === 'needs' ? waiting : filter === 'mine' ? chats.filter((chat) => chat.ticket?.assigneeId === session?.user.id) : chats;
   const selected = picked ?? shown[0]?.id ?? null;
+  const page = usePaged(shown, 15);
   const reloadInbox = inbox.reload;
 
   useEffect(() => {
@@ -96,7 +97,7 @@ export default function InboxPage() {
           </div>
           <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto">
             {inbox.data && shown.length === 0 ? <li className="px-2 py-3 text-sm text-[#4A5A52]">{w('desk.ib.empty')}</li> : null}
-            {shown.map((chat) => (
+            {page.shown.map((chat) => (
               <li key={chat.id}>
                 <button
                   type="button"
@@ -118,6 +119,7 @@ export default function InboxPage() {
               </li>
             ))}
           </ul>
+          {page.pager}
         </section>
         {selected ? (
           <Conversation key={selected} id={selected} templates={inbox.data?.templates ?? []} canWrite={canWrite} agents={inbox.data?.agents ?? []} assigneeId={chats.find((chat) => chat.id === selected)?.ticket?.assigneeId ?? null} onChanged={() => void reloadInbox()} />
