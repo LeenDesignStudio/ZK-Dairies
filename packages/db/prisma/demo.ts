@@ -2,7 +2,7 @@
 // Run `pnpm --filter @zk/db seed` first, then `pnpm --filter @zk/db demo`. It stops if invoices already exist.
 import { config as loadDotenv } from 'dotenv';
 import { resolve } from 'node:path';
-import { createPrismaClient } from '../src/index.js';
+import { createPrismaClient, fieldKeyFromEnv } from '../src/index.js';
 import { Slot } from '../generated/prisma/client.js';
 
 loadDotenv({ path: resolve(import.meta.dirname, '../../../.env') });
@@ -10,7 +10,7 @@ const databaseUrl = process.env.DATABASE_URL;
 if (databaseUrl === undefined || databaseUrl.length === 0) {
   throw new Error('DATABASE_URL is required');
 }
-const prisma = createPrismaClient(databaseUrl);
+const prisma = createPrismaClient(databaseUrl, fieldKeyFromEnv());
 
 const TODAY = new Date(Date.UTC(2026, 11, 19));
 const day = (iso: string): Date => new Date(`${iso}T00:00:00.000Z`);

@@ -2,7 +2,7 @@ import { PERMISSIONS, ROLE_PERMISSIONS, isPermission, isStaffRole } from '@zk/sh
 import { config as loadDotenv } from 'dotenv';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { createPrismaClient } from '../src/index.js';
+import { createPrismaClient, fieldKeyFromEnv } from '../src/index.js';
 import { Language, Slot, StaffRole } from '../generated/prisma/client.js';
 
 const SEED_PASSWORD_HASH =
@@ -15,7 +15,7 @@ if (databaseUrl === undefined || databaseUrl.length === 0) {
   throw new Error('DATABASE_URL is required to seed');
 }
 
-const prisma = createPrismaClient(databaseUrl);
+const prisma = createPrismaClient(databaseUrl, fieldKeyFromEnv());
 
 const START_DATE = new Date(Date.UTC(2026, 2, 1));
 
