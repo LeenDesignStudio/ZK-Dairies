@@ -49,7 +49,24 @@ export function createProviders(
   | 'CARD_CHECKOUT_URL'
   | 'CARD_INQUIRY_URL'
   > &
-    Partial<Pick<Env, 'EMAIL_PROVIDER' | 'WHATSAPP_ACCESS_TOKEN' | 'WHATSAPP_PHONE_NUMBER_ID' | 'WHATSAPP_GRAPH_VERSION' | 'MAPS_API_KEY'>>,
+    Partial<
+      Pick<
+        Env,
+        | 'EMAIL_PROVIDER'
+        | 'WHATSAPP_ACCESS_TOKEN'
+        | 'WHATSAPP_PHONE_NUMBER_ID'
+        | 'WHATSAPP_GRAPH_VERSION'
+        | 'MAPS_API_KEY'
+        | 'SMS_GATEWAY_URL'
+        | 'SMS_GATEWAY_METHOD'
+        | 'SMS_GATEWAY_BODY'
+        | 'SMS_GATEWAY_CONTENT_TYPE'
+        | 'SMS_GATEWAY_SUCCESS'
+        | 'SMTP_URL'
+        | 'EMAIL_FROM'
+        | 'EXPO_ACCESS_TOKEN'
+      >
+    >,
 ): ProviderSet {
   const whatsapp =
     env.WHATSAPP_PROVIDER === 'meta'
@@ -59,11 +76,20 @@ export function createProviders(
           graphVersion: env.WHATSAPP_GRAPH_VERSION,
         })
       : new FakeWhatsAppProvider();
-  const sms = env.SMS_PROVIDER === 'gateway' ? new GatewaySmsProvider() : new FakeSmsProvider();
-  const email = env.EMAIL_PROVIDER === 'gateway' ? new GatewayEmailProvider() : new FakeEmailProvider();
+  const sms =
+    env.SMS_PROVIDER === 'gateway'
+      ? new GatewaySmsProvider({
+          url: env.SMS_GATEWAY_URL,
+          method: env.SMS_GATEWAY_METHOD,
+          body: env.SMS_GATEWAY_BODY,
+          contentType: env.SMS_GATEWAY_CONTENT_TYPE,
+          success: env.SMS_GATEWAY_SUCCESS,
+        })
+      : new FakeSmsProvider();
+  const email = env.EMAIL_PROVIDER === 'gateway' ? new GatewayEmailProvider({ url: env.SMTP_URL, from: env.EMAIL_FROM }) : new FakeEmailProvider();
   const maps = env.MAPS_PROVIDER === 'google' ? new GoogleMapsProvider(env.MAPS_API_KEY) : new FakeMapsProvider();
   const storage = env.STORAGE_PROVIDER === 's3' ? new S3StorageProvider() : new FakeStorageProvider();
-  const push = env.PUSH_PROVIDER === 'gateway' ? new GatewayPushProvider() : new FakePushProvider();
+  const push = env.PUSH_PROVIDER === 'gateway' ? new GatewayPushProvider(env.EXPO_ACCESS_TOKEN) : new FakePushProvider();
   const mask = env.MASK_PROVIDER === 'live' ? new LiveMaskProvider() : new FakeMaskProvider();
   const payments = createPaymentGateways(env);
   console.info(

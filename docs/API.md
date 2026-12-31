@@ -96,6 +96,8 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | GET | /me/deliveries/:id | Open gate |
 | POST | /me/deliveries/:id/call | Open gate |
 | POST | /me/deliveries/:id/rating | Open gate |
+| POST | /me/devices | Open gate |
+| POST | /me/devices/forget | Open gate |
 | GET | /me/family | Open gate |
 | POST | /me/family | Open gate |
 | DELETE | /me/family/:id | Open gate |

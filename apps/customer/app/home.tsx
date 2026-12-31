@@ -1,11 +1,12 @@
 import { Badge, Btn, Card, Grow, IconButton, Link, Photo, Row, Txt, brand, dark, danger, font, ink, muted, soft, white, type Icon } from '@zk/mobile-ui';
 import { formatRupees, LIVE_REFRESH_MS } from '@zk/shared';
 import { Bell, CirclePause, Headphones, PlaneTakeoff, ShoppingBag } from 'lucide-react-native';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { loadHome, loadPlans, loadProducts, loadStop, loadWallet, skipPlan, type HomeStop } from '../src/client';
 import { shiftIso, todayIso } from '../src/days';
 import { PauseSheet } from '../src/pause';
+import { enablePush } from '../src/push';
 import { Fault, Screen, Section, useAct, useGo, useLoad, useWords } from '../src/ui';
 import { clock, cutoffText, dayText, slotText, statusText } from '../src/words';
 import { toneOf } from '../src/tone';
@@ -18,6 +19,10 @@ async function loadAll() {
 }
 
 export default function HomeScreen() {
+  // Signed in: ask for notification permission once and register this phone for push.
+  useEffect(() => {
+    void enablePush().catch(() => undefined);
+  }, []);
   const { locale, w } = useWords();
   const go = useGo();
   const { data, error, offline, reload } = useLoad('home-screen', loadAll, LIVE_REFRESH_MS);

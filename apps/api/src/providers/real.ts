@@ -1,5 +1,6 @@
 import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { createTransport } from 'nodemailer';
 import { etaFromMatrix, orderFromDirections, pointFromGeocode, readJson, sessionFromBody } from './google-maps.js';
 import type { EmailProvider, MapsProvider, PushProvider, SmsProvider, StorageProvider } from './types.js';
 export { MetaWhatsAppProvider } from './meta-whatsapp.js';
@@ -36,17 +37,118 @@ function notConfigured(): never {
   throw new Error('not configured');
 }
 
+export type SmsGatewayConfig = {
+  /** Address of the SMS company's send API. {to}, {to_plus} and {message} are filled in. */
+  url?: string;
+  method?: 'GET' | 'POST';
+  /** POST body template with the same placeholders, sent as-is (JSON or form text). */
+  body?: string;
+  contentType?: string;
+  /** Text the company puts in a successful reply; without it any 2xx reply counts. */
+  success?: string;
+};
+
+/** Fill {to}, {to_plus} and {message}; in a URL or form body the values are percent-encoded. */
+export function fillSmsTemplate(template: string, input: { to: string; body: string }, mode: 'url' | 'json' | 'raw'): string {
+  const digits = input.to.replace(/\D/g, '');
+  const values: Record<string, string> = { to: digits, to_plus: `+${digits}`, message: input.body };
+  return template.replace(/\{(to_plus|to|message)\}/g, (_match, key: string) => {
+    const value = values[key] ?? '';
+    if (mode === 'url') {
+      return encodeURIComponent(value);
+    }
+    return mode === 'json' ? JSON.stringify(value).slice(1, -1) : value;
+  });
+}
+
+/** Any SMS company with an HTTP send API (most Pakistani gateways), set up through env templates. */
 export class GatewaySmsProvider implements SmsProvider {
   readonly name = 'gateway';
-  async send(): Promise<{ id: string }> {
-    notConfigured();
+
+  constructor(
+    private readonly config: SmsGatewayConfig = {},
+    private readonly fetchImpl: typeof fetch = fetch,
+  ) {}
+
+  async send(input: { to: string; body: string }): Promise<{ id: string }> {
+    const { url, method = 'GET', body, contentType = 'application/json', success } = this.config;
+    if (!url) {
+      notConfigured();
+    }
+    const json = contentType.includes('json');
+    const response = await this.fetchImpl(fillSmsTemplate(url, input, 'url'), {
+      method,
+      ...(method === 'POST' && body
+        ? { headers: { 'Content-Type': contentType }, body: fillSmsTemplate(body, input, json ? 'json' : contentType.includes('form') ? 'url' : 'raw') }
+        : {}),
+    });
+    const text = await response.text();
+    if (!response.ok || (success && !text.includes(success))) {
+      throw new Error(`SMS gateway refused the message (${response.status})`);
+    }
+    return { id: text.trim().slice(0, 120) || `sms_${Date.now()}` };
   }
 }
 
+export type SmtpSender = { sendMail(message: { from: string; to: string; subject: string; text: string }): Promise<{ messageId?: string }> };
+
+/** Email through any SMTP account: Gmail/Workspace, Zoho, Amazon SES, Brevo and so on. */
 export class GatewayEmailProvider implements EmailProvider {
   readonly name = 'gateway';
-  async send(): Promise<{ id: string }> {
-    notConfigured();
+  private transport: SmtpSender | undefined;
+
+  constructor(
+    private readonly config: { url?: string; from?: string } = {},
+    transport?: SmtpSender,
+  ) {
+    this.transport = transport;
+  }
+
+  async send(input: { to: string; subject: string; body: string }): Promise<{ id: string }> {
+    const { url, from } = this.config;
+    if (!from || (!url && !this.transport)) {
+      notConfigured();
+    }
+    this.transport ??= createTransport(url);
+    const sent = await this.transport.sendMail({ from, to: input.to, subject: input.subject, text: input.body });
+    return { id: sent.messageId ?? `email_${Date.now()}` };
+  }
+}
+
+const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
+
+export function isExpoPushToken(token: string): boolean {
+  return /^Expo(nent)?PushToken\[[^\]]+\]$/.test(token);
+}
+
+/** Push through Expo's push service, which forwards to Firebase (Android) and APNs (iOS). */
+export class GatewayPushProvider implements PushProvider {
+  readonly name = 'gateway';
+
+  constructor(
+    private readonly accessToken?: string,
+    private readonly fetchImpl: typeof fetch = fetch,
+  ) {}
+
+  async send(input: { token: string; title: string; body: string }): Promise<{ id: string }> {
+    if (!isExpoPushToken(input.token)) {
+      throw new Error('not configured: not an Expo push token');
+    }
+    const response = await this.fetchImpl(EXPO_PUSH_URL, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        ...(this.accessToken ? { Authorization: `Bearer ${this.accessToken}` } : {}),
+      },
+      body: JSON.stringify({ to: input.token, title: input.title, body: input.body, sound: 'default' }),
+    });
+    const reply = (await response.json().catch(() => null)) as { data?: { status?: string; id?: string; message?: string } } | null;
+    const ticket = reply?.data;
+    if (!response.ok || ticket?.status !== 'ok') {
+      throw new Error(`Push refused: ${ticket?.message ?? response.status}`);
+    }
+    return { id: ticket.id ?? `push_${Date.now()}` };
   }
 }
 
@@ -170,12 +272,5 @@ export class S3StorageProvider implements StorageProvider {
   private connection(): { client: S3Client; bucket: string } {
     this.cached ??= clientFromEnv();
     return this.cached;
-  }
-}
-
-export class GatewayPushProvider implements PushProvider {
-  readonly name = 'gateway';
-  async send(): Promise<{ id: string }> {
-    notConfigured();
   }
 }

@@ -1,4 +1,5 @@
 import { PERMISSIONS, ROLE_PERMISSIONS, isPermission, isStaffRole } from '@zk/shared';
+import argon2 from 'argon2';
 import { config as loadDotenv } from 'dotenv';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -16,6 +17,35 @@ if (databaseUrl === undefined || databaseUrl.length === 0) {
 }
 
 const prisma = createPrismaClient(databaseUrl, fieldKeyFromEnv());
+
+/**
+ * SEED_MODE=production sets up a real dairy: roles, zones, products and settings, plus one
+ * super admin from SEED_ADMIN_EMAIL / SEED_ADMIN_NAME / SEED_ADMIN_PASSWORD. It skips the
+ * sample staff (who share a known password), riders and customers.
+ */
+const PRODUCTION = process.env.SEED_MODE === 'production';
+
+async function seedOwner(): Promise<void> {
+  const email = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
+  const name = process.env.SEED_ADMIN_NAME?.trim();
+  const password = process.env.SEED_ADMIN_PASSWORD;
+  if (!email || !name || !password) {
+    throw new Error('SEED_MODE=production needs SEED_ADMIN_EMAIL, SEED_ADMIN_NAME and SEED_ADMIN_PASSWORD');
+  }
+  if (password.length < 12) {
+    throw new Error('SEED_ADMIN_PASSWORD must be at least 12 characters');
+  }
+  const role = await prisma.role.findUniqueOrThrow({ where: { code: StaffRole.SUPER_ADMIN } });
+  const existing = await prisma.user.findUnique({ where: { email } });
+  // Never reset the password of an owner that already exists: running the seed again is safe.
+  const user = existing ?? (await prisma.user.create({ data: { email, name, passwordHash: await argon2.hash(password) } }));
+  await prisma.userRole.upsert({
+    where: { userId_roleId: { userId: user.id, roleId: role.id } },
+    create: { userId: user.id, roleId: role.id },
+    update: {},
+  });
+  console.info(existing ? `Owner ${email} already exists; password left as it was.` : `Created owner ${email}.`);
+}
 
 const START_DATE = new Date(Date.UTC(2026, 2, 1));
 
@@ -475,6 +505,9 @@ export async function main(): Promise<void> {
       create: { id: role.id, code: role.code, name: role.name },
       update: { name: role.name },
     });
+    if (PRODUCTION) {
+      continue;
+    }
     const user = await prisma.user.upsert({
       where: { email: role.email },
       create: {
@@ -493,6 +526,9 @@ export async function main(): Promise<void> {
   }
 
   await seedAccess();
+  if (PRODUCTION) {
+    await seedOwner();
+  }
 
   for (const zone of zones) {
     await prisma.zone.upsert({
@@ -536,7 +572,8 @@ export async function main(): Promise<void> {
     await prisma.referralRate.upsert({ where: { productId }, create: { productId, perUnit: 1_000 }, update: {} });
   }
 
-  for (const rider of riders) {
+  // Sample riders and customers are for development only.
+  for (const rider of PRODUCTION ? [] : riders) {
     await prisma.rider.upsert({
       where: { phone: rider.phone },
       create: {
@@ -554,7 +591,7 @@ export async function main(): Promise<void> {
     });
   }
 
-  for (let index = 1; index <= 30; index += 1) {
+  for (let index = 1; index <= (PRODUCTION ? 0 : 30); index += 1) {
     const zone = zones[(index - 1) % zones.length];
     if (zone === undefined) {
       throw new Error('Zone list is empty');

@@ -850,6 +850,20 @@
         "security": []
       }
     },
+    "/me/devices": {
+      "post": {
+        "summary": "POST /me/devices",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/me/devices/forget": {
+      "post": {
+        "summary": "POST /me/devices/forget",
+        "description": "Open gate",
+        "security": []
+      }
+    },
     "/me/family": {
       "get": {
         "summary": "GET /me/family",

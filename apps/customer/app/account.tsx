@@ -7,6 +7,7 @@ import { Pressable, View } from 'react-native';
 import { askExport, loadAddresses, loadProfile, loadReferral, saveProfile } from '../src/client';
 import { LanguageChoice } from '../src/language';
 import { nicePhone } from '../src/phone';
+import { disablePush } from '../src/push';
 import { clearSession } from '../src/session';
 import { deviceStore } from '../src/store';
 import { Fault, Screen, Section, useAct, useGo, useLoad, useWords } from '../src/ui';
@@ -73,8 +74,11 @@ export default function AccountScreen() {
             label={w('cust.account.logout')}
             onPress={() =>
               act(async () => {
+                await disablePush();
                 await clearSession(deviceStore());
-                router.dismissAll();
+                if (router.canDismiss()) {
+                  router.dismissAll();
+                }
                 router.replace('/');
               })
             }

@@ -171,6 +171,8 @@ export const loadTopics = () => call<Record<Topic, Channels>>('GET', '/me/notify
 export const saveTopic = (topic: Topic, channels: Channels) => call<Record<Topic, Channels>>('PATCH', '/me/notify', { topic, channels });
 export const loadNotes = () => call<Note[]>('GET', '/me/notifications');
 export const readNotes = (id?: string) => call<unknown>('POST', '/me/notifications/read', id ? { id } : {});
+export const registerDevice = (input: { token: string; platform: 'ios' | 'android'; deviceId?: string }) => call<unknown>('POST', '/me/devices', input);
+export const forgetDevice = (token: string) => call<unknown>('POST', '/me/devices/forget', { token });
 export const askDeletion = () => call<unknown>('POST', '/auth/customer/deletion');
 export const askExport = () => call<unknown>('POST', '/auth/customer/export');
 

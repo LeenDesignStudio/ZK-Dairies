@@ -111,6 +111,18 @@ export class MeController {
   }
 
   @Public()
+  @Post('devices')
+  registerDevice(@Headers('authorization') header: string | undefined, @Body() body: unknown) {
+    return this.account.registerDevice(header, body);
+  }
+
+  @Public()
+  @Post('devices/forget')
+  forgetDevice(@Headers('authorization') header: string | undefined, @Body() body: unknown) {
+    return this.account.forgetDevice(header, body);
+  }
+
+  @Public()
   @Get('notifications')
   notifications(@Headers('authorization') header: string | undefined) {
     return this.account.notifications(header);

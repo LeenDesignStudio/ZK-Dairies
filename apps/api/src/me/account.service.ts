@@ -28,6 +28,12 @@ const photoSchema = z.object({
 
 const switches = z.object({ push: z.boolean(), sms: z.boolean(), whatsapp: z.boolean() });
 const topicSchema = z.object({ topic: z.enum(TOPICS), channels: switches });
+const deviceSchema = z.object({
+  token: z.string().trim().regex(/^Expo(nent)?PushToken\[[^\]]+\]$/, 'not an Expo push token'),
+  platform: z.enum(['ios', 'android']),
+  deviceId: z.string().trim().max(120).optional(),
+});
+const forgetSchema = z.object({ token: z.string().trim().min(1).max(200) });
 
 const readSchema = z.object({ id: z.string().min(1).optional() });
 
@@ -109,6 +115,26 @@ export class AccountService {
       at: row.createdAt.toISOString(),
       read: row.readAt !== null,
     }));
+  }
+
+  /** Remember this phone for push. A token moves to whoever signed in on that phone last. */
+  async registerDevice(header: string | undefined, body: unknown): Promise<{ saved: true }> {
+    const customerId = await this.customers.customerId(header);
+    const input = parseBody(deviceSchema, body);
+    await this.prisma.deviceToken.upsert({
+      where: { token: input.token },
+      create: { customerId, token: input.token, platform: input.platform, deviceId: input.deviceId ?? null },
+      update: { customerId, riderId: null, platform: input.platform, deviceId: input.deviceId ?? null },
+    });
+    return { saved: true };
+  }
+
+  /** Stop pushing to this phone, on sign-out. */
+  async forgetDevice(header: string | undefined, body: unknown): Promise<{ removed: number }> {
+    const customerId = await this.customers.customerId(header);
+    const input = parseBody(forgetSchema, body);
+    const done = await this.prisma.deviceToken.deleteMany({ where: { customerId, token: input.token } });
+    return { removed: done.count };
   }
 
   async markRead(header: string | undefined, body: unknown): Promise<{ read: number }> {

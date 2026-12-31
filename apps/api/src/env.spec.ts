@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEV_FIELD_KEY, fieldKey, loadEnv } from './env.js';
+import { DEV_FIELD_KEY, fieldKey, loadEnv, productionProblems } from './env.js';
 
 const valid = {
   NODE_ENV: 'test',
@@ -9,6 +9,62 @@ const valid = {
   JWT_ACCESS_SECRET: 'test-access-secret-0123456789abcdef',
   JWT_REFRESH_SECRET: 'test-refresh-secret-0123456789abcdef',
 };
+
+// Every real provider chosen and set up, as a live server would be.
+const production = {
+  ...valid,
+  NODE_ENV: 'production',
+  ADMIN_ORIGIN: 'https://desk.zk.test',
+  FIELD_ENCRYPTION_KEY: 'production-field-key-0123456789abcdef',
+  WHATSAPP_PROVIDER: 'meta',
+  WHATSAPP_ACCESS_TOKEN: 'wa-token',
+  WHATSAPP_PHONE_NUMBER_ID: '123',
+  WHATSAPP_APP_SECRET: 'wa-secret',
+  WHATSAPP_VERIFY_TOKEN: 'wa-verify',
+  SMS_PROVIDER: 'gateway',
+  SMS_GATEWAY_URL: 'https://sms.zk.test/send?to={to}&text={message}',
+  EMAIL_PROVIDER: 'gateway',
+  SMTP_URL: 'smtps://user:pass@smtp.zk.test:465',
+  EMAIL_FROM: 'ZK <no-reply@zk.test>',
+  MAPS_PROVIDER: 'google',
+  MAPS_API_KEY: 'maps-key',
+  STORAGE_PROVIDER: 's3',
+  S3_ENDPOINT: 'https://s3.zk.test',
+  S3_ACCESS_KEY: 'access',
+  S3_SECRET_KEY: 'secret',
+  S3_BUCKET: 'zk',
+  PUSH_PROVIDER: 'gateway',
+  PAYMENTS_PROVIDER: 'live',
+  PAYMENTS_RETURN_URL: 'https://zk.test/wallet',
+  JAZZCASH_MERCHANT_ID: 'm',
+  JAZZCASH_INTEGRITY_SALT: 's',
+  JAZZCASH_CHECKOUT_URL: 'https://jc.test/checkout',
+  JAZZCASH_INQUIRY_URL: 'https://jc.test/inquiry',
+  MASK_PROVIDER: 'fake',
+  ALLOW_FAKE_PROVIDERS: 'mask',
+};
+
+describe('production guard', () => {
+  it('starts when every provider is real and set up', () => {
+    expect(productionProblems(loadEnv(production))).toEqual([]);
+  });
+
+  it('refuses fake providers unless allowed, and names each one', () => {
+    const env = { ...production, SMS_PROVIDER: 'fake', ALLOW_FAKE_PROVIDERS: '' };
+    expect(() => loadEnv(env)).toThrow(/SMS_PROVIDER: is "fake"[\s\S]*MASK_PROVIDER: is "fake"/);
+    expect(loadEnv({ ...env, ALLOW_FAKE_PROVIDERS: 'sms, mask' }).SMS_PROVIDER).toBe('fake');
+  });
+
+  it('lists the settings a real provider is missing', () => {
+    expect(() => loadEnv({ ...production, MAPS_API_KEY: '', SMS_GATEWAY_URL: '' })).toThrow(/SMS_GATEWAY_URL: required[\s\S]*MAPS_API_KEY: required/);
+    expect(() => loadEnv({ ...production, JAZZCASH_INQUIRY_URL: '' })).toThrow(/at least one gateway/);
+    expect(() => loadEnv({ ...production, ADMIN_ORIGIN: 'http://localhost:3000' })).toThrow(/ADMIN_ORIGIN: still points at localhost/);
+  });
+
+  it('does not apply outside production', () => {
+    expect(productionProblems(loadEnv(valid))).toEqual([]);
+  });
+});
 
 describe('loadEnv', () => {
   it('parses a valid environment and coerces PORT', () => {
@@ -63,9 +119,9 @@ describe('loadEnv', () => {
     expect(fieldKey(loadEnv(valid))).toBe(DEV_FIELD_KEY);
     expect(fieldKey(loadEnv({ ...valid, FIELD_ENCRYPTION_KEY: '' }))).toBe(DEV_FIELD_KEY);
     const key = 'production-field-key-0123456789abcdef';
-    expect(fieldKey(loadEnv({ ...valid, NODE_ENV: 'production', FIELD_ENCRYPTION_KEY: key }))).toBe(key);
-    expect(() => loadEnv({ ...valid, NODE_ENV: 'production', FIELD_ENCRYPTION_KEY: 'short' })).toThrow(/FIELD_ENCRYPTION_KEY/);
-    expect(() => fieldKey(loadEnv({ ...valid, NODE_ENV: 'production' }))).toThrow(/FIELD_ENCRYPTION_KEY/);
+    expect(fieldKey(loadEnv({ ...production, FIELD_ENCRYPTION_KEY: key }))).toBe(key);
+    expect(() => loadEnv({ ...production, FIELD_ENCRYPTION_KEY: 'short' })).toThrow(/FIELD_ENCRYPTION_KEY/);
+    expect(() => loadEnv({ ...production, FIELD_ENCRYPTION_KEY: '' })).toThrow(/FIELD_ENCRYPTION_KEY: required/);
   });
 
   it('requires both a phone and a code for a review sign-in', () => {

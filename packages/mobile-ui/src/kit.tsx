@@ -598,7 +598,7 @@ export function CodeBoxes({ length, value, onChange, label }: { length: number; 
         caretHidden
         testID={label}
         accessibilityLabel={label}
-        style={{ position: 'absolute', width: '100%', height: '100%', opacity: 0.011, color: 'transparent' }}
+        style={{ position: 'absolute', width: '100%', height: '100%', opacity: Platform.OS === 'web' ? 0 : 0.011, color: 'transparent', borderWidth: 0, outlineWidth: 0 }}
       />
     </Pressable>
   );

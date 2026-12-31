@@ -10,6 +10,9 @@ const databaseUrl = process.env.DATABASE_URL;
 if (databaseUrl === undefined || databaseUrl.length === 0) {
   throw new Error('DATABASE_URL is required');
 }
+if (process.env.NODE_ENV === 'production' || process.env.SEED_MODE === 'production') {
+  throw new Error('The demo data is made up. It must not be loaded into a production database.');
+}
 const prisma = createPrismaClient(databaseUrl, fieldKeyFromEnv());
 
 const TODAY = new Date(Date.UTC(2026, 11, 19));
