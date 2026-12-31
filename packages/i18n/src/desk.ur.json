@@ -269,6 +269,8 @@
   "desk.man.notSent": "ابھی رائیڈر کو نہیں بھیجا گیا",
   "desk.man.qty": "{qty} × {unit}",
   "desk.man.failed": "ڈیلیور نہیں ہوا",
+  "desk.man.sheetTitle": "رائیڈر مینی فیسٹ",
+  "desk.man.page": "صفحہ {page} از {total}",
   "desk.del.tab.schedule": "شیڈول",
   "desk.del.tab.results": "رن کے نتائج",
   "desk.del.tab.holidays": "چھٹیاں",

@@ -356,7 +356,7 @@ function RiderColumn({
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-semibold text-[#0E2218]">{rider.name}</span>
           <span className="block truncate text-xs text-[#4A5A52]">
-            {rider.zone} · {count.format(rows.length)} {t('admin.dispatch.stops')}
+            {rider.zone} · {count.format(rows.length)} {t(rows.length === 1 ? 'admin.dispatch.stop' : 'admin.dispatch.stops')}
           </span>
         </span>
         <Badge tone={sent ? 'success' : 'neutral'}>{sent ? t('admin.dispatch.sent') : t('admin.dispatch.draft')}</Badge>

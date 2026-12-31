@@ -217,6 +217,7 @@
   "admin.dispatch.stock": "Stock on hand",
   "admin.dispatch.drag": "Drag a card onto a rider",
   "admin.dispatch.stops": "stops",
+  "admin.dispatch.stop": "stop",
   "admin.dispatch.more": "more stops",
   "admin.dispatch.sent": "Sent",
   "admin.dispatch.draft": "Draft",

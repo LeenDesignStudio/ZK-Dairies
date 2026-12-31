@@ -269,6 +269,8 @@
   "desk.man.notSent": "Not sent to the rider yet",
   "desk.man.qty": "{qty} × {unit}",
   "desk.man.failed": "Not delivered",
+  "desk.man.sheetTitle": "Rider manifest",
+  "desk.man.page": "Page {page} of {total}",
   "desk.del.tab.schedule": "Schedule",
   "desk.del.tab.results": "Run results",
   "desk.del.tab.holidays": "Holidays",

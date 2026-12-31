@@ -1,7 +1,7 @@
 import { BadRequestException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { t } from '@zk/i18n';
 import { PrismaClient } from '@zk/db';
-import { businessDateIso } from '@zk/shared';
+import { businessDateIso, formatRupees } from '@zk/shared';
 import type { MapsProvider, StorageProvider, WhatsAppProvider } from '../providers/types.js';
 import { MAPS, STORAGE, WHATSAPP } from '../providers/tokens.js';
 import { loadOutByProduct } from '../inventory/balance.js';
@@ -12,7 +12,8 @@ import { RewardsService } from '../rewards/rewards.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
 import { paysCash } from '../reconciliation/reconcile.js';
 import { addonLines } from '../run/addons.js';
-import { manifestPdf } from './manifest-pdf.js';
+import { manifestSheetPdf, type ManifestSheet } from './manifest-sheet.js';
+import { readSlots, SLOT_SETTING } from '../schedule/slots.js';
 import { autoAssign, orderStops, pouchTotals, type StopPoint } from './route-order.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -402,13 +403,19 @@ export class DispatchService {
   }
 
   async pdf(routeId: string): Promise<Uint8Array> {
-    const route = await this.prisma.route.findUnique({ where: { id: routeId }, include: { manifest: true, rider: true } });
-    if (!route?.manifest) {
+    const route = await this.prisma.route.findUnique({ where: { id: routeId }, select: { date: true, slot: true } });
+    if (!route) {
       throw new NotFoundException('Manifest not found');
     }
-    const snapshot = route.manifest.snapshot;
-    const lines = Array.isArray(snapshot) ? snapshot.filter((line): line is string => typeof line === 'string') : [];
-    return manifestPdf(lines.length > 0 ? lines : [`${route.rider.name} ${iso(route.date)} ${route.slot}`]);
+    const date = iso(route.date);
+    const run = await this.manifests(date, route.slot);
+    const manifest = run.routes.find((row) => row.id === routeId);
+    if (!manifest) {
+      throw new NotFoundException('Manifest not found');
+    }
+    const row = await this.prisma.setting.findUnique({ where: { key: SLOT_SETTING } });
+    const span = readSlots(row?.value)[route.slot === 'MORNING' ? 'morning' : 'evening'];
+    return manifestSheetPdf(sheetOf(manifest, date, route.slot, `${span.from}–${span.to}`));
   }
 
   private async depot(): Promise<{ lat: number; lng: number }> {
@@ -513,10 +520,57 @@ export class DispatchService {
       create: { routeId: route.id, snapshot: fullLines },
       update: { snapshot: fullLines },
     });
-    await this.storage.put({ key: `manifests/${route.id}.pdf`, body: manifestPdf(fullLines), contentType: 'application/pdf' });
+    await this.storage.put({ key: `manifests/${route.id}.pdf`, body: await this.pdf(route.id), contentType: 'application/pdf' });
     await this.whatsapp.sendText({ to: rider.phone, body: fullLines.join('\n') });
     return order.length;
   }
+}
+
+/** The manifest's words and numbers, laid out for the PDF sheet (English: the PDF fonts are Latin only). */
+export function sheetOf(manifest: Manifest, date: string, slot: SlotName, hours: string): ManifestSheet {
+  const fill = (key: Parameters<typeof t>[1], values: Record<string, string | number>) =>
+    Object.entries(values).reduce((text, [name, value]) => text.replaceAll(`{${name}}`, String(value)), t('en', key));
+  const longDate = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${date}T00:00:00Z`));
+  const sameUnit = (unit: string) => manifest.load.filter((line) => line.unit === unit).length > 1;
+  return {
+    brand: t('en', 'dispatch.manifest.brand'),
+    title: t('en', 'desk.man.sheetTitle'),
+    when: fill('desk.man.when', { date: longDate, slot: fill(slot === 'MORNING' ? 'desk.man.slot.MORNING' : 'desk.man.slot.EVENING', { hours }) }),
+    rider: manifest.rider,
+    riderLine: fill('desk.man.riderLine', { zones: manifest.zones.join(', ') || '—', count: manifest.stops.length }).replace(/ 1 stops$/, ' 1 stop'),
+    notSent: manifest.sent ? null : t('en', 'desk.man.notSent'),
+    load: {
+      label: t('en', 'desk.man.load'),
+      lines: manifest.load.map((line) => `${line.qty} × ${line.unit}${sameUnit(line.unit) ? ` ${line.name}` : ''}`),
+    },
+    cash: {
+      label: t('en', 'desk.man.cash'),
+      amount: manifest.cash > 0 ? formatRupees(manifest.cash) : null,
+      detail: manifest.cash > 0 ? fill('desk.man.cashFrom', { count: manifest.cashCustomers }).replace(/ 1 customers$/, ' 1 customer') : t('en', 'desk.man.noCash'),
+    },
+    signatures: { label: t('en', 'desk.man.signatures'), dispatcher: t('en', 'desk.man.dispatcher'), rider: t('en', 'desk.man.rider') },
+    columns: {
+      no: t('en', 'desk.man.col.no'),
+      customer: t('en', 'desk.man.col.customer'),
+      address: t('en', 'desk.man.col.address'),
+      qty: t('en', 'desk.man.col.qty'),
+      instructions: t('en', 'desk.man.col.instructions'),
+      cash: t('en', 'desk.man.col.cash'),
+      done: t('en', 'desk.man.col.done'),
+    },
+    failed: t('en', 'desk.man.failed'),
+    stops: manifest.stops.map((stop) => ({
+      position: stop.position,
+      customer: stop.customer,
+      address: stop.address,
+      instructions: stop.instructions,
+      qty: [`${stop.qty} × ${stop.unit}`, ...stop.extras.map((extra) => (extra.qty > 1 ? `${extra.qty} × ${extra.name}` : extra.name))].join(' + '),
+      cash: stop.cash > 0 ? formatRupees(stop.cash) : '—',
+      status: stop.status,
+    })),
+    footer: t('en', 'desk.man.footer'),
+    page: (current, total) => fill('desk.man.page', { page: current, total }),
+  };
 }
 
 export function todayIso(now = new Date()): string {
