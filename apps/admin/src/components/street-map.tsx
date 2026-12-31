@@ -6,6 +6,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { streetStyle } from '@zk/shared';
 
 const START_ZOOM = 13;
+/** The map stays on Lahore and the land around it; deliveries are only in Lahore. */
+const LAHORE_VIEW: [[number, number], [number, number]] = [[73.85, 31.05], [74.75, 31.9]];
 
 export type MapPoint = { lat: number; lng: number };
 export type RiderTone = 'onTime' | 'late' | 'offline';
@@ -125,6 +127,7 @@ export function StreetMap({
   fitToDraft = false,
   selectedZoneId = null,
   onSelectZone,
+  focus = null,
   children,
 }: {
   center: MapPoint;
@@ -143,6 +146,8 @@ export function StreetMap({
   selectedZoneId?: string | null;
   /** Given (and no onPick), clicking a zone selects it and clicking outside every zone clears it. */
   onSelectZone?: (id: string | null) => void;
+  /** Flies in close to this point whenever it changes, for example after an address search. */
+  focus?: (MapPoint & { zoom?: number }) | null;
   children?: ReactNode;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -185,8 +190,9 @@ export function StreetMap({
         style: streetStyle as unknown as StyleSpecification,
         center: [startRef.current.lng, startRef.current.lat],
         zoom: START_ZOOM,
-        minZoom: 5,
+        minZoom: 9,
         maxZoom: 19,
+        maxBounds: LAHORE_VIEW,
         dragRotate: false,
         pitchWithRotate: false,
         attributionControl: { compact: true },
@@ -376,6 +382,14 @@ export function StreetMap({
       instance.fitBounds(bounds, { padding: 48, maxZoom: 15 });
     }
   }, [map, zones, draft, riders, fitKey, canMove, fitToDraft, selectedZoneId]);
+
+  // Runs after the fit above, so a searched address wins over zooming out to its zone.
+  useEffect(() => {
+    if (map && focus) {
+      userMoved.current = true;
+      map.map.flyTo({ center: [focus.lng, focus.lat], zoom: focus.zoom ?? 16, speed: 1.6 });
+    }
+  }, [map, focus]);
 
   // The zone under the pointer: a light highlight and its name.
   useEffect(() => {

@@ -8,6 +8,7 @@ import { Badge, DataTable, Drawer, Notice, SearchBox, SelectField, TextField, To
 import { PageHeader, StatCard, panel } from '@/components/screen';
 import { maskPhone, useAct, useCan, useLoad, useWords } from '@/lib/page';
 import { useSession } from '@/lib/session';
+import { MessageBody } from '@/components/message-body';
 
 const CATEGORIES = ['MISSED_DELIVERY', 'QUALITY', 'BILLING', 'RIDER', 'ADDRESS', 'DELIVERY', 'COMPLAINT', 'OTHER'] as const;
 const PRIORITIES = ['LOW', 'NORMAL', 'HIGH'] as const;
@@ -226,7 +227,7 @@ function TicketDrawer({ id, agents, canWrite, onClose, onChanged }: { id: string
             <ul className="space-y-2">
               {thread.map((line) => (
                 <li key={line.id} className={`max-w-[85%] rounded-xl px-3 py-2 text-sm ${line.from === 'STAFF' ? 'ms-auto bg-[#E8F3EC] text-[#0A4026]' : 'bg-[#F1F4F2] text-[#0E2218]'}`}>
-                  <p className="whitespace-pre-wrap">{line.body}</p>
+                  <div className="whitespace-pre-wrap"><MessageBody body={line.body} className="" /></div>
                   <p className="mt-1 text-xs text-[#4A5A52]">{line.from === 'STAFF' ? line.author : w('desk.tk.from.CUSTOMER')} · {when(line.at)}</p>
                 </li>
               ))}

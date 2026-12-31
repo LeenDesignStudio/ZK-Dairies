@@ -6,6 +6,7 @@ import { ApiError } from '../src/api';
 import { addAddress, checkArea, join, loadAddresses, removeAddress, saveAddress, saveLead, saveNewLead, type Address, type Area } from '../src/client';
 import { readDraft, writeOutside } from '../src/draft';
 import { PinMap } from '../src/pin-map';
+import { PlaceSearch } from '../src/place-search';
 import { saveSession } from '../src/session';
 import { deviceStore } from '../src/store';
 import { Fault, Screen, useAct, useLoad, useWords } from '../src/ui';
@@ -92,6 +93,17 @@ function AddressForm({ saved }: { saved: Address | null }) {
       footer={<Btn label={w(area === 'outside' ? 'cust.common.continue' : 'cust.address.save')} onPress={save} disabled={busy || area === null || house.trim().length < 3 || place.trim().length < 2} />}
     >
       {draft ? <Txt v="label" color={brand}>{w('cust.join.step2')}</Txt> : null}
+      <PlaceSearch
+        near={at}
+        onPlace={(found) => {
+          setMoved(true);
+          setAt({ lat: found.lat, lng: found.lng });
+          // The area box takes the place's name when it is still empty; the house line stays the customer's own.
+          if (!place.trim()) {
+            setPlace(found.title.slice(0, 70));
+          }
+        }}
+      />
       <PinMap
         at={at}
         height={200}

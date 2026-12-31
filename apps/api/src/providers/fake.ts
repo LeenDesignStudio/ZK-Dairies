@@ -73,6 +73,20 @@ export class FakeEmailProvider implements EmailProvider {
   }
 }
 
+/** Well-known Lahore places, so address search works on a laptop without a Google key. */
+const FAKE_PLACES: { id: string; title: string; detail: string; lat: number; lng: number }[] = [
+  { id: 'fake-dha-5', title: 'DHA Phase 5', detail: 'Lahore, Pakistan', lat: 31.4625, lng: 74.4085 },
+  { id: 'fake-dha-6', title: 'DHA Phase 6', detail: 'Lahore, Pakistan', lat: 31.4747, lng: 74.4572 },
+  { id: 'fake-gulberg-3', title: 'Gulberg III', detail: 'Lahore, Pakistan', lat: 31.5102, lng: 74.3441 },
+  { id: 'fake-model-town', title: 'Model Town', detail: 'Lahore, Pakistan', lat: 31.4834, lng: 74.3255 },
+  { id: 'fake-johar-town', title: 'Johar Town', detail: 'Lahore, Pakistan', lat: 31.4697, lng: 74.2728 },
+  { id: 'fake-cantt', title: 'Lahore Cantonment', detail: 'Lahore, Pakistan', lat: 31.5126, lng: 74.3893 },
+  { id: 'fake-bahria', title: 'Bahria Town', detail: 'Lahore, Pakistan', lat: 31.3672, lng: 74.1865 },
+  { id: 'fake-garden-town', title: 'Garden Town', detail: 'Lahore, Pakistan', lat: 31.5036, lng: 74.3221 },
+  { id: 'fake-liberty', title: 'Liberty Market', detail: 'Gulberg III, Lahore, Pakistan', lat: 31.5106, lng: 74.3449 },
+  { id: 'fake-mall-road', title: 'Mall Road', detail: 'Lahore, Pakistan', lat: 31.5580, lng: 74.3304 },
+];
+
 export class FakeMapsProvider implements MapsProvider {
   readonly name = 'fake';
   readonly queries: string[] = [];
@@ -83,6 +97,26 @@ export class FakeMapsProvider implements MapsProvider {
     this.queries.push(address);
     console.info(`[maps] geocode ${address}`);
     return { lat: '31.520400', lng: '74.358700', formatted: address };
+  }
+
+  async searchPlaces(input: { text: string }): Promise<{ id: string; title: string; detail: string }[]> {
+    const words = input.text.toLowerCase().split(/[\s,]+/).filter((word) => word.length > 0);
+    return FAKE_PLACES.filter((place) => {
+      const name = `${place.title} ${place.detail}`.toLowerCase();
+      return words.every((word) => name.includes(word));
+    })
+      .slice(0, 6)
+      .map(({ id, title, detail }) => ({ id, title, detail }));
+  }
+
+  async placeSpot(input: { id: string }): Promise<{ lat: number; lng: number; address: string } | null> {
+    const place = FAKE_PLACES.find((row) => row.id === input.id);
+    return place ? { lat: place.lat, lng: place.lng, address: `${place.title}, ${place.detail}` } : null;
+  }
+
+  async addressAt(input: { lat: number; lng: number }): Promise<string | null> {
+    const nearest = [...FAKE_PLACES].sort((a, b) => Math.hypot(a.lat - input.lat, a.lng - input.lng) - Math.hypot(b.lat - input.lat, b.lng - input.lng))[0];
+    return nearest ? `Near ${nearest.title}, ${nearest.detail}` : null;
   }
 
   async optimiseRoute(): Promise<string[] | null> {

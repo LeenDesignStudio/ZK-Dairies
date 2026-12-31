@@ -9,6 +9,7 @@ import { Notice, buttons, control, usePaged } from '@/components/kit';
 import { PageHeader } from '@/components/screen';
 import { initialsOf, isoDaysAgo, useAct, useCan, useLoad, useWords } from '@/lib/page';
 import { useSession } from '@/lib/session';
+import { MessageBody } from '@/components/message-body';
 
 type Chat = {
   id: string;
@@ -217,7 +218,7 @@ function Conversation({ id, templates, canWrite, agents, assigneeId, onChanged }
             return (
               <li key={message.id} className={`max-w-[80%] rounded-xl px-3 py-2 ${inbound ? 'bg-white text-[#0E2218]' : message.author ? 'ms-auto bg-[#DCF0E3] text-[#0E2218]' : 'ms-auto bg-[#E0E7FF] text-[#0E2218]'}`}>
                 {inbound ? null : <span className={`mb-0.5 block text-xs font-semibold ${message.author ? 'text-[#0A6B32]' : 'text-[#3730A3]'}`}>{message.author ?? w('desk.ib.bot')}</span>}
-                <span className="whitespace-pre-wrap">{message.body}</span>
+                <MessageBody body={message.body} />
                 <span className="mt-1 block text-end text-[11px] text-[#4A5A52]">{clock(message.at)}</span>
               </li>
             );

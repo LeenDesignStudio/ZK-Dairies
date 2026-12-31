@@ -8,9 +8,11 @@ import { useMemo, useState } from 'react';
 import { EditCustomer, PauseDialog } from '@/components/customer-dialogs';
 import { Badge, DataTable, Notice, buttons } from '@/components/kit';
 import { PageHeader, Panel, StatCard, panel } from '@/components/screen';
+import { GoogleMapsLink } from '@/components/google-maps-link';
 import { StreetMap } from '@/components/street-map';
 import { eventDetail, invoiceName, isTrouble, statusName, statusTone, type Customer360 } from '@/lib/customer';
 import { initialsOf, useAct, useCan, useLoad, useWords } from '@/lib/page';
+import { MessageBody } from '@/components/message-body';
 
 type Profile = {
   counts: { delivered: number; missed: number; pausedDays: number };
@@ -131,6 +133,7 @@ function Overview({ profile, customer }: { profile: Profile; customer: Customer3
             <p className="mt-2 text-sm font-semibold text-[#0E2218]">{address.text}</p>
             {address.instructions ? <p className="mt-1.5 text-sm text-[#4A5A52]">{address.instructions}</p> : null}
             <StreetMap className="mt-3 h-[180px]" center={{ lat: address.lat, lng: address.lng }} riders={pin} />
+            <GoogleMapsLink className="mt-2.5" lat={address.lat} lng={address.lng} />
           </section>
         ) : null}
         <section className={panel}>
@@ -150,8 +153,9 @@ function Overview({ profile, customer }: { profile: Profile; customer: Customer3
       <Panel title={w('ops.cust.activity')}>
         {customer.timeline.length === 0 ? <p className="text-sm text-[#4A5A52]">{w('ops.none')}</p> : null}
         <ul className="space-y-3">
-          {customer.timeline.slice(0, 14).map((row) => (
-            <li key={`${row.kind}-${row.at}-${row.amount ?? ''}`} className="flex gap-2 text-sm">
+          {customer.timeline.slice(0, 14).map((row, index) => (
+            // Several deliveries can be marked in the same second, so the position keeps each key unique.
+            <li key={`${row.kind}-${row.at}-${row.amount ?? ''}-${index}`} className="flex gap-2 text-sm">
               <span className={`mt-1.5 size-2 shrink-0 rounded-full ${isTrouble(row) ? 'bg-[#B45309]' : 'bg-[#00803A]'}`} />
               <span className="w-20 shrink-0 text-xs leading-5 text-[#4A5A52]">{day(row.at, true)}</span>
               <span className="min-w-0 text-[#0E2218]">{w(`ops.cust.e.${row.kind}`)}{eventDetail(row, words) ? <span className="text-[#4A5A52]"> · {eventDetail(row, words)}</span> : null}</span>
@@ -208,7 +212,7 @@ function Records({ tab, profile, conversationId }: { tab: Exclude<Tab, 'plan'>; 
             const mine = message.direction !== 'INBOUND';
             return (
               <div key={message.id} className={`max-w-[70%] rounded-xl px-3.5 py-2.5 text-sm whitespace-pre-line ${mine ? 'ms-auto bg-[#D3ECDC]' : 'bg-[#F1F4F2]'}`}>
-                {message.body}
+                <MessageBody body={message.body} className="" />
                 <span className="mt-1 block text-xs text-[#4A5A52]">{w(mine ? 'ops.cust.from.team' : 'ops.cust.from.customer')} · {when(message.at)}</span>
               </div>
             );

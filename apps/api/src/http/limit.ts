@@ -19,9 +19,13 @@ const AUTH_POSTS = new Set([
   '/auth/rider/device',
 ]);
 
-export function limitGroup(method: string, path: string): 'auth' | 'webhook' | null {
+export function limitGroup(method: string, path: string): 'auth' | 'webhook' | 'places' | null {
   if (method === 'POST' && AUTH_POSTS.has(path)) {
     return 'auth';
+  }
+  // Public address search spends the Google key, so one caller cannot run up the bill.
+  if (method === 'GET' && path.startsWith('/places/')) {
+    return 'places';
   }
   if (path === '/webhooks/whatsapp' || path === '/webhooks/whatsapp/flows' || path.startsWith('/webhooks/payments')) {
     return 'webhook';

@@ -4,6 +4,7 @@ import { Download } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { CustomerForm, type LeadStart } from '@/components/customer-form';
+import { GoogleMapsLink } from '@/components/google-maps-link';
 import { CustomersTabs } from '@/components/customers-tabs';
 import { Badge, DataTable, Notice, SearchBox, buttons, control, type BadgeTone } from '@/components/kit';
 import { PageHeader, StatCard, panel } from '@/components/screen';
@@ -78,7 +79,16 @@ export default function LeadsPage() {
           columns={[
             { key: 'name', label: w('desk.leads.col.name'), cell: (row) => <span className="font-semibold">{row.name}</span> },
             { key: 'phone', label: w('desk.leads.col.phone'), cell: (row) => <span dir="ltr">{row.phone}</span> },
-            { key: 'area', label: w('desk.leads.col.area'), cell: (row) => row.area || '—' },
+            {
+              key: 'area',
+              label: w('desk.leads.col.area'),
+              cell: (row) => (
+                <span className="flex flex-col items-start gap-0.5">
+                  <span>{row.area || '—'}</span>
+                  {row.lat && row.lng && Number.isFinite(Number(row.lat)) && Number.isFinite(Number(row.lng)) ? <GoogleMapsLink lat={Number(row.lat)} lng={Number(row.lng)} /> : null}
+                </span>
+              ),
+            },
             { key: 'wanted', label: w('desk.leads.col.wanted'), cell: wanted },
             { key: 'at', label: w('desk.leads.col.registered'), cell: (row) => day(row.at) },
             {

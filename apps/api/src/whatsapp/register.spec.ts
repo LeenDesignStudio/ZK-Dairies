@@ -105,6 +105,15 @@ function maps(lat: string, lng: string): MapsProvider & { calls: string[] } {
       calls.push(address);
       return Promise.resolve({ lat, lng, formatted: address });
     },
+    searchPlaces() {
+      return Promise.resolve([]);
+    },
+    placeSpot() {
+      return Promise.resolve(null);
+    },
+    addressAt() {
+      return Promise.resolve(null);
+    },
     optimiseRoute() {
       return Promise.resolve(null);
     },

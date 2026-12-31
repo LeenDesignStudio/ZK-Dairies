@@ -52,6 +52,8 @@ const envSchema = z.object({
     .transform((value) => value === 'true'),
   RATE_LIMIT_AUTH: z.coerce.number().int().positive().max(100_000).default(20),
   RATE_LIMIT_WEBHOOK: z.coerce.number().int().positive().max(100_000).default(600),
+  /** Public address-search calls per minute from one IP address. */
+  RATE_LIMIT_PLACES: z.coerce.number().int().positive().max(100_000).default(60),
   SENTRY_DSN: z.preprocess(emptyAsUndefined, z.string().url().optional()),
   WHATSAPP_PROVIDER: z.enum(['fake', 'meta']).default('fake'),
   WHATSAPP_ACCESS_TOKEN: optionalText,

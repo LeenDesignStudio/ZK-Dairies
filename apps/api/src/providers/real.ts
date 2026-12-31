@@ -1,8 +1,10 @@
 import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createTransport } from 'nodemailer';
-import { etaFromMatrix, orderFromDirections, pointFromGeocode, readJson, sessionFromBody } from './google-maps.js';
-import type { EmailProvider, MapsProvider, PushProvider, SmsProvider, StorageProvider } from './types.js';
+import { addressFromGeocode, etaFromMatrix, hitsFromAutocomplete, hitsFromLegacyAutocomplete, spotFromLegacyDetails, orderFromDirections, pointFromGeocode, readJson, sessionFromBody, spotFromPlace } from './google-maps.js';
+import type { EmailProvider, MapsProvider, PlaceHit, PlaceSpot, PushProvider, SmsProvider, StorageProvider } from './types.js';
+
+import { LAHORE_BOUNDS, LAHORE_MIDDLE } from './lahore.js';
 export { MetaWhatsAppProvider } from './meta-whatsapp.js';
 
 const SIGNED_URL_SECONDS = 900;
@@ -155,6 +157,8 @@ export class GatewayPushProvider implements PushProvider {
 export class GoogleMapsProvider implements MapsProvider {
   readonly name = 'google';
   private mapSession: string | null = null;
+  /** Set once Google refuses Places API (New) for this key; search then uses the older Places API, which most keys have. */
+  private legacyPlaces = false;
 
   constructor(
     private readonly key?: string,
@@ -168,6 +172,80 @@ export class GoogleMapsProvider implements MapsProvider {
       throw new Error('not configured');
     }
     return point;
+  }
+
+  async searchPlaces(input: { text: string; session: string; near?: { lat: number; lng: number } }): Promise<PlaceHit[]> {
+    if (!this.legacyPlaces) {
+      // Only places inside Lahore are suggested; nearer the map's centre come first.
+      const near = input.near ? { origin: { latitude: input.near.lat, longitude: input.near.lng } } : {};
+      const response = await this.fetchImpl('https://places.googleapis.com/v1/places:autocomplete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': this.requireKey() },
+        body: JSON.stringify({
+          input: input.text,
+          sessionToken: input.session,
+          includedRegionCodes: ['pk'],
+          languageCode: 'en',
+          locationRestriction: {
+            rectangle: {
+              low: { latitude: LAHORE_BOUNDS.south, longitude: LAHORE_BOUNDS.west },
+              high: { latitude: LAHORE_BOUNDS.north, longitude: LAHORE_BOUNDS.east },
+            },
+          },
+          ...near,
+        }),
+      });
+      if (response.ok) {
+        return hitsFromAutocomplete(await readJson(response)).slice(0, 6);
+      }
+      if (response.status !== 403) {
+        throw new Error('not configured');
+      }
+      this.legacyPlaces = true;
+    }
+    const body = await this.getJson('https://maps.googleapis.com/maps/api/place/autocomplete/json', {
+      input: input.text,
+      sessiontoken: input.session,
+      components: 'country:pk',
+      location: `${LAHORE_MIDDLE.lat},${LAHORE_MIDDLE.lng}`,
+      radius: '30000',
+      strictbounds: 'true',
+      language: 'en',
+    });
+    const hits = hitsFromLegacyAutocomplete(body);
+    if (!hits) {
+      throw new Error('not configured');
+    }
+    return hits.slice(0, 6);
+  }
+
+  async placeSpot(input: { id: string; session: string }): Promise<PlaceSpot | null> {
+    if (!this.legacyPlaces) {
+      const response = await this.fetchImpl(`https://places.googleapis.com/v1/places/${encodeURIComponent(input.id)}?sessionToken=${encodeURIComponent(input.session)}&languageCode=en`, {
+        headers: { 'X-Goog-Api-Key': this.requireKey(), 'X-Goog-FieldMask': 'location,formattedAddress' },
+      });
+      if (response.status === 404) {
+        return null;
+      }
+      if (response.ok) {
+        return spotFromPlace(await readJson(response));
+      }
+      if (response.status !== 403) {
+        throw new Error('not configured');
+      }
+      this.legacyPlaces = true;
+    }
+    const found = spotFromLegacyDetails(
+      await this.getJson('https://maps.googleapis.com/maps/api/place/details/json', { place_id: input.id, sessiontoken: input.session, fields: 'geometry/location,formatted_address', language: 'en' }),
+    );
+    if (found === 'failed') {
+      throw new Error('not configured');
+    }
+    return found;
+  }
+
+  async addressAt(input: { lat: number; lng: number }): Promise<string | null> {
+    return addressFromGeocode(await this.getJson('https://maps.googleapis.com/maps/api/geocode/json', { latlng: `${input.lat},${input.lng}`, language: 'en' }));
   }
 
   async optimiseRoute(input: { origin: { lat: string; lng: string }; stops: { id: string; lat: string; lng: string }[] }): Promise<string[] | null> {

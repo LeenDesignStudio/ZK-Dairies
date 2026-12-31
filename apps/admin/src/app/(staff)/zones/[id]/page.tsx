@@ -4,6 +4,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { Dialog } from '@/components/dialog';
 import { Facts, Notice, TextField, Toggle, buttons } from '@/components/kit';
+import { PlaceSearch } from '@/components/place-search';
 import { Panel } from '@/components/screen';
 import { StreetMap, type MapPoint } from '@/components/street-map';
 import { rupeesToPaisa } from '@/lib/money';
@@ -38,6 +39,8 @@ function Editor({ zone, others }: { zone: Zone | null; others: Zone[] }) {
   const [minimum, setMinimum] = useState(zone ? String(zone.minBalance / 100) : '0');
   const [points, setPoints] = useState<MapPoint[]>(() => cornersOf(zone?.polygon));
   const [asking, setAsking] = useState(false);
+  const [find, setFind] = useState('');
+  const [focus, setFocus] = useState<(MapPoint & { zoom: number }) | null>(null);
   const corners = textOf(points);
   const [began] = useState(corners);
   const inside = useLoad<{ customers: number; leads: number }>(points.length >= 3 ? `/ops/zones/inside?corners=${encodeURIComponent(corners)}` : null);
@@ -73,12 +76,16 @@ function Editor({ zone, others }: { zone: Zone | null; others: Zone[] }) {
       {error || inside.error ? <Notice tone="danger">{error || inside.error}</Notice> : null}
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div>
+          <div className="mb-3 max-w-md">
+            <PlaceSearch label={w('admin.place.find')} hint={w('admin.place.findHint')} value={find} maxLength={120} onChange={setFind} onPlace={(place) => setFocus({ lat: place.lat, lng: place.lng, zoom: 15 })} />
+          </div>
           <StreetMap
             className="h-[600px] border border-[#E2E9E5]"
             center={LAHORE}
             zones={shapes}
             draft={draft}
             fitToDraft={zone !== null}
+            focus={focus}
             onPick={canWrite && points.length < 300 ? (point) => setPoints((rows) => [...rows, { lat: round(point.lat), lng: round(point.lng) }]) : undefined}
             onMoveCorner={canWrite ? (index, point) => setPoints((rows) => rows.map((row, at) => (at === index ? { lat: round(point.lat), lng: round(point.lng) } : row))) : undefined}
           />

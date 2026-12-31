@@ -53,9 +53,21 @@ export type TravelEstimate = { seconds: number; meters: number };
 
 export type MapTile = { body: Uint8Array; contentType: string };
 
+/** One suggestion while typing an address: the place's own name and the area around it. */
+export type PlaceHit = { id: string; title: string; detail: string };
+
+/** Where a picked suggestion is, with its full written address. */
+export type PlaceSpot = { lat: number; lng: number; address: string };
+
 export interface MapsProvider {
   readonly name: string;
   geocode(address: string): Promise<GeoPoint>;
+  /** Address suggestions for what has been typed so far. `session` groups one search for billing. */
+  searchPlaces(input: { text: string; session: string; near?: { lat: number; lng: number } }): Promise<PlaceHit[]>;
+  /** The point and full address of a suggestion. Null when the place is gone. */
+  placeSpot(input: { id: string; session: string }): Promise<PlaceSpot | null>;
+  /** The written address at a point on the map. Null when there is none. */
+  addressAt(input: { lat: number; lng: number }): Promise<string | null>;
   /** Road order of the stop ids, or null when this provider has no route API. */
   optimiseRoute(input: { origin: { lat: string; lng: string }; stops: RouteStopPoint[] }): Promise<string[] | null>;
   /** Travel time from the rider to the stop. Null when the points cannot be measured. */

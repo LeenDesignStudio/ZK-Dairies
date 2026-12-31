@@ -16,7 +16,7 @@ startup error names each problem. Settings go in `infra/env/production.env`; cop
 | WhatsApp sign-in codes | In WhatsApp Manager, create an **Authentication** template with a "Copy code" button, in English and Urdu, and wait for approval. Codes go by SMS and WhatsApp together, so sign-in keeps working while it is pending | `WHATSAPP_OTP_TEMPLATE` (default `zk_sign_in_code`) |
 | SMS sign-in codes | Any Pakistani SMS gateway with an HTTP API and a registered sender ID | `SMS_PROVIDER=gateway`, `SMS_GATEWAY_URL` (use `{to}`, `{to_plus}` and `{message}`), `SMS_GATEWAY_METHOD`, `SMS_GATEWAY_BODY`, `SMS_GATEWAY_SUCCESS` |
 | Email (staff invites, receipts) | Any SMTP service, with SPF and DKIM set up on your domain | `EMAIL_PROVIDER=gateway`, `SMTP_URL`, `EMAIL_FROM` |
-| Maps and address lookup | Google Cloud: Geocoding and Distance Matrix. Use one server key restricted to the server's IP, plus one app key per app | `MAPS_PROVIDER=google`, `MAPS_API_KEY` |
+| Maps and address lookup | Google Cloud: Places API (New) for address search, Geocoding, Directions and Distance Matrix. Search keeps to Lahore. Use one server key restricted to the server's IP, plus one app key per app | `MAPS_PROVIDER=google`, `MAPS_API_KEY` |
 | Payments | JazzCash, Easypaisa and/or a card acquirer merchant account. At least one is needed | `PAYMENTS_PROVIDER=live`, the `JAZZCASH_*`, `EASYPAISA_*` and `CARD_*` settings, `PAYMENTS_RETURN_URL` |
 | Push notifications | An Expo account. Run `eas init` in `apps/customer`, and add your FCM (Android) and APNs (iOS) credentials with `eas credentials` | API: `PUSH_PROVIDER=gateway`, optional `EXPO_ACCESS_TOKEN`. App build: `EAS_PROJECT_ID` |
 | Photos and backups | The bundled MinIO, or any S3 service | `S3_*` |

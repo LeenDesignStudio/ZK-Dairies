@@ -376,7 +376,7 @@
   "desk.form.address": "Address",
   "desk.form.instructions": "Instructions for the rider",
   "desk.form.pin": "Pin on map",
-  "desk.form.pinHint": "Click the map where the door is.",
+  "desk.form.pinHint": "Search the address above, or click the map where the door is.",
   "desk.form.pinOutside": "That pin is outside every zone.",
   "desk.form.pinIn": "In {zone}",
   "desk.form.product": "Product",

@@ -1,9 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Drawer, Notice, Segmented, SelectField, TextField, Toggle, buttons, control, area } from '@/components/kit';
+import { AreaSelect } from '@/components/area-select';
+import { GoogleMapsLink } from '@/components/google-maps-link';
+import { PlaceSearch } from '@/components/place-search';
 import { StreetMap, type MapPoint } from '@/components/street-map';
 import { useAct, useLoad, useWords } from '@/lib/page';
+import { useSession } from '@/lib/session';
 import { LAHORE, cornersOf, holesOf, zoneAt, type Zone } from '@/lib/zones';
 
 type Slot = 'MORNING' | 'EVENING';
@@ -26,6 +30,12 @@ export function CustomerForm({ open, lead, onClose, onDone }: { open: boolean; l
   const [address, setAddress] = useState(lead?.address ?? '');
   const [instructions, setInstructions] = useState('');
   const [pin, setPin] = useState<MapPoint | null>(start);
+  const [focus, setFocus] = useState<MapPoint | null>(null);
+  const [areaId, setAreaId] = useState<string | null>(null);
+  const { call } = useSession();
+  // The address the map filled in by itself. Clicking the map again may replace it, but never text someone typed.
+  const filled = useRef('');
+  const clicks = useRef(0);
   const [productId, setProductId] = useState('');
   const [qty, setQty] = useState(String(lead?.wantedQty ?? 1));
   const [slot, setSlot] = useState<Slot>(lead?.wantedSlot === 'EVENING' ? 'EVENING' : 'MORNING');
@@ -35,8 +45,31 @@ export function CustomerForm({ open, lead, onClose, onDone }: { open: boolean; l
   const firstDay = startDate && startDate >= earliest ? startDate : earliest;
   const shapes = zones.data ?? [];
   const zone = pin ? zoneAt(shapes, pin) : null;
+  const areas = shapes.filter((row) => row.active);
+  const chosenArea = areas.find((row) => row.id === areaId) ?? null;
+  const areaCorners = chosenArea ? cornersOf(chosenArea.polygon) : [];
+  const areaMiddle = areaCorners.length > 0 ? { lat: (Math.min(...areaCorners.map((p) => p.lat)) + Math.max(...areaCorners.map((p) => p.lat))) / 2, lng: (Math.min(...areaCorners.map((p) => p.lng)) + Math.max(...areaCorners.map((p) => p.lng))) / 2 } : null;
   // Without the zone shapes (a role that cannot read them) the API alone says whether the pin is served.
   const outside = pin !== null && zones.data !== null && zone === null;
+
+  // A click on the map drops the pin there and, when the address box is empty, writes the street address for that spot.
+  const dropPin = (point: MapPoint) => {
+    setPin(point);
+    setAreaId(zoneAt(shapes, point)?.id ?? null);
+    const turn = (clicks.current += 1);
+    if (address.trim() && address !== filled.current) {
+      return;
+    }
+    void call(`/ops/places/reverse?lat=${point.lat.toFixed(6)}&lng=${point.lng.toFixed(6)}`)
+      .then(async (response) => (response.ok ? ((await response.json()) as { address: string | null }) : null))
+      .catch(() => null)
+      .then((found) => {
+        if (turn === clicks.current && found?.address) {
+          filled.current = found.address.slice(0, 300);
+          setAddress(filled.current);
+        }
+      });
+  };
 
   const save = async () => {
     if (!pin) {
@@ -47,7 +80,7 @@ export function CustomerForm({ open, lead, onClose, onDone }: { open: boolean; l
       name: name.trim(),
       language,
       whatsappOptIn: optIn,
-      address: address.trim(),
+      address: chosenArea && !address.toLowerCase().includes(chosenArea.name.toLowerCase()) ? `${address.trim()}, ${chosenArea.name}`.slice(0, 300) : address.trim(),
       lat: pin.lat,
       lng: pin.lng,
       instructions: instructions.trim() || null,
@@ -88,20 +121,48 @@ export function CustomerForm({ open, lead, onClose, onDone }: { open: boolean; l
           <span>{w('desk.form.optIn')}</span>
           <Toggle checked={optIn} onChange={setOptIn} label={w('desk.form.optIn')} />
         </div>
-        <TextField label={w('desk.form.address')} value={address} maxLength={300} onChange={(event) => setAddress(event.target.value)} />
+        <AreaSelect
+          label={w('admin.area.label')}
+          areas={areas.map((row) => ({ id: row.id, name: row.name }))}
+          value={areaId}
+          onChange={(next) => {
+            setAreaId(next);
+            // A pin in another area no longer fits; the map zooms to the new area for a fresh pin.
+            if (next && pin && zone?.id !== next) {
+              setPin(null);
+            }
+          }}
+        />
+        <PlaceSearch
+          label={w('desk.form.address')}
+          value={address}
+          area={chosenArea?.name ?? null}
+          near={pin ?? areaMiddle ?? start ?? LAHORE}
+          onChange={setAddress}
+          onPlace={(place) => {
+            filled.current = '';
+            setPin({ lat: place.lat, lng: place.lng });
+            setFocus({ lat: place.lat, lng: place.lng });
+            setAreaId(zoneAt(shapes, place)?.id ?? null);
+          }}
+        />
         <div>
           <span className="mb-1.5 block text-xs font-semibold text-[#0E2218]">{w('desk.form.pin')}</span>
           <StreetMap
             className="h-[220px] rounded-xl"
             center={start ?? LAHORE}
             zones={shapes.filter((row) => row.active).map((row) => ({ id: row.id, name: row.name, points: cornersOf(row.polygon), holes: holesOf(row.polygon) }))}
-            selectedZoneId={zone?.id ?? null}
+            selectedZoneId={zone?.id ?? chosenArea?.id ?? null}
             riders={pin ? [{ id: 'pin', lat: pin.lat, lng: pin.lng, initials: '•', tone: outside ? 'late' : 'onTime', title: address }] : []}
-            onPick={setPin}
+            focus={focus}
+            onPick={dropPin}
           />
-          <p className={`mt-1.5 text-xs ${outside ? 'text-[#B91C1C]' : 'text-[#4A5A52]'}`}>
-            {!pin ? w('desk.form.pinHint') : zone ? w('desk.form.pinIn', { zone: zone.name }) : outside ? w('desk.form.pinOutside') : `${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}`}
-          </p>
+          <div className="mt-1.5 flex items-start justify-between gap-3">
+            <p className={`text-xs ${outside ? 'text-[#B91C1C]' : 'text-[#4A5A52]'}`}>
+              {!pin ? w('desk.form.pinHint') : zone ? w('desk.form.pinIn', { zone: zone.name }) : outside ? w('desk.form.pinOutside') : `${pin.lat.toFixed(5)}, ${pin.lng.toFixed(5)}`}
+            </p>
+            {pin ? <GoogleMapsLink lat={pin.lat} lng={pin.lng} /> : null}
+          </div>
         </div>
         <label className="block">
           <span className="mb-1.5 block text-xs font-semibold text-[#0E2218]">{w('desk.form.instructions')}</span>

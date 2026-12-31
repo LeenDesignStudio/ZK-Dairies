@@ -165,6 +165,9 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | GET | /ops/payouts | Staff sign-in, billing.read |
 | POST | /ops/payouts/extras | Staff sign-in, billing.write |
 | POST | /ops/payouts/paid | Staff sign-in, billing.write |
+| GET | /ops/places/reverse | Staff sign-in |
+| GET | /ops/places/search | Staff sign-in |
+| GET | /ops/places/spot | Staff sign-in |
 | GET | /ops/products | Staff sign-in, inventory.read |
 | POST | /ops/products | Staff sign-in, inventory.write |
 | PATCH | /ops/products/:id | Staff sign-in, inventory.write |
@@ -199,6 +202,9 @@ Routes for the staff dashboard, the customer app, and the rider app. Money amoun
 | GET | /ops/zones/inside | Staff sign-in, deliveries.read |
 | DELETE | /ops/zones/:id | Staff sign-in, deliveries.write |
 | PATCH | /ops/zones/:id | Staff sign-in, deliveries.write |
+| GET | /places/reverse | Open gate |
+| GET | /places/search | Open gate |
+| GET | /places/spot | Open gate |
 | GET | /privacy/flags | Staff sign-in, users.read |
 | GET | /privacy/requests | Staff sign-in, users.read |
 | POST | /privacy/requests/:id | Staff sign-in, users.write |

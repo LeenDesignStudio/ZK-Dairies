@@ -1407,6 +1407,39 @@
         ]
       }
     },
+    "/ops/places/reverse": {
+      "get": {
+        "summary": "GET /ops/places/reverse",
+        "description": "Staff sign-in",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/places/search": {
+      "get": {
+        "summary": "GET /ops/places/search",
+        "description": "Staff sign-in",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/ops/places/spot": {
+      "get": {
+        "summary": "GET /ops/places/spot",
+        "description": "Staff sign-in",
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/ops/products": {
       "get": {
         "summary": "GET /ops/products",
@@ -1763,6 +1796,27 @@
             "bearer": []
           }
         ]
+      }
+    },
+    "/places/reverse": {
+      "get": {
+        "summary": "GET /places/reverse",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/places/search": {
+      "get": {
+        "summary": "GET /places/search",
+        "description": "Open gate",
+        "security": []
+      }
+    },
+    "/places/spot": {
+      "get": {
+        "summary": "GET /places/spot",
+        "description": "Open gate",
+        "security": []
       }
     },
     "/privacy/flags": {

@@ -157,6 +157,11 @@ async function open<T>(method: Method, path: string, input?: unknown): Promise<T
 }
 
 // Open to everyone
+export type PlaceHit = { id: string; title: string; detail: string };
+export type PlaceSpot = { lat: number; lng: number; address: string };
+export const searchPlaces = (text: string, session: string, near: { lat: number; lng: number }) =>
+  open<PlaceHit[]>('GET', `/places/search?${new URLSearchParams({ q: text, session, lat: near.lat.toFixed(5), lng: near.lng.toFixed(5) }).toString()}`);
+export const placeSpot = (id: string, session: string) => open<PlaceSpot>('GET', `/places/spot?${new URLSearchParams({ id, session }).toString()}`);
 export const loadProducts = () => open<Product[]>('GET', '/catalog/products');
 export const checkArea = (lat: number, lng: number) => open<Area>('POST', '/catalog/check', { lat, lng });
 export const loadContact = () => open<Contact>('GET', '/catalog/contact');

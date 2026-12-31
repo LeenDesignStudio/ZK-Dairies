@@ -11,6 +11,7 @@ export function PinMap({ at, onMove, height }: PinMapProps) {
   const start = useRef(at);
   const moved = useRef(onMove);
   moved.current = onMove;
+  const live = useRef<MapLibreMap | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -25,11 +26,15 @@ export function PinMap({ at, onMove, height }: PinMapProps) {
         style: streetStyle as unknown as StyleSpecification,
         center: [start.current.lng, start.current.lat],
         zoom: 15,
+        minZoom: 9,
+        // Only Lahore: deliveries are only there.
+        maxBounds: [[73.85, 31.05], [74.75, 31.9]],
         dragRotate: false,
         pitchWithRotate: false,
         attributionControl: { compact: true },
       });
       map = instance;
+      live.current = instance;
       instance.touchZoomRotate.disableRotation();
       instance.on('moveend', () => {
         const centre = instance.getCenter();
@@ -38,9 +43,22 @@ export function PinMap({ at, onMove, height }: PinMapProps) {
     });
     return () => {
       active = false;
+      live.current = null;
       map?.remove();
     };
   }, []);
+
+  // Follow a point set from outside, such as a searched address. Dragging already matches the centre, so it does not move.
+  useEffect(() => {
+    const instance = live.current;
+    if (!instance) {
+      return;
+    }
+    const centre = instance.getCenter();
+    if (Math.abs(centre.lat - at.lat) > 0.00002 || Math.abs(centre.lng - at.lng) > 0.00002) {
+      instance.flyTo({ center: [at.lng, at.lat], zoom: Math.max(instance.getZoom(), 16), speed: 1.6 });
+    }
+  }, [at.lat, at.lng]);
 
   return (
     <View style={{ height, width: '100%', borderRadius: 16, overflow: 'hidden', backgroundColor: MAP_COLORS.land }}>

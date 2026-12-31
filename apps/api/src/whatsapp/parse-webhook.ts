@@ -48,7 +48,21 @@ function textOf(message: Record<string, unknown>): string {
   if (nfm && typeof nfm.body === 'string') {
     return nfm.body;
   }
+  const location = record(message.location);
+  if (location && typeof location.latitude === 'number' && typeof location.longitude === 'number') {
+    return locationBody(location);
+  }
   return `[${type}]`;
+}
+
+/**
+ * A shared pin, kept in the chat as `[location] lat,lng Name, Address` so staff can open it on a map.
+ * The inbox reads it back with the same pattern (admin src/lib/location-message.ts).
+ */
+function locationBody(location: Record<string, unknown>): string {
+  const label = [location.name, location.address].filter((part): part is string => typeof part === 'string' && part.trim().length > 0).map((part) => part.trim()).join(', ');
+  const point = `${(location.latitude as number).toFixed(6)},${(location.longitude as number).toFixed(6)}`;
+  return `[location] ${point}${label ? ` ${label.slice(0, 300)}` : ''}`;
 }
 
 function replyIdOf(message: Record<string, unknown>): string | undefined {

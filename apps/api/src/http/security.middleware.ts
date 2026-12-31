@@ -18,7 +18,7 @@ export class RateLimitMiddleware implements NestMiddleware {
       next();
       return;
     }
-    const limit = group === 'auth' ? this.env.RATE_LIMIT_AUTH : this.env.RATE_LIMIT_WEBHOOK;
+    const limit = group === 'auth' ? this.env.RATE_LIMIT_AUTH : group === 'places' ? this.env.RATE_LIMIT_PLACES : this.env.RATE_LIMIT_WEBHOOK;
     const decision = take(this.buckets, `${group}:${req.ip ?? 'unknown'}`, Date.now(), limit, WINDOW_MS);
     res.setHeader('RateLimit-Remaining', String(decision.remaining));
     if (!decision.allowed) {

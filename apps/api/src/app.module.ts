@@ -15,6 +15,7 @@ import { MeModule } from './me/me.module.js';
 import { NotifyModule } from './notify/notify.module.js';
 import { OpsModule } from './ops/ops.module.js';
 import { PrivacyModule } from './privacy/privacy.module.js';
+import { PlacesModule } from './places/places.module.js';
 import { ProvidersModule } from './providers/providers.module.js';
 import { ReconciliationModule } from './reconciliation/reconciliation.module.js';
 import { ReportsModule } from './reports/reports.module.js';
@@ -66,6 +67,7 @@ loadEnv();
     ReportsModule,
     PrivacyModule,
     HandoverModule,
+    PlacesModule,
   ],
 })
 export class AppModule {}
