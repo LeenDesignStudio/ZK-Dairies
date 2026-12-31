@@ -221,6 +221,8 @@
   "admin.dispatch.sent": "بھیج دیا",
   "admin.dispatch.draft": "مسودہ",
   "admin.dispatch.whatsapp": "واٹس ایپ",
+  "admin.dispatch.dropHere": "ڈیلیوری یہاں چھوڑیں",
+  "admin.dispatch.short": "آج کے لوڈ سے کم",
   "dispatch.manifest.brand": "ZK Premier Dairies",
   "dispatch.manifest.heading": "{name} {date} {slot}",
   "dispatch.manifest.load": "لوڈ: {qty}",

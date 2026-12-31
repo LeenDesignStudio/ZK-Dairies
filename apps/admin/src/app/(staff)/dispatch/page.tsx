@@ -1,11 +1,11 @@
 'use client';
 
 import type { MessageKey } from '@zk/i18n';
-import { MessageCircle, Printer, Send } from 'lucide-react';
-import { useEffect, useState, type DragEvent } from 'react';
-import { screenLead, screenTitle } from '@/components/screen';
+import { GripVertical, MessageCircle, Printer, Send, Wand2 } from 'lucide-react';
+import { useEffect, useState, type DragEvent, type HTMLAttributes } from 'react';
 import { DispatchTabs } from '@/components/dispatch-tabs';
-import { Button } from '@/components/ui/button';
+import { Badge, Notice, Segmented, buttons, control } from '@/components/kit';
+import { screenLead, screenTitle } from '@/components/screen';
 import { useLocale } from '@/lib/locale';
 import { messageFrom, useSession } from '@/lib/session';
 
@@ -78,13 +78,15 @@ export default function DispatchPage() {
   const canWrite = session?.user.permissions.includes('deliveries.write') ?? false;
   const canStock = session?.user.permissions.includes('inventory.read') ?? false;
   const [board, setBoard] = useState<Board | null>(null);
-  const [stock, setStock] = useState<string | null>(null);
+  const [stock, setStock] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [date, setDate] = useState('');
   const [slot, setSlot] = useState<'MORNING' | 'EVENING'>('MORNING');
   const [reload, setReload] = useState(0);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
+  // Drop target under the pointer: a rider id, null for the unassigned list, undefined for none.
+  const [over, setOver] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
     const params = new URLSearchParams({ slot });
@@ -107,7 +109,7 @@ export default function DispatchPage() {
       }
       const stockResponse = await call(`/inventory?date=${body.date}`);
       const stockBody: unknown = await stockResponse.json().catch(() => null);
-      setStock(stockResponse.ok ? stockLabel(stockBody, locale) : null);
+      setStock(stockResponse.ok ? stockLiters(stockBody) : null);
     })();
   }, [call, canStock, date, locale, slot, reload]);
 
@@ -153,116 +155,160 @@ export default function DispatchPage() {
   }
 
   const count = new Intl.NumberFormat(locale === 'ur' ? 'ur-PK' : 'en-GB');
+  const liters = new Intl.NumberFormat(locale === 'ur' ? 'ur-PK' : 'en-GB', { maximumFractionDigits: 1 });
   const when = board ? longDate(board.date, locale) : '';
   const loose = board ? unassignedCards(board) : [];
   const riders = board ? riderColumns(board) : [];
   const loads = [...(board?.totals ?? [])].sort((left, right) => unitRank(left.unit) - unitRank(right.unit));
+  const needed = loads.reduce((sum, row) => sum + row.qty * (litersEach(row.unit) ?? 0), 0);
+  const short = stock !== null && stock < needed;
+  const zones = groupByZone(loose);
+
+  function dragProps(zone: string | null) {
+    return {
+      onDragOver: (event: DragEvent<HTMLElement>) => {
+        event.preventDefault();
+        if (over !== zone) {
+          setOver(zone);
+        }
+      },
+      onDragLeave: (event: DragEvent<HTMLElement>) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setOver((current) => (current === zone ? undefined : current));
+        }
+      },
+      onDrop: (event: DragEvent<HTMLElement>) => {
+        setOver(undefined);
+        dropOn(event, zone);
+      },
+    };
+  }
 
   return (
     <div className="flex min-w-0 flex-col gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className={screenTitle}>{t('admin.section.dispatch')}</h1>
-          <p className={`${screenLead} flex flex-wrap items-center gap-2`}>
-            <span>{when ? `${when} · ${t('admin.dispatch.locked')}` : t('admin.dispatch.locked')}</span>
-            <input
-              aria-label={t('admin.dispatch.date')}
-              className="h-8 rounded-lg border border-[#E2E9E5] bg-white px-2 text-xs text-[#0E2218]"
-              type="date"
-              value={date}
-              onChange={(event) => setDate(event.target.value)}
-            />
-          </p>
+          <p className={screenLead}>{when ? `${when} · ${t('admin.dispatch.locked')}` : t('admin.dispatch.locked')}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-xl bg-[#E8EEEA] p-1">
-            {(['MORNING', 'EVENING'] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setSlot(value)}
-                className={`rounded-lg px-4 py-1.5 text-sm ${slot === value ? 'bg-white font-medium text-[#0E2218] shadow-sm' : 'text-[#4A5A52]'}`}
-              >
-                {t(value === 'MORNING' ? 'admin.deliveries.morning' : 'admin.deliveries.evening')}
-              </button>
-            ))}
+          <input
+            aria-label={t('admin.dispatch.date')}
+            className={control.replace('w-full', 'w-40')}
+            type="date"
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+          />
+          <div className="w-52">
+            <Segmented
+              value={slot}
+              onChange={setSlot}
+              options={[
+                { value: 'MORNING', label: t('admin.deliveries.morning') },
+                { value: 'EVENING', label: t('admin.deliveries.evening') },
+              ]}
+            />
           </div>
           {canWrite ? (
             <>
-              <Button variant="outline" className="h-10 rounded-xl border-[#E2E9E5] bg-white" disabled={busy || !board} onClick={() => void run('/dispatch/auto')}>
+              <button type="button" className={buttons.secondary} disabled={busy || !board} onClick={() => void run('/dispatch/auto')}>
+                <Wand2 aria-hidden="true" className="size-4" />
                 {t('admin.dispatch.auto')}
-              </Button>
-              <Button className="h-10 rounded-xl" disabled={busy || !board} onClick={() => void run('/dispatch/routes')}>
-                <Send aria-hidden="true" />
+              </button>
+              <button type="button" className={buttons.primary} disabled={busy || !board} onClick={() => void run('/dispatch/routes')}>
+                <Send aria-hidden="true" className="size-4" />
                 {t('admin.dispatch.sendAll')}
-              </Button>
+              </button>
             </>
           ) : null}
         </div>
       </div>
       <DispatchTabs active="/dispatch" />
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(11.5rem,1fr))]">
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+      <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(10rem,1fr))]">
         <Metric label={t('admin.nav.deliveries')} value={count.format(board ? stopCount(board) : 0)} />
         {loads.map((row) => (
           <Metric key={row.productId} label={`${prettyUnit(row.unit)} ${t('admin.dispatch.toLoad')}`} value={count.format(row.qty)} />
         ))}
-        {stock !== null ? <Metric label={t('admin.dispatch.stock')} value={stock} tone="green" /> : null}
-        <Metric label={t('admin.dispatch.unassigned')} value={count.format(loose.length)} tone="warm" />
+        {stock !== null ? (
+          <Metric
+            label={t('admin.dispatch.stock')}
+            value={`${liters.format(stock)} L`}
+            tone={short ? 'warm' : 'green'}
+            detail={short ? t('admin.dispatch.short') : undefined}
+          />
+        ) : null}
+        <Metric label={t('admin.dispatch.unassigned')} value={count.format(loose.length)} tone={loose.length > 0 ? 'warm' : undefined} />
       </div>
-      {board && board.zones.length === 0 ? <p className="text-sm text-muted-foreground">{t('admin.dispatch.empty')}</p> : null}
-      <div className="grid items-start gap-3 [grid-template-columns:repeat(auto-fill,minmax(15.5rem,1fr))]">
+      {board && board.zones.length === 0 ? <p className="text-sm text-[#4A5A52]">{t('admin.dispatch.empty')}</p> : null}
+      <div className="grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
         <section
           aria-label={t('admin.dispatch.unassigned')}
-          className="flex min-w-0 flex-col gap-3 rounded-2xl border border-[#E2E9E5] bg-white p-4"
-          onDragOver={(event) => event.preventDefault()}
-          onDrop={(event) => dropOn(event, null)}
+          className={`flex min-w-0 flex-col rounded-2xl border bg-white lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] ${over === null ? 'border-[#00803A] ring-2 ring-[#D3ECDC]' : 'border-[#E2E9E5]'}`}
+          {...dragProps(null)}
         >
-          <div>
-            <div className="flex items-center gap-2">
+          <header className="border-b border-[#E2E9E5] px-4 py-3">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-[#0E2218]">{t('admin.dispatch.unassigned')}</h2>
-              <span className="rounded-full bg-[#F6E7D4] px-1.5 text-xs font-medium text-[#9A5B16]">{count.format(loose.length)}</span>
+              <Badge tone={loose.length > 0 ? 'warning' : 'neutral'}>{count.format(loose.length)}</Badge>
             </div>
-            <p className="mt-1 text-xs text-[#4A5A52]">{t('admin.dispatch.drag')}</p>
-          </div>
-          <div className="flex max-h-[32rem] flex-col gap-2 overflow-y-auto">
-            {loose.map((card) => (
-              <article
-                key={card.id}
-                aria-label={card.customer}
-                draggable={canWrite && card.status === 'SCHEDULED'}
-                onDragStart={(event) => {
-                  event.dataTransfer.setData('text/plain', card.id);
-                  event.dataTransfer.effectAllowed = 'move';
-                }}
-                className="rounded-xl border border-[#E2E9E5] bg-white px-3 py-2 text-sm"
-              >
-                <p className="font-medium text-[#0E2218]">{card.customer}</p>
-                <p className="text-xs text-[#4A5A52]">
-                  {card.zone} · {card.qty} × {prettyUnit(card.unit)} · {card.product}
+            {canWrite ? <p className="mt-0.5 text-xs text-[#4A5A52]">{t('admin.dispatch.drag')}</p> : null}
+          </header>
+          <div className="flex min-h-24 flex-col gap-4 overflow-y-auto p-3">
+            {zones.map(([zone, cards]) => (
+              <div key={zone} className="flex flex-col gap-1.5">
+                <p className="px-1 text-[11px] font-semibold tracking-wide text-[#4A5A52] uppercase">
+                  {zone} · {count.format(cards.length)}
                 </p>
-              </article>
+                {cards.map((card) => {
+                  const movable = canWrite && card.status === 'SCHEDULED';
+                  return (
+                    <article
+                      key={card.id}
+                      aria-label={card.customer}
+                      draggable={movable}
+                      onDragStart={(event) => {
+                        event.dataTransfer.setData('text/plain', card.id);
+                        event.dataTransfer.effectAllowed = 'move';
+                      }}
+                      className={`group flex items-center gap-2 rounded-xl border border-[#E2E9E5] bg-white px-2.5 py-2 transition-colors ${movable ? 'cursor-grab hover:border-[#B7E0C4] hover:bg-[#F6FBF8] active:cursor-grabbing' : ''}`}
+                    >
+                      {movable ? <GripVertical aria-hidden="true" className="size-4 shrink-0 text-[#B4C0B9] group-hover:text-[#4A5A52]" /> : null}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-medium text-[#0E2218]">{card.customer}</span>
+                        <span className="block truncate text-xs text-[#4A5A52]">{card.address || card.product}</span>
+                      </span>
+                      <QtyPill qty={card.qty} unit={card.unit} />
+                    </article>
+                  );
+                })}
+              </div>
             ))}
+            {loose.length === 0 && board ? <p className="px-1 py-6 text-center text-xs text-[#4A5A52]">—</p> : null}
           </div>
         </section>
-        {riders.map((rider) => (
-          <RiderColumn
-            key={rider.id}
-            rider={rider}
-            canWrite={canWrite}
-            busy={busy}
-            expanded={open[rider.id] ?? false}
-            t={t}
-            onToggle={() => setOpen((current) => ({ ...current, [rider.id]: !current[rider.id] }))}
-            onDrop={(event) => dropOn(event, rider.id)}
-            onPrint={() => {
-              if (rider.route) {
-                void openPdf(rider.route.id);
-              }
-            }}
-            onSend={() => void run('/dispatch/routes', rider.id)}
-          />
-        ))}
+        <div className="grid items-start gap-4 [grid-template-columns:repeat(auto-fill,minmax(16rem,1fr))]">
+          {riders.map((rider) => (
+            <RiderColumn
+              key={rider.id}
+              rider={rider}
+              canWrite={canWrite}
+              busy={busy}
+              highlight={over === rider.id}
+              expanded={open[rider.id] ?? false}
+              t={t}
+              count={count}
+              onToggle={() => setOpen((current) => ({ ...current, [rider.id]: !current[rider.id] }))}
+              drag={dragProps(rider.id)}
+              onPrint={() => {
+                if (rider.route) {
+                  void openPdf(rider.route.id);
+                }
+              }}
+              onSend={() => void run('/dispatch/routes', rider.id)}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -272,114 +318,134 @@ function RiderColumn({
   rider,
   canWrite,
   busy,
+  highlight,
   expanded,
   t,
+  count,
   onToggle,
-  onDrop,
+  drag,
   onPrint,
   onSend,
 }: {
   rider: RiderCol;
   canWrite: boolean;
   busy: boolean;
+  highlight: boolean;
   expanded: boolean;
   t: (key: MessageKey) => string;
+  count: Intl.NumberFormat;
   onToggle: () => void;
-  onDrop: (event: DragEvent<HTMLElement>) => void;
+  drag: Pick<HTMLAttributes<HTMLElement>, 'onDragOver' | 'onDragLeave' | 'onDrop'>;
   onPrint: () => void;
   onSend: () => void;
 }) {
   const rows = shownStops(rider);
   // Assigned stops not yet sent to the rider; the WhatsApp button sends them.
   const waiting = rows.some((row) => row.card?.status === 'SCHEDULED');
-  const visible = expanded ? rows : rows.slice(0, 3);
+  const sent = Boolean(rider.route) && !waiting;
+  const visible = expanded ? rows : rows.slice(0, 4);
   const parts = qtyLine(rows);
-  const summary = parts ? `${rows.length} ${t('admin.dispatch.stops')} · ${parts}` : `${rows.length} ${t('admin.dispatch.stops')}`;
   return (
     <section
       aria-label={rider.name}
-      className="flex min-w-0 flex-col gap-3 rounded-2xl border border-[#E2E9E5] bg-white p-4"
-      onDragOver={(event) => event.preventDefault()}
-      onDrop={onDrop}
+      className={`flex min-w-0 flex-col rounded-2xl border bg-white transition-shadow ${highlight ? 'border-[#00803A] ring-2 ring-[#D3ECDC]' : 'border-[#E2E9E5]'}`}
+      {...drag}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="flex size-8 items-center justify-center rounded-full bg-[#00803A] text-xs font-semibold text-white">{initials(rider.name)}</span>
-          <span>
-            <span className="block text-sm font-semibold text-[#0E2218]">{rider.name}</span>
-            <span className="block text-xs text-[#4A5A52]">{rider.zone}</span>
+      <header className="flex items-center gap-3 border-b border-[#E2E9E5] px-4 py-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#00803A] text-xs font-semibold text-white">{initials(rider.name)}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold text-[#0E2218]">{rider.name}</span>
+          <span className="block truncate text-xs text-[#4A5A52]">
+            {rider.zone} · {count.format(rows.length)} {t('admin.dispatch.stops')}
           </span>
-        </div>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${rider.route && !waiting ? 'bg-[#DCF5E4] text-[#0A6B32]' : 'bg-[#F1F4F2] text-[#4A5A52]'}`}>
-          {rider.route && !waiting ? t('admin.dispatch.sent') : t('admin.dispatch.draft')}
         </span>
+        <Badge tone={sent ? 'success' : 'neutral'}>{sent ? t('admin.dispatch.sent') : t('admin.dispatch.draft')}</Badge>
+      </header>
+      <div className="flex flex-1 flex-col gap-2 p-3">
+        {rows.length === 0 ? (
+          <div className={`flex min-h-28 flex-1 items-center justify-center rounded-xl border-2 border-dashed px-3 text-center text-xs ${highlight ? 'border-[#00803A] bg-[#F6FBF8] text-[#00803A]' : 'border-[#E2E9E5] text-[#94A39B]'}`}>
+            {canWrite ? t('admin.dispatch.dropHere') : t('admin.dispatch.empty')}
+          </div>
+        ) : (
+          <>
+            {parts ? <p className="px-1 text-xs font-medium text-[#4A5A52]">{parts}</p> : null}
+            <ol className="flex max-h-[26rem] flex-col gap-1.5 overflow-y-auto">
+              {visible.map((row) => {
+                const movable = canWrite && row.card?.status === 'SCHEDULED';
+                const done = row.stop && row.stop.status !== 'OUT' ? row.stop.status : null;
+                return (
+                  <li
+                    key={row.key}
+                    className={`flex items-center gap-2.5 rounded-xl bg-[#F6F8F7] px-2.5 py-2 ${movable ? 'cursor-grab active:cursor-grabbing' : ''}`}
+                    draggable={movable}
+                    onDragStart={(event) => {
+                      if (!row.card) {
+                        return;
+                      }
+                      event.dataTransfer.setData('text/plain', row.card.id);
+                      event.dataTransfer.effectAllowed = 'move';
+                    }}
+                  >
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-semibold text-[#0E2218] tabular-nums">{row.position}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-[#0E2218]">{row.customer}</span>
+                      <span className="block truncate text-xs text-[#4A5A52]">{row.address}</span>
+                    </span>
+                    {done ? (
+                      <Badge tone={done === 'DELIVERED' ? 'success' : 'danger'}>{t(done === 'DELIVERED' ? 'admin.dispatch.delivered' : 'admin.dispatch.failed')}</Badge>
+                    ) : (
+                      <QtyPill qty={row.qty} unit={row.unit} />
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+            {rows.length > 4 ? (
+              <button type="button" className={`${buttons.link} self-start px-1 text-xs`} onClick={onToggle}>
+                {expanded ? '−' : `+ ${count.format(rows.length - 4)}`} {t('admin.dispatch.more')}
+              </button>
+            ) : null}
+          </>
+        )}
       </div>
-      <p className="text-xs text-[#4A5A52]">{summary}</p>
-      <ol className="flex max-h-[24rem] flex-col gap-2 overflow-y-auto">
-        {visible.map((row) => {
-          return (
-            <li
-              key={row.key}
-              className="flex items-start gap-3 rounded-xl bg-[#F6F8F7] px-3 py-2.5"
-              draggable={canWrite && row.card?.status === 'SCHEDULED'}
-              onDragStart={(event) => {
-                if (!row.card) {
-                  return;
-                }
-                event.dataTransfer.setData('text/plain', row.card.id);
-                event.dataTransfer.effectAllowed = 'move';
-              }}
-            >
-              <span className="w-4 shrink-0 text-sm font-semibold text-[#0E2218]">{row.position}</span>
-              <span className="min-w-0">
-                <span className="block truncate text-sm font-semibold text-[#0E2218]">
-                  {row.customer} · {row.address}
-                </span>
-                <span className="block text-xs text-[#4A5A52]">
-                  {row.qty} × {prettyUnit(row.unit)}
-                  {row.stop && row.stop.status !== 'OUT' ? ` · ${t(row.stop.status === 'DELIVERED' ? 'admin.dispatch.delivered' : 'admin.dispatch.failed')}` : ''}
-                </span>
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-      {rows.length > 3 ? (
-        <button type="button" className="text-start text-xs font-medium text-[#00803A]" onClick={onToggle}>
-          + {t('admin.dispatch.more')}
-        </button>
-      ) : null}
-      <div className="mt-auto flex items-center gap-2">
-        <Button variant="outline" size="sm" className="rounded-lg border-[#E2E9E5] bg-white" disabled={!rider.route} onClick={onPrint}>
-          <Printer aria-hidden="true" />
+      <footer className="flex items-center gap-2 border-t border-[#E2E9E5] px-3 py-2.5">
+        <button type="button" className={`${buttons.secondary} h-8 flex-1 px-3 text-xs`} disabled={!rider.route} onClick={onPrint}>
+          <Printer aria-hidden="true" className="size-3.5" />
           {t('admin.dispatch.print')}
-        </Button>
+        </button>
         {canWrite ? (
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-lg border-[#B7E0C4] bg-white text-[#00803A] hover:bg-[#EAF5EE] hover:text-[#00803A]"
-            disabled={busy || !waiting}
-            onClick={onSend}
-          >
-            <MessageCircle aria-hidden="true" />
+          <button type="button" className={`${buttons.soft} h-8 flex-1 px-3 text-xs`} disabled={busy || !waiting} onClick={onSend}>
+            <MessageCircle aria-hidden="true" className="size-3.5" />
             {t('admin.dispatch.whatsapp')}
-          </Button>
+          </button>
         ) : null}
-      </div>
+      </footer>
     </section>
   );
 }
 
-function Metric({ label, value, tone }: { label: string; value: string; tone?: 'green' | 'warm' }) {
+function QtyPill({ qty, unit }: { qty: number; unit: string }) {
+  return <span className="shrink-0 rounded-md bg-[#EAF5EE] px-1.5 py-0.5 text-xs font-semibold text-[#0A4026] tabular-nums">{`${qty} × ${prettyUnit(unit)}`}</span>;
+}
+
+function Metric({ label, value, tone, detail }: { label: string; value: string; tone?: 'green' | 'warm'; detail?: string }) {
   const shell = tone === 'warm' ? 'border-[#F3E6D0] bg-[#FFF8F1]' : 'border-[#E2E9E5] bg-white';
   const color = tone === 'green' ? 'text-[#00803A]' : tone === 'warm' ? 'text-[#C56A1A]' : 'text-[#0E2218]';
   return (
     <article className={`rounded-2xl border px-4 py-3 ${shell}`}>
       <p className="text-sm text-[#4A5A52]">{label}</p>
-      <p className={`mt-1 text-3xl font-semibold tracking-tight ${color}`}>{value}</p>
+      <p className={`mt-1 text-2xl font-semibold tracking-tight tabular-nums ${color}`}>{value}</p>
+      {detail ? <p className="mt-0.5 text-xs text-[#C56A1A]">{detail}</p> : null}
     </article>
   );
+}
+
+function groupByZone(cards: (Card & { zone: string })[]): [string, (Card & { zone: string })[]][] {
+  const groups = new Map<string, (Card & { zone: string })[]>();
+  for (const card of cards) {
+    groups.set(card.zone, [...(groups.get(card.zone) ?? []), card]);
+  }
+  return [...groups.entries()];
 }
 
 function unassignedCards(board: Board): (Card & { zone: string })[] {
@@ -505,7 +571,7 @@ function litersEach(unit: string): number | null {
   return match ? Number(match[1]) : null;
 }
 
-function stockLabel(value: unknown, locale: 'en' | 'ur'): string | null {
+function stockLiters(value: unknown): number | null {
   if (typeof value !== 'object' || value === null || !('products' in value)) {
     return null;
   }
@@ -528,11 +594,7 @@ function stockLabel(value: unknown, locale: 'en' | 'ur'): string | null {
     liters += onHand * each;
     counted = true;
   }
-  if (!counted) {
-    return null;
-  }
-  const formatted = new Intl.NumberFormat(locale === 'ur' ? 'ur-PK' : 'en-GB', { maximumFractionDigits: 1 }).format(Math.round(liters * 10) / 10);
-  return `${formatted} L`;
+  return counted ? Math.round(liters * 10) / 10 : null;
 }
 
 function initials(name: string): string {

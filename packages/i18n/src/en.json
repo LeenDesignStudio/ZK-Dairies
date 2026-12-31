@@ -221,6 +221,8 @@
   "admin.dispatch.sent": "Sent",
   "admin.dispatch.draft": "Draft",
   "admin.dispatch.whatsapp": "WhatsApp",
+  "admin.dispatch.dropHere": "Drop stops here",
+  "admin.dispatch.short": "Short of today's load",
   "dispatch.manifest.brand": "ZK Premier Dairies",
   "dispatch.manifest.heading": "{name} {date} {slot}",
   "dispatch.manifest.load": "Load-out: {qty}",
