@@ -197,7 +197,7 @@ export default function StaffLayout({ children }: { children: ReactNode }) {
             <ProfileMenu name={session.user.name} email={session.user.email} role={roleLabel(session.user.roles[0] ?? '')} signOutLabel={t('admin.logout')} onSignOut={() => void logout()} />
           </div>
         </header>
-        <div className="p-8 print:p-0">
+        <div className="relative p-8 print:p-0">
         {settingsActive ? (
           <div className="mb-6">
             <h1 className="text-3xl font-semibold tracking-tight text-[#0E2218]">{t('admin.nav.settings')}</h1>
